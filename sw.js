@@ -1,8 +1,8 @@
 // 離線快取：改了檔案後把版本號加 1，使用者下次開啟就會拿到新版
-const VERSION = 'moneybook-v4';
+const VERSION = 'moneybook-v7';
 const FILES = [
   './', './index.html', './css/app.css',
-  './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js',
+  './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js', './js/version.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'
 ];
 
@@ -18,7 +18,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request).then((res) => {
+    // cache: 'no-cache' = 每次都跟 GitHub 確認檔案有沒有變，不吃瀏覽器的舊暫存
+    fetch(e.request.url, { cache: 'no-cache' }).then((res) => {
       const copy = res.clone();
       caches.open(VERSION).then((c) => c.put(e.request, copy));
       return res;

@@ -2,6 +2,7 @@ import * as S from './store.js';
 import { esc, fmt, round, todayISO, addDays, diffDays, fromISO, toISO, md, dayLabel, WEEK, calc, pressKey, prettyExpr, isOp, icon, shrinkImage, download } from './util.js';
 import { parseCSV, normalizeRows, classify, sampleCSV } from './importer.js';
 import * as G from './gsync.js';
+import { APP_VERSION } from './version.js';
 
 const $app = document.getElementById('app');
 const $sheet = document.getElementById('sheet');
@@ -12,6 +13,9 @@ const ui = {
   month: todayISO().slice(0, 7),
   period: 'm',
   statsRef: todayISO(),
+  statsKind: 'exp',
+  statsProject: '',
+  newVersion: null,  // 偵測到 GitHub 上有比較新的版本時，放新版本號
   sheet: null,       // { kind, ... }
   imp: null          // 匯入流程狀態
 };
@@ -60,7 +64,7 @@ function toast(msg) {
   document.body.appendChild(el);
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.remove(), 2400);
 }
-S.onStorageError(() => toast('儲存空間滿了，照片可能太多。請到「我的」備份後刪掉一些照片。'));
+S.onStorageError(() => toast('儲存空間滿了，照片可能太多。請到「設定」備份後刪掉一些照片。'));
 
 const symOf = (code) => S.cur(code).sym;
 const money = (v, code = 'TWD') => symOf(code) + ' ' + fmt(Math.abs(v), S.cur(code).dec);
@@ -73,7 +77,7 @@ function tabbar(active) {
     ${t('#/stats', 'stats', '統計', 'M12 3a9 9 0 1 0 9 9h-9zM15 3.5A9 9 0 0 1 20.5 9H15z')}
     <a href="#/add" aria-label="新增記帳"><span class="plus">${icon('M12 5v14M5 12h14', 24, 2.4)}</span></a>
     ${t('#/accounts', 'accounts', '帳戶', I.wallet)}
-    ${t('#/me', 'me', '我的', 'M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5')}
+    ${t('#/me', 'me', '設定', 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4')}
   </nav>`;
 }
 
@@ -138,7 +142,7 @@ function viewHome() {
         <button class="iconbtn ghost" data-act="month" data-d="1" aria-label="下個月">${icon('M9 6l6 6-6 6', 20, 2)}</button>
       </div>
     </div>
-    ${syncBanner()}
+    ${updateBanner()}${syncBanner()}
     <div class="hero">
       <div><div class="label">本月支出</div><div class="big">NT$ ${fmt(exp)}</div></div>
       ${budget ? `<div style="display:flex;flex-direction:column;gap:8px">
@@ -357,49 +361,67 @@ function periodRange(p, offset = 0) {
   return { s: toISO(d), e: toISO(end), label: d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月' };
 }
 function viewStats() {
-  const r = periodRange(ui.period), prev = periodRange(ui.period, -1);
-  const inRange = (t, g) => t.date >= g.s && t.date <= g.e;
-  const tx = S.getDb().tx;
+  const db = S.getDb();
+  const kind = ui.statsKind;                       // exp 支出 / inc 收入
+  const proj = ui.statsProject && S.project(ui.statsProject) ? ui.statsProject : '';
+  const all = ui.period === 'all';
+  const r = all ? { s: '0000-01-01', e: '9999-12-31', label: '全部期間' } : periodRange(ui.period);
+  const prev = all ? null : periodRange(ui.period, -1);
+  const value = (t) => (kind === 'inc' ? S.txIncomeTwd(t) : S.txExpenseTwd(t));
+  const catOf = (t) => (kind === 'inc' ? t.catId : S.txCategoryId(t));
+  const match = (t, g) => t.date >= g.s && t.date <= g.e && (!proj || t.projectId === proj);
   const byCat = {};
-  let total = 0;
-  tx.filter((t) => inRange(t, r)).forEach((t) => { const v = S.txExpenseTwd(t); if (!v) return; const c = S.txCategoryId(t); byCat[c] = (byCat[c] || 0) + v; total += v; });
-  const prevTotal = tx.filter((t) => inRange(t, prev)).reduce((s, t) => s + S.txExpenseTwd(t), 0);
+  let total = 0, count = 0;
+  const dates = [];
+  db.tx.filter((t) => match(t, r)).forEach((t) => { const v = value(t); if (!v) return; const c = catOf(t); byCat[c] = (byCat[c] || 0) + v; total += v; count++; dates.push(t.date); });
+  const prevTotal = prev ? db.tx.filter((t) => match(t, prev)).reduce((s, t) => s + value(t), 0) : 0;
   const segs = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([id, v], i) => ({ id, v, name: S.category(id)?.name || '未分類', color: PALETTE[Math.min(i, PALETTE.length - 1)] }));
   const today = todayISO();
-  const daysSoFar = Math.max(1, diffDays(today < r.e ? (today < r.s ? r.s : today) : r.e, r.s) + 1);
+  dates.sort();
+  const daysSoFar = all ? (dates.length ? diffDays(dates[dates.length - 1], dates[0]) + 1 : 1)
+    : Math.max(1, diffDays(today < r.e ? (today < r.s ? r.s : today) : r.e, r.s) + 1);
   const C = 2 * Math.PI * 64; let acc = 0;
   const arcs = segs.map((s) => { const len = s.v / total * C; const g = segs.length > 1 ? 2 : 0; const a = `<circle cx="78" cy="78" r="64" fill="none" stroke="${s.color}" stroke-width="20" stroke-dasharray="${Math.max(0, len - g).toFixed(2)} ${(C - len + g).toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}"></circle>`; acc += len; return a; }).join('');
   const change = prevTotal ? Math.round((total - prevTotal) / prevTotal * 100) : null;
   const unit = { w: '週', m: '個月', y: '年' }[ui.period];
-  const isNow = today >= r.s && today <= r.e;
-  const years = tx.map((t) => Number(t.date.slice(0, 4)));
+  const isNow = all || (today >= r.s && today <= r.e);
+  const years = db.tx.map((t) => Number(t.date.slice(0, 4)));
   const thisYear = new Date().getFullYear();
   const y0 = Math.min(thisYear - 5, ...years), y1 = Math.max(thisYear + 1, ...years);
   const refY = fromISO(ui.statsRef).getFullYear();
   const picker = ui.period === 'm' ? `<input type="month" class="overlay-input" aria-label="選擇年份和月份" value="${ui.statsRef.slice(0, 7)}" data-in="stats-month">`
     : ui.period === 'y' ? `<select class="overlay-input" aria-label="選擇年份" data-in="stats-year">${Array.from({ length: y1 - y0 + 1 }, (_, i) => y1 - i).map((y) => `<option value="${y}" ${y === refY ? 'selected' : ''}>${y} 年</option>`).join('')}</select>`
     : `<input type="date" class="overlay-input" aria-label="選擇那一週裡的任一天" value="${ui.statsRef}" data-in="stats-week">`;
+  const word = kind === 'inc' ? '收入' : '支出';
+  const projects = db.projects || [];
+  const projBar = projects.length ? `<label class="chipbtn ${proj ? 'on' : ''}" style="width:100%;justify-content:space-between">
+      <span class="row" style="gap:6px;min-width:0">${icon(I.tag, 16, 2)}<span class="ell" style="max-width:none">${proj ? '專案：' + esc(S.project(proj).name) : '全部（不分專案）'}</span></span>${icon('M6 9l6 6 6-6', 14, 2.2)}
+      <select class="overlay-input" aria-label="選擇要看的專案" data-in="stats-proj"><option value="">全部（不分專案）</option>${projects.map((p) => `<option value="${p.id}" ${p.id === proj ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : '';
   return `<main class="screen">
-    <div class="topbar"><h1 class="title-lg">支出統計</h1>${isNow ? '' : `<button class="chipbtn" data-act="stats-today">回到現在</button>`}</div>
-    <div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))" role="group" aria-label="期間">
-      ${[['w', '週'], ['m', '月'], ['y', '年']].map(([id, l]) => `<button data-act="period" data-v="${id}" aria-pressed="${ui.period === id}">${l}</button>`).join('')}
+    <div class="topbar"><h1 class="title-lg">統計</h1>${isNow ? '' : `<button class="chipbtn" data-act="stats-today">回到現在</button>`}</div>
+    <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="收入或支出">
+      <button data-act="stats-kind" data-v="exp" aria-pressed="${kind === 'exp'}">支出</button><button data-act="stats-kind" data-v="inc" aria-pressed="${kind === 'inc'}">收入</button>
     </div>
-    <div class="datebar">
+    ${projBar}
+    <div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))" role="group" aria-label="期間">
+      ${[['w', '週'], ['m', '月'], ['y', '年'], ['all', '全部']].map(([id, l]) => `<button data-act="period" data-v="${id}" aria-pressed="${ui.period === id}">${l}</button>`).join('')}
+    </div>
+    ${all ? '' : `<div class="datebar">
       <button data-act="stats-nav" data-d="-1" aria-label="上一${unit}">${icon('M15 6l-6 6 6 6', 18, 2)}</button>
       <label>${icon('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', 16, 2)}<b>${r.label}</b>${icon('M6 9l6 6 6-6', 14, 2.2)}${picker}</label>
       <button data-act="stats-nav" data-d="1" aria-label="下一${unit}">${icon('M9 6l6 6-6 6', 18, 2)}</button>
-    </div>
+    </div>`}
     ${total ? `<div class="donut-card">
-      <div class="donut"><svg role="img" aria-label="各分類支出占比圓餅圖" width="156" height="156" viewBox="0 0 156 156"><g transform="rotate(-90 78 78)">${arcs}</g></svg>
-        <div class="center"><span class="stat-k">總支出</span><span style="font-size:20px;font-weight:700">${fmt(total)}</span></div></div>
+      <div class="donut"><svg role="img" aria-label="各分類${word}占比圓餅圖" width="156" height="156" viewBox="0 0 156 156"><g transform="rotate(-90 78 78)">${arcs}</g></svg>
+        <div class="center"><span class="stat-k">總${word}</span><span style="font-size:20px;font-weight:700">${fmt(total)}</span></div></div>
       <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
-        <div><div class="stat-k">日均</div><div class="stat-v">${fmt(total / daysSoFar)}</div></div>
-        <div><div class="stat-k">比上期</div><div class="stat-v">${change === null ? '—' : (change > 0 ? '+' : '') + change + '%'}</div></div>
-        <div><div class="stat-k">最多花在</div><div class="stat-v">${esc(segs[0].name)}</div></div>
+        <div><div class="stat-k">${all ? '筆數' : '日均'}</div><div class="stat-v">${all ? count : fmt(total / daysSoFar)}</div></div>
+        <div><div class="stat-k">${all ? (dates.length ? md(dates[0]) + '–' + md(dates[dates.length - 1]) : '期間') : '比上期'}</div><div class="stat-v">${all ? '日均 ' + fmt(total / daysSoFar) : change === null ? '—' : (change > 0 ? '+' : '') + change + '%'}</div></div>
+        <div><div class="stat-k">${kind === 'inc' ? '最多來自' : '最多花在'}</div><div class="stat-v">${esc(segs[0].name)}</div></div>
       </div></div>
-    <section class="card" style="padding:8px 16px"><h2 style="font-size:14px;margin:8px 0 4px">分類排行</h2>
+    <section class="card" style="padding:8px 16px"><h2 style="font-size:14px;margin:8px 0 4px">${word}分類排行</h2>
       ${segs.map((s) => `<div class="rank"><div class="row" style="gap:10px"><span class="sw" style="background:${s.color}"></span><span class="grow" style="font-size:14px;font-weight:500">${esc(s.name)}</span><span class="small muted" style="width:40px;text-align:right">${Math.round(s.v / total * 100)}%</span><b style="width:72px;text-align:right;font-size:14px">${fmt(s.v)}</b></div><div class="track"><i style="width:${Math.round(s.v / segs[0].v * 100)}%;background:${s.color}"></i></div></div>`).join('')}
-    </section>` : `<div class="empty">這段期間沒有支出紀錄。</div>`}
+    </section>` : `<div class="empty">${proj ? '「' + esc(S.project(proj).name) + '」在' : ''}這段期間沒有${word}紀錄。</div>`}
   </main>${tabbar('stats')}`;
 }
 
@@ -459,14 +481,32 @@ function viewAccounts() {
         <span style="text-align:right">${type === 'card' ? `<div class="small muted">待繳</div><b>${money(bal[a.id], a.cur)}</b>` : (type === 'stored' && a.storedMode === 'spend') ? '<span class="small muted">不追蹤餘額</span>' : `<b>${bal[a.id] < 0 ? '-' : ''}${money(bal[a.id], a.cur)}</b>`}</span>
       </button>`).join('')}</div></section>`;
   }).join('');
+  // 換算成新台幣加總：可用金額 = 現金＋銀行＋儲值卡；負債 = 信用卡待繳
+  let avail = 0, debt = 0, foreign = false;
+  db.accounts.forEach((a) => {
+    if (a.type === 'stored' && a.storedMode === 'spend') return;
+    if (a.cur !== 'TWD') foreign = true;
+    const twd = (bal[a.id] || 0) * (a.cur === 'TWD' ? 1 : S.rateFor(a.cur, 'TWD'));
+    if (a.type === 'card') debt += twd; else avail += twd;
+  });
+  const net = avail - debt;
+  const neg = (v) => (v < 0 ? '-' : '');
   return `<main class="screen">
     <div class="topbar"><h1 class="title-lg">帳戶</h1><button class="chipbtn" data-act="sheet-newacct">${icon('M12 5v14M5 12h14', 16, 2)}新增帳戶</button></div>
+    <div class="hero">
+      <div><div class="label">目前可用金額</div><div class="big">${neg(avail)}NT$ ${fmt(Math.abs(avail))}</div><div class="label" style="margin-top:2px">現金＋銀行帳戶＋儲值卡</div></div>
+      <div class="hero-grid">
+        <div><div class="label">信用卡負債</div><div class="v" style="color:${debt > 0 ? '#F5A97F' : '#fff'}">${neg(debt)}NT$ ${fmt(Math.abs(debt))}</div></div>
+        <div><div class="label">扣掉卡債後</div><div class="v" style="color:${net < 0 ? '#F5A97F' : 'var(--accent-on-dark)'}">${neg(net)}NT$ ${fmt(Math.abs(net))}</div></div>
+      </div>
+      ${foreign ? '<div class="label">外幣帳戶用最近一次記帳的匯率換算成新台幣。</div>' : ''}
+    </div>
     ${groups}
     <p class="small muted" style="padding:0 4px;line-height:1.6">餘額 = 期初金額 + 這裡記過的收支和轉帳。點帳戶可以改名稱、期初金額和設定。</p>
   </main>${tabbar('accounts')}`;
 }
 
-// ---------------- 我的 ----------------
+// ---------------- 設定 ----------------
 function syncSection() {
   const g = G.info();
   const when = g.lastSync ? new Date(g.lastSync).toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '還沒同步過';
@@ -496,16 +536,47 @@ function syncSection() {
 function syncBanner() {
   const g = G.info();
   if (g.status === 'need-login') return `<button class="notice warn" data-act="g-sync" style="border:0;text-align:left;width:100%">${icon('M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8v5M12 16h.01', 18, 2)}<span>Google 登入過期，有變更還沒同步到試算表。<b>點這裡重新登入</b></span></button>`;
-  if (g.status === 'conflict') return `<a class="notice warn" href="#/me" style="text-decoration:none">${icon('M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8v5M12 16h.01', 18, 2)}<span>試算表同步需要你決定用哪一邊的資料。<b>到「我的」處理</b></span></a>`;
-  if (g.status === 'error') return `<a class="notice warn" href="#/me" style="text-decoration:none">${icon('M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8v5M12 16h.01', 18, 2)}<span>同步到試算表失敗。<b>到「我的」看原因</b></span></a>`;
+  if (g.status === 'conflict') return `<a class="notice warn" href="#/me" style="text-decoration:none">${icon('M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8v5M12 16h.01', 18, 2)}<span>試算表同步需要你決定用哪一邊的資料。<b>到「設定」處理</b></span></a>`;
+  if (g.status === 'error') return `<a class="notice warn" href="#/me" style="text-decoration:none">${icon('M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8v5M12 16h.01', 18, 2)}<span>同步到試算表失敗。<b>到「設定」看原因</b></span></a>`;
   return '';
+}
+
+function updateBanner() {
+  return ui.newVersion ? `<button class="notice" data-act="do-update" style="border:0;text-align:left;width:100%">${icon('M12 4v12M7 11l5 5 5-5M5 20h14', 18, 2)}<span>有新版本可以用了。<b>點這裡更新</b>（資料不會不見）</span></button>` : '';
+}
+
+// 直接問 GitHub 現在的版本號（不吃任何暫存）
+async function fetchLatestVersion() {
+  const res = await fetch('./js/version.js?t=' + Date.now(), { cache: 'no-store' });
+  if (!res.ok) throw new Error('連不上');
+  const m = (await res.text()).match(/APP_VERSION\s*=\s*'([^']+)'/);
+  if (!m) throw new Error('讀不到版本號');
+  return m[1];
+}
+async function checkUpdate(quiet) {
+  try {
+    const latest = await fetchLatestVersion();
+    const had = ui.newVersion;
+    ui.newVersion = latest !== APP_VERSION ? latest : null;
+    if (!quiet) toast(ui.newVersion ? '有新版本 ' + latest : '已經是最新版');
+    const p = route().path;
+    if (ui.newVersion !== had && (p === '/' || p === '' || p === '/me') && !ui.sheet) rerenderKeepFocus();
+  } catch (e) { if (!quiet) toast('檢查失敗，請確認網路'); }
+}
+async function doUpdate() {
+  toast('更新中…');
+  try {
+    if ('serviceWorker' in navigator) { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update().catch(() => {}); }
+    if (window.caches) { const keys = await caches.keys(); await Promise.all(keys.map((k) => caches.delete(k))); }
+  } catch (e) { /* 清不掉也照樣重新載入 */ }
+  location.reload();
 }
 
 function viewMe() {
   const db = S.getDb();
   let used = 0; try { used = (localStorage.getItem('moneybook.v1') || '').length; } catch (e) { /* ignore */ }
   return `<main class="screen">
-    <div class="topbar"><h1 class="title-lg">我的</h1></div>
+    <div class="topbar"><h1 class="title-lg">設定</h1></div>
     <section class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
       <label for="budget" class="form-label" style="margin:0">每月預算（新台幣，0 = 不設）</label>
       <input id="budget" class="field" inputmode="numeric" value="${esc(db.settings.budget || 0)}" data-in="budget">
@@ -523,7 +594,10 @@ function viewMe() {
       <button class="list-item" data-act="wipe"><span class="tile" style="color:var(--danger)">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13')}</span><span class="grow"><div class="li-title" style="color:var(--danger)">清除全部資料</div></span></button>
     </div></section>
     <div class="notice info">${G.info().connected ? '資料存在這台裝置的瀏覽器裡（目前約 ' + fmt(used / 1024) + ' KB，共 ' + db.tx.length + ' 筆），並同步到你自己的 Google 試算表。除此之外不會傳到任何地方。' : '資料只存在這台裝置的瀏覽器裡（目前約 ' + fmt(used / 1024) + ' KB，共 ' + db.tx.length + ' 筆），不會上傳到任何伺服器。清除瀏覽器資料會一起刪掉，記得定期備份，或開啟上面的 Google 試算表同步。'}</div>
-    <div class="notice info">想像 App 一樣用：iPhone 用 Safari 打開，按「分享」→「加入主畫面」；Android 用 Chrome 打開，按選單 →「加到主畫面」。</div>
+    <section><div class="section-head"><h2>版本</h2></div><div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+      <div class="kv" style="border:0;min-height:0"><span>目前版本</span><b>${APP_VERSION}</b></div>
+      ${ui.newVersion ? `<div class="notice">有新版本 ${esc(ui.newVersion)} 可以更新。</div><button class="btn" data-act="do-update">更新到新版</button>` : `<button class="btn secondary" data-act="check-update">檢查更新</button>`}
+    </div></section>
   </main>${tabbar('me')}`;
 }
 
@@ -762,6 +836,7 @@ document.addEventListener('click', (ev) => {
       ui.statsRef = toISO(d); render();
     },
     'stats-today'() { ui.statsRef = todayISO(); render(); },
+    'stats-kind'() { ui.statsKind = el.dataset.v; render(); },
     'sheet-proj'() { ui.sheet = { kind: 'proj' }; renderSheet(); },
     'pick-proj'() { f.project = el.dataset.id || null; ui.sheet = null; render(); },
     'sheet-newproj'() { ui.sheet = { kind: 'projform', id: null, name: '', pick: !!(ui.sheet && ui.sheet.kind === 'proj') }; renderSheet(); },
@@ -849,6 +924,8 @@ document.addEventListener('click', (ev) => {
     },
     'del-acct'() { if (confirm('確定刪除這個帳戶？')) { S.deleteAccount(ui.sheet.id); ui.sheet = null; render(); } },
     'export-csv'() { exportCSV(); },
+    'check-update'() { checkUpdate(false); },
+    'do-update'() { doUpdate(); },
     backup() { download('記帳備份_' + todayISO() + '.json', JSON.stringify(S.getDb()), 'application/json'); },
     wipe() {
       const linked = G.info().connected;
@@ -910,6 +987,7 @@ document.addEventListener('change', async (ev) => {
   else if (k === 'stats-month' && el.value) { ui.statsRef = el.value + '-01'; render(); }
   else if (k === 'stats-year' && el.value) { ui.statsRef = el.value + '-01-01'; render(); }
   else if (k === 'stats-week' && el.value) { ui.statsRef = el.value; render(); }
+  else if (k === 'stats-proj') { ui.statsProject = el.value; if (el.value) ui.period = 'all'; render(); }
   else if (k === 'post' && el.value) { f.postOffset = Math.max(0, diffDays(el.value, f.date)); render(); }
   else if (k === 'draft-cur') ui.sheet.draft.cur = el.value;
   else if (k === 'imp-cat') { const r = ui.imp.rows.find((x) => String(x.key) === el.dataset.k); r.catId = el.value; }
@@ -936,6 +1014,9 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && ui.sheet) { ui.sheet = null; renderSheet(); }
 });
 
+// 打開 App、或從背景切回來時，順便看有沒有新版
+checkUpdate(true);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(true); });
 G.start();
 G.onStatus(() => { const p = route().path; if ((p === '/' || p === '' || p === '/me') && !ui.sheet) rerenderKeepFocus(); });
 render();
