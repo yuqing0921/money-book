@@ -179,7 +179,7 @@ async function uploadPhotos() {
 // ---------------- 資料 ↔ 表格 ----------------
 const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號'];
 const HEAD_PROJ = ['名稱', '支出合計', '筆數', '編號', '建立時間'];
-const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號', '圖示', '圖示文字', '顏色', '圖示圖片', '繳款日', '扣款帳戶', '自動扣款', '扣款帳戶編號'];
+const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號', '繳款日', '扣款帳戶', '自動扣款', '扣款帳戶編號'];
 const HEAD_CAT = ['名稱', '種類', '圖示', '編號'];
 
 function buildTables() {
@@ -202,7 +202,6 @@ function buildTables() {
   const accts = db.accounts.map((a) => [
     a.name, ACCT_NAME[a.type] || a.type, a.cur, n(a.init || 0), n(bal[a.id] || 0), n(a.closingDay),
     a.type === 'stored' ? ((a.storedMode || 'track') === 'track' ? '逐筆記帳' : '儲值即支出') : '', a.id,
-    a.icon || '', a.badge || '', a.color || '', a.img && a.img.length < 45000 ? a.img : '',
     n(a.dueDay), a.payAcctId && S.account(a.payAcctId) ? S.acctLabel(S.account(a.payAcctId)) : '', a.autoPay ? '是' : '', a.payAcctId || ''
   ]);
   const cats = db.categories.map((c) => [c.name, c.kind === 'inc' ? '收入' : '支出', c.icon || '', c.id]);
@@ -288,10 +287,6 @@ async function pull() {
       if (a['扣款帳戶編號']) acc.payAcctId = String(a['扣款帳戶編號']);
       if (a['自動扣款'] === '是') acc.autoPay = true;
     }
-    if (a['圖示']) acc.icon = String(a['圖示']);
-    if (a['圖示文字']) acc.badge = String(a['圖示文字']).slice(0, 2);
-    if (/^#[0-9A-Fa-f]{6}$/.test(String(a['顏色'] || ''))) acc.color = String(a['顏色']);
-    if (/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(String(a['圖示圖片'] || ''))) acc.img = String(a['圖示圖片']);
     if (type === 'stored') acc.storedMode = a['儲值卡記法'] === '儲值即支出' ? 'spend' : 'track';
     return acc;
   });

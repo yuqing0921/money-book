@@ -1,5 +1,5 @@
 import * as S from './store.js';
-import { esc, fmt, round, todayISO, addDays, diffDays, fromISO, toISO, md, dayLabel, WEEK, calc, pressKey, prettyExpr, isOp, icon, shrinkImage, squareImage, download } from './util.js';
+import { esc, fmt, round, todayISO, addDays, diffDays, fromISO, toISO, md, dayLabel, WEEK, calc, pressKey, prettyExpr, isOp, icon, shrinkImage, download } from './util.js';
 import { parseCSV, normalizeRows, classify, sampleCSV } from './importer.js';
 import * as G from './gsync.js';
 import * as B from './billing.js';
@@ -210,18 +210,8 @@ function billCards(soonOnly) {
   }).join('');
 }
 
-// 帳戶圖示：自己上傳的圖片 > 文字 > 圖案；可以配顏色
-function accountTile(a) {
-  if (a?.img) return `<span class="tile" style="padding:0;overflow:hidden;background:#fff;border:1px solid var(--line)"><img src="${a.img}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></span>`;
-  const color = a?.color ? `background:${esc(a.color)};color:#fff` : '';
-  if (a?.badge) return `<span class="tile" style="${color}"><b style="font-size:15px;line-height:1">${esc(a.badge)}</b></span>`;
-  return `<span class="tile" style="${color}">${icon(I[a?.icon] || I[a?.type] || I.wallet, 18)}</span>`;
-}
-function accountMini(a) {
-  if (a?.img) return `<img src="${a.img}" alt="" style="width:18px;height:18px;border-radius:5px;object-fit:cover;flex-shrink:0">`;
-  if (a?.badge) return `<b style="width:18px;height:18px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;${a.color ? 'background:' + esc(a.color) + ';color:#fff' : 'background:var(--chip)'}">${esc(a.badge)}</b>`;
-  return `<span style="display:inline-flex;flex-shrink:0;${a?.color ? 'color:' + esc(a.color) : ''}">${icon(I[a?.icon] || I[a?.type] || I.wallet, 16, 2)}</span>`;
-}
+function accountTile(a) { return `<span class="tile">${icon(I[a?.type] || I.wallet, 18)}</span>`; }
+function accountMini(a) { return icon(I[a?.type] || I.wallet, 16, 2); }
 
 function viewAdd() {
   const f = form;
@@ -814,7 +804,6 @@ function sheetHtml() {
     const a = sh.id ? S.account(sh.id) : null;
     const v = sh.draft;
     const inUse = a && S.accountInUse(a.id);
-    const mode = v.iconMode || (v.img ? 'img' : v.badge ? 'text' : 'icon');
     return wrap(a ? '編輯帳戶' : '新增帳戶', `
       ${a ? '' : `<div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))" role="radiogroup" aria-label="帳戶類別">${Object.entries(S.ACCOUNT_TYPES).map(([k, m]) => `<button role="radio" aria-checked="${v.type === k}" data-act="draft-type" data-v="${k}">${m.label}</button>`).join('')}</div>`}
       <div><label for="aname" class="form-label">帳戶名稱</label><input id="aname" class="field" maxlength="12" placeholder="${{ cash: '例如：零錢包', card: '例如：○○銀行 回饋卡', bank: '例如：○○銀行 活存', stored: '例如：悠遊卡、LINE Pay Money' }[v.type]}" value="${esc(v.name)}" data-in="draft-name"></div>
@@ -825,20 +814,6 @@ function sheetHtml() {
         <button class="switch" role="switch" aria-checked="${!!v.autoPay}" data-act="draft-autopay"><span class="grow"><b style="font-size:14px;font-weight:500">自動扣款</b><div class="small muted">繳款日會從上面的帳戶自動扣；遇假日順延，實際日期在確認時可以改</div></span><span class="knob"></span></button>`
         : `<div><label for="ainit" class="form-label">期初餘額</label><input id="ainit" class="field" inputmode="decimal" value="${esc(v.init || 0)}" data-in="draft-init"></div>`}
       ${v.type === 'stored' ? `<div><span class="form-label">花費怎麼記</span><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="radiogroup"><button role="radio" aria-checked="${(v.storedMode || 'track') === 'track'}" data-act="draft-mode" data-v="track">逐筆記帳</button><button role="radio" aria-checked="${v.storedMode === 'spend'}" data-act="draft-mode" data-v="spend">儲值即支出</button></div></div>` : ''}
-      <div><span class="form-label">圖示</span>
-        <div class="row" style="align-items:flex-start;gap:12px">
-          <div style="flex-shrink:0">${accountTile({ ...v, badge: mode === 'text' ? (v.badge || (v.name || '').trim().slice(0, 1) || '字') : '', img: mode === 'img' ? v.img : '', icon: v.icon })}</div>
-          <div class="grow" style="display:flex;flex-direction:column;gap:8px">
-            <div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))" role="radiogroup" aria-label="圖示種類">
-              <button role="radio" aria-checked="${mode === 'icon'}" data-act="draft-iconmode" data-v="icon">圖案</button><button role="radio" aria-checked="${mode === 'text'}" data-act="draft-iconmode" data-v="text">文字</button><button role="radio" aria-checked="${mode === 'img'}" data-act="draft-iconmode" data-v="img">圖片</button>
-            </div>
-            ${mode === 'icon' ? `<div class="icon-grid" style="grid-template-columns:repeat(7,minmax(0,1fr));gap:6px" role="radiogroup" aria-label="圖案">${S.ACCOUNT_ICON_CHOICES.map((k) => `<button style="height:38px" role="radio" aria-checked="${(v.icon || v.type) === k}" aria-label="圖案 ${k}" data-act="draft-icon" data-v="${k}">${icon(I[k], 18)}</button>`).join('')}</div>` : ''}
-            ${mode === 'text' ? `<input class="field" maxlength="2" placeholder="1 到 2 個字，例如：玉、國泰" value="${esc(v.badge || '')}" data-in="draft-badge" aria-label="圖示文字">` : ''}
-            ${mode === 'img' ? `<label class="btn secondary dashed" style="position:relative;height:44px">${v.img ? '換一張圖片' : '從相簿選圖片'}<input type="file" accept="image/*" class="overlay-input" data-in="draft-img" aria-label="選擇帳戶圖示的圖片"></label><p class="small muted" style="line-height:1.5">會裁成正方形。可以放你自己存的銀行或卡片圖案。</p>` : ''}
-            ${mode !== 'img' ? `<div class="row" style="gap:6px;flex-wrap:wrap" role="radiogroup" aria-label="顏色"><button class="swatch" role="radio" aria-checked="${!v.color}" aria-label="不上色" data-act="draft-color" data-v="" style="background:var(--chip)"></button>${S.ACCOUNT_COLORS.map((c) => `<button class="swatch" role="radio" aria-checked="${v.color === c}" aria-label="顏色 ${c}" data-act="draft-color" data-v="${c}" style="background:${c}"></button>`).join('')}</div>` : ''}
-          </div>
-        </div>
-      </div>
       <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-acct">${a ? '儲存' : '新增'}</button></div>
       ${a ? (inUse ? '<p class="small muted" style="padding:0 4px">這個帳戶有紀錄，不能刪除，也不能改幣別。</p>' : '<button class="btn danger" data-act="del-acct">刪除這個帳戶</button>') : ''}`);
   }
@@ -868,6 +843,7 @@ function render() {
       form = t ? formFromTx(t) : blankForm();
     }
     $app.innerHTML = viewAdd();
+    fitAmount();
   } else {
     form = null;
     if (path !== '/import') ui.imp = null;
@@ -875,6 +851,14 @@ function render() {
   }
   renderSheet();
   if (path === '/me' || G.info().connected) G.preload();
+}
+
+// 金額太長放不下時，字自動縮小，不要被切掉
+function fitAmount() {
+  const num = document.querySelector('.amount-main .num');
+  if (!num) return;
+  let size = parseFloat(num.style.fontSize) || 36;
+  while (num.scrollWidth > num.clientWidth + 1 && size > 14) { size -= 2; num.style.fontSize = size + 'px'; }
 }
 
 function rerenderKeepFocus() {
@@ -1012,7 +996,7 @@ document.addEventListener('click', (ev) => {
     'sheet-cur'() { ui.sheet = { kind: 'cur' }; renderSheet(); },
     'sheet-newcat'() { ui.sheet = { kind: 'catform', id: null, ckind: f.mode === 'inc' ? 'inc' : 'exp', name: '', icon: 'star' }; renderSheet(); },
     'sheet-newacct'() { const back = ui.sheet && ui.sheet.kind === 'acct' ? ui.sheet : null; ui.sheet = { kind: 'acctform', id: null, back, draft: { type: back && back.target === 'tuto' ? 'stored' : 'cash', name: '', cur: 'TWD', init: 0, storedMode: 'track' } }; renderSheet(); },
-    'sheet-editacct'() { const a = S.account(el.dataset.id); ui.sheet = { kind: 'acctform', id: a.id, draft: { ...a } }; renderSheet(); },
+    'sheet-editacct'() { const a = S.account(el.dataset.id); const { icon: _i, badge: _b, img: _g, color: _c, ...rest } = a; ui.sheet = { kind: 'acctform', id: a.id, draft: rest }; renderSheet(); },
     'close-sheet'() { ui.sheet = null; renderSheet(); },
     'pick-acct'() {
       const id = el.dataset.id, t = ui.sheet.target;
@@ -1052,19 +1036,11 @@ document.addEventListener('click', (ev) => {
         twd: from.cur === 'TWD' ? out : round(out * S.rateFor(from.cur, 'TWD'), 0), note: '繳卡費', photo: null, createdAt: Date.now(), source: 'manual' });
       ui.sheet = null; render(); toast('已記下繳卡費 ' + money(amt, card.cur));
     },
-    'draft-iconmode'() { ui.sheet.draft.iconMode = el.dataset.v; renderSheet(); },
-    'draft-icon'() { ui.sheet.draft.icon = el.dataset.v; renderSheet(); },
-    'draft-color'() { ui.sheet.draft.color = el.dataset.v; renderSheet(); },
     'save-acct'() {
       const sh = ui.sheet, v = sh.draft;
       const name = (v.name || '').trim();
       if (!name) return toast('請輸入帳戶名稱');
-      const im = v.iconMode || (v.img ? 'img' : v.badge ? 'text' : 'icon');
-      const data = { name, type: v.type, cur: v.cur || 'TWD', init: Number(v.init) || 0,
-        icon: im === 'icon' && v.icon && v.icon !== v.type ? v.icon : '',
-        badge: im === 'text' ? ((v.badge || '').trim() || name.slice(0, 1)) : '',
-        img: im === 'img' ? (v.img || '') : '',
-        color: im === 'img' ? '' : (v.color || '') };
+      const data = { name, type: v.type, cur: v.cur || 'TWD', init: Number(v.init) || 0 };
       if (v.type === 'card') {
         const d = parseInt(v.closingDay, 10); data.closingDay = d >= 1 && d <= 31 ? d : undefined; data.init = 0;
         const du = parseInt(v.dueDay, 10); data.dueDay = du >= 1 && du <= 31 ? du : undefined;
@@ -1136,7 +1112,6 @@ document.addEventListener('input', (ev) => {
   else if (k === 'draft-close') ui.sheet.draft.closingDay = el.value;
   else if (k === 'draft-due') ui.sheet.draft.dueDay = el.value;
   else if (k === 'pay-amt') ui.sheet.amount = el.value;
-  else if (k === 'draft-badge') { ui.sheet.draft.badge = el.value; const pv = document.querySelector('.sheet .tile b'); if (pv) pv.textContent = el.value || (ui.sheet.draft.name || '').trim().slice(0, 1) || '字'; }
   else if (k === 'g-clientid') { G.setClientId(el.value); const b = document.querySelector('[data-act="g-connect"]'); if (b) b.disabled = !el.value.trim(); }
   else if (k === 'budget') { S.getDb().settings.budget = Number(el.value.replace(/[^\d]/g, '')) || 0; S.save(); }
 });
@@ -1154,11 +1129,7 @@ document.addEventListener('change', async (ev) => {
   else if (k === 'draft-pay') ui.sheet.draft.payAcctId = el.value;
   else if (k === 'pay-date' && el.value) ui.sheet.date = el.value;
   else if (k === 'pay-from') ui.sheet.from = el.value;
-  else if (k === 'draft-img') {
-    const file = el.files && el.files[0]; el.value = '';
-    if (!file) return;
-    try { ui.sheet.draft.img = await squareImage(file); renderSheet(); } catch (e) { toast(e.message); }
-  }
+
   else if (k === 'imp-cat') { const r = ui.imp.rows.find((x) => String(x.key) === el.dataset.k); r.catId = el.value; }
   else if (k === 'photo') {
     const file = el.files && el.files[0]; el.value = '';

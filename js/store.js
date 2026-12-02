@@ -20,9 +20,6 @@ export const ACCOUNT_TYPES = {
   stored: { label: '儲值卡' }
 };
 
-// 帳戶圖示可以選的圖案和顏色
-export const ACCOUNT_ICON_CHOICES = ['cash', 'card', 'bank', 'stored', 'wallet', 'coin', 'globe', 'phone', 'home', 'plane', 'chart', 'star', 'heart', 'gift'];
-export const ACCOUNT_COLORS = ['#1F6F54', '#2457C5', '#0E7490', '#7A3FB8', '#B42318', '#C2410C', '#A16207', '#15171A'];
 export const CATEGORY_ICON_CHOICES = ['food', 'bus', 'shop', 'daily', 'fun', 'home', 'med', 'wallet', 'gift', 'chart', 'star', 'cup', 'paw', 'book', 'plane', 'shirt', 'heart', 'phone', 'car', 'baby', 'other'];
 export const ICONS = {
   food: 'M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1-3 3-3 6s1 4 3 4v8',
@@ -54,8 +51,6 @@ export const ICONS = {
   transfer: 'M4 8h14l-4-4M20 16H6l4 4',
   topup: 'M4 6h16v12H4zM12 9v6M9 12h6',
   tag: 'M4 4h7l9 9-7 7-9-9zM8 8h.01',
-  coin: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v10M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.4 6 4.3 0 1.3-1.3 2.2-3 2.2-1.4 0-2.5-.6-3-1.7',
-  globe: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9',
   backspace: 'M9 5h11v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4'
 };
@@ -100,7 +95,13 @@ function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const d = JSON.parse(raw);
-      if (d && Array.isArray(d.tx)) return { ...seed(), ...d, settings: { ...seed().settings, ...(d.settings || {}) } };
+      if (d && Array.isArray(d.tx)) {
+        // 舊版的自訂帳戶圖示已經拿掉，清掉留下來的資料
+        let cleaned = false;
+        (d.accounts || []).forEach((a) => { ['icon', 'badge', 'img', 'color'].forEach((k) => { if (k in a) { delete a[k]; cleaned = true; } }); });
+        if (cleaned) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) { /* ignore */ } }
+        return { ...seed(), ...d, settings: { ...seed().settings, ...(d.settings || {}) } };
+      }
     }
   } catch (e) { /* 讀不到就用預設 */ }
   return seed();
