@@ -272,10 +272,10 @@ function viewAdd() {
     ${catsHtml}${trHtml}${chips}${fx}
     <div class="row">
       <label for="note" class="sr">備註</label>
-      <input id="note" class="field grow" placeholder="${f.scanning ? '正在辨識收據…' : '備註，例如：午餐便當'}" value="${esc(f.note)}" data-in="note" maxlength="60">
+      <input id="note" class="field grow" placeholder="備註，例如：午餐便當" value="${esc(f.note)}" data-in="note" maxlength="60">
       <label class="iconbtn dashed" style="position:relative;overflow:hidden">${icon('M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7')}<input type="file" accept="image/*" capture="environment" class="overlay-input" aria-label="拍照" data-in="photo"></label>
       <label class="iconbtn dashed" style="position:relative;overflow:hidden">${icon('M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 8a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3')}<input type="file" accept="image/*" class="overlay-input" aria-label="從相簿選取" data-in="photo"></label>
-      ${f.photo ? `<div class="thumb"><img src="${f.photo}" alt="已附加的照片"><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : f.photoId ? `<div class="thumb"><a class="iconbtn" href="https://drive.google.com/file/d/${esc(f.photoId)}/view" target="_blank" rel="noopener" aria-label="打開雲端硬碟上的照片">${icon('M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4 4 0 0 1 0 8.5z', 20)}</a><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : ''}
+      ${f.photo ? `<div class="thumb"><button class="thumb-img" data-act="sheet-scan" aria-label="看照片、辨識收據金額"><img src="${f.photo}" alt="已附加的照片"></button><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : f.photoId ? `<div class="thumb"><a class="iconbtn" href="https://drive.google.com/file/d/${esc(f.photoId)}/view" target="_blank" rel="noopener" aria-label="打開雲端硬碟上的照片">${icon('M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4 4 0 0 1 0 8.5z', 20)}</a><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : ''}
     </div>
     <div class="keypad">
       <div class="keys">${keys.map((k) => `<button class="key ${isOp(k) ? 'op' : ''}" data-act="key" data-k="${k}" aria-label="${aria[k] || k}">${k === 'del' ? icon(I.backspace, 26, 2) : k}</button>`).join('')}</div>
@@ -318,33 +318,47 @@ function topupBody() {
     <button class="btn" style="margin-top:auto" data-act="save" ${amt > 0 ? '' : 'disabled'}>${f.id ? '儲存' : '完成儲值'}</button>`;
 }
 
-// 拍照或選照片後：請 AI 讀出金額、日期，帶進表單
-async function scanReceipt(file, f) {
-  f.scanning = true; if (form === f) rerenderKeepFocus();
-  toast('正在辨識收據…');
+// 選好照片後：問要不要辨識收據。辨識在手機上做，結果列出來讓使用者點選
+function openScan(f) {
+  if (!f.photo && !f.scanSrc) return;
+  ui.sheet = { kind: 'scan', state: 'ask' };
+  renderSheet();
+}
+async function runScan() {
+  const f = form, sh = ui.sheet;
+  if (!f || !sh || sh.kind !== 'scan') return;
+  sh.state = 'run'; sh.msg = '準備辨識資料'; sh.pct = 0; renderSheet();
   try {
-    const big = await shrinkImage(file, 1600, 0.82);
-    const r = await R.recognize(big);
-    if (form !== f) return;                       // 使用者已經離開這筆
-    const got = [];
-    const warns = [];
-    const acct = S.account(f.acct);
-    if (r.currency && S.CURRENCIES.some((c) => c.code === r.currency) && (f.mode === 'exp' || f.mode === 'inc')) {
-      const base = effective().base;
-      if (r.currency !== base) {
-        if (acct && acct.type !== 'cash' && acct.type !== 'stored') f.cur = r.currency;
-        else warns.push('收據是 ' + r.currency + '，但這個帳戶是 ' + base);
-      }
+    const res = await R.scan(f.scanSrc || f.photo, (msg, pct) => {
+      sh.msg = msg; sh.pct = pct;
+      const el = document.getElementById('scan-progress'); if (el) el.textContent = msg + (pct > 0 ? ' ' + Math.round(pct * 100) + '%' : '…');
+      const bar = document.getElementById('scan-bar'); if (bar) bar.style.width = Math.round(pct * 100) + '%';
+    });
+    if (form !== f || ui.sheet !== sh) return;          // 使用者已經關掉或離開
+    sh.state = 'done'; sh.result = res;
+    sh.pickAmt = res.amounts.length ? 0 : -1;
+    sh.pickDate = res.dates.length ? 0 : -1;
+  } catch (e) {
+    if (form !== f || ui.sheet !== sh) return;
+    sh.state = 'error'; sh.error = e.message;
+  }
+  renderSheet();
+}
+function applyScan() {
+  const f = form, sh = ui.sheet, res = sh.result;
+  const got = [];
+  let warn = '';
+  if (res.currency && (f.mode === 'exp' || f.mode === 'inc') && sh.pickAmt >= 0) {
+    const base = effective().base, acct = S.account(f.acct);
+    if (res.currency !== base) {
+      if (acct && acct.type !== 'cash' && acct.type !== 'stored') f.cur = res.currency;
+      else warn = '這張是 ' + res.currency + ' 的收據，但目前的帳戶是 ' + base + '，請確認帳戶';
     }
-    if (r.total > 0) {
-      if (calc(f.expr) === 0) { f.expr = String(r.total); f.fresh = true; f.err = ''; got.push(fmt(r.total, 2)); }
-      else warns.push('讀到金額 ' + fmt(r.total, 2) + '，沒有蓋掉你已經輸入的');
-    }
-    if (r.date) { f.date = r.date; got.push(md(r.date)); }
-    const tail = warns.length ? warns.join('；') + '。' : '';
-    toast(got.length ? '已帶入：' + got.join('、') + '。' + tail + '請核對一下' : tail ? tail : '這張照片讀不出金額和日期');
-  } catch (e) { if (form === f) toast(e.message); }
-  finally { f.scanning = false; if (form === f) rerenderKeepFocus(); }
+  }
+  if (sh.pickAmt >= 0) { f.expr = String(res.amounts[sh.pickAmt].value); f.fresh = true; f.err = ''; got.push('金額'); }
+  if (sh.pickDate >= 0) { f.date = res.dates[sh.pickDate]; got.push('日期'); }
+  ui.sheet = null; render();
+  if (got.length) toast('已帶入' + got.join('和') + (warn ? '。' + warn : ''));
 }
 
 function saveForm() {
@@ -600,7 +614,8 @@ async function doUpdate() {
   toast('更新中…');
   try {
     if ('serviceWorker' in navigator) { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update().catch(() => {}); }
-    if (window.caches) { const keys = await caches.keys(); await Promise.all(keys.map((k) => caches.delete(k))); }
+    // 辨識資料（moneybook-ocr）很大，更新時留著不重抓
+    if (window.caches) { const keys = await caches.keys(); await Promise.all(keys.filter((k) => k !== 'moneybook-ocr').map((k) => caches.delete(k))); }
   } catch (e) { /* 清不掉也照樣重新載入 */ }
   location.reload();
 }
@@ -615,10 +630,8 @@ function viewMe() {
       <input id="budget" class="field" inputmode="numeric" value="${esc(db.settings.budget || 0)}" data-in="budget">
     </section>
     ${syncSection()}
-    <section><div class="section-head"><h2>收據辨識</h2></div><div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
-      <label for="aikey" class="form-label" style="margin:0">Gemini API 金鑰${R.hasKey() ? '（已設定）' : ''}</label>
-      <input id="aikey" class="field" type="password" placeholder="貼上金鑰後，拍照就會自動帶入金額" value="${esc(R.apiKey())}" data-in="ai-key" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <p class="small muted" style="line-height:1.6">設定後，記帳時拍照或選照片，會自動帶入金額和日期。照片會傳給 Google 辨識；用免費金鑰的話，Google 會把內容用於改善產品。金鑰只存在這支手機。清空就停用。</p>
+    <section><div class="section-head"><h2>收據辨識</h2></div><div class="card" style="padding:14px 16px">
+      <p class="small muted" style="line-height:1.6">記帳時拍照或選照片後，可以辨識日本收據上的金額和日期，列出來讓你點選。辨識完全在這支手機上進行，照片不會傳到任何地方。第一次使用要下載約 ${R.DOWNLOAD_MB}MB 的辨識資料。</p>
     </div></section>
     <section><div class="section-head"><h2>管理</h2></div><div class="card">
       <a class="list-item" href="#/projects" style="text-decoration:none;color:inherit"><span class="tile">${icon(I.tag)}</span><span class="grow"><div class="li-title">專案</div><div class="li-meta">旅遊、裝潢這類花費，集中在一起看</div></span>${icon('M9 6l6 6-6 6', 16, 2)}</a>
@@ -784,6 +797,34 @@ function sheetHtml() {
       <p class="small muted" style="padding:0 4px">點一個分類可以改名稱、換圖示。</p>
       ${list.map((c) => `<button class="opt" data-act="edit-cat" data-id="${c.id}"><span class="tile">${icon(I[c.icon] || I.other, 18)}</span><span class="grow"><div class="li-title">${esc(c.name)}</div></span><span class="muted">${icon(I.edit, 16, 2)}</span></button>`).join('')}
       <button class="btn secondary dashed" data-act="new-cat-mgr">＋ 新增分類</button>`);
+  }
+  if (sh.kind === 'scan') {
+    const f = form;
+    const photo = `<img src="${f.photo}" alt="收據照片" style="width:100%;max-height:34dvh;object-fit:contain;border-radius:14px;background:var(--chip)">`;
+    if (sh.state === 'ask') return wrap('收據照片', `${photo}
+      <button class="btn" data-act="scan-run">辨識金額和日期</button>
+      <button class="btn secondary" data-act="close-sheet">不用，關閉</button>
+      <p class="small muted" style="padding:0 4px;line-height:1.6">目前支援日本的收據。在手機上辨識，照片不會外傳。第一次使用要下載約 ${R.DOWNLOAD_MB}MB 的資料，辨識一張大約要幾秒到十幾秒。</p>`);
+    if (sh.state === 'run') return wrap('辨識中', `${photo}
+      <div class="bar" style="background:var(--line-soft)"><i id="scan-bar" style="width:${Math.round((sh.pct || 0) * 100)}%;background:var(--accent)"></i></div>
+      <p id="scan-progress" class="muted" role="status" style="text-align:center">${esc(sh.msg || '')}…</p>`);
+    if (sh.state === 'error') return wrap('辨識失敗', `${photo}
+      <div class="notice warn">${esc(sh.error)}</div>
+      <div class="btn-row"><button class="btn secondary" data-act="close-sheet">關閉</button><button class="btn" data-act="scan-run">再試一次</button></div>`);
+    const res = sh.result;
+    const sym = res.currency ? symOf(res.currency) : '';
+    if (!res.amounts.length && !res.dates.length) return wrap('讀不出來', `${photo}
+      <div class="notice warn">這張照片讀不出金額和日期。拍正一點、光線亮一點再試，或自己輸入。</div>
+      <div class="btn-row"><button class="btn secondary" data-act="close-sheet">關閉</button><button class="btn" data-act="scan-run">再試一次</button></div>`);
+    const tag = { 合計: 'b-new', 付款: 'b-topup', 小計: 'b-dup', 品項: 'b-dup', 其他: 'b-dup' };
+    return wrap('選正確的金額和日期', `
+      <h3>金額${res.currency ? '（' + res.currency + '）' : ''}</h3>
+      ${res.amounts.length ? res.amounts.map((a, i) => `<button class="opt" aria-pressed="${sh.pickAmt === i}" data-act="scan-amt" data-v="${i}"><span class="grow"><b style="font-size:18px">${sym} ${fmt(a.value, 2)}</b></span><span class="badge ${tag[a.label] || 'b-dup'}">${a.label}</span>${sh.pickAmt === i ? `<span class="check" style="margin-left:8px">${check}</span>` : ''}</button>`).join('') : '<p class="small muted" style="padding:0 4px">沒有讀到金額。</p>'}
+      ${res.amounts.length ? `<button class="opt" aria-pressed="${sh.pickAmt === -1}" data-act="scan-amt" data-v="-1"><span class="grow muted">都不對，我自己輸入</span>${sh.pickAmt === -1 ? `<span class="check">${check}</span>` : ''}</button>` : ''}
+      <h3>日期</h3>
+      ${res.dates.length ? `<div class="row" style="flex-wrap:wrap">${res.dates.map((d, i) => `<button class="pill" style="padding:0 14px" role="radio" aria-checked="${sh.pickDate === i}" data-act="scan-date" data-v="${i}">${d.replace(/-/g, '/')}</button>`).join('')}<button class="pill" style="padding:0 14px" role="radio" aria-checked="${sh.pickDate === -1}" data-act="scan-date" data-v="-1">不帶入</button></div>` : '<p class="small muted" style="padding:0 4px">沒有讀到日期，會維持你原本選的日期。</p>'}
+      <p class="small muted" style="padding:0 4px;line-height:1.6">機器認字偶爾會把數字看錯（例如 0 和 6、8），請對一下照片。</p>
+      <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="scan-apply" ${sh.pickAmt < 0 && sh.pickDate < 0 ? 'disabled' : ''}>帶入</button></div>`);
   }
   if (sh.kind === 'proj') {
     const list = db.projects || [];
@@ -969,7 +1010,12 @@ document.addEventListener('click', (ev) => {
     save() { saveForm(); },
     'del-tx'() { if (confirm('確定要刪除這筆紀錄？')) { S.deleteTx(f.id); form = null; toast('已刪除'); go('#/'); } },
     swap() { [f.trFrom, f.trTo] = [f.trTo, f.trFrom]; render(); },
-    'rm-photo'() { f.photo = null; f.photoId = null; render(); },
+    'rm-photo'() { f.photo = null; f.photoId = null; f.scanSrc = null; render(); },
+    'sheet-scan'() { openScan(f); },
+    'scan-run'() { runScan(); },
+    'scan-amt'() { ui.sheet.pickAmt = Number(el.dataset.v); renderSheet(); },
+    'scan-date'() { ui.sheet.pickDate = Number(el.dataset.v); renderSheet(); },
+    'scan-apply'() { applyScan(); },
     tuamt() { f.tuAmt = Number(el.dataset.v); f.tuCustom = ''; render(); },
     tuauto() { f.tuAuto = !f.tuAuto; render(); },
     tumode() { const to = S.account(f.tuTo); if (to) S.updateAccount(to.id, { storedMode: el.dataset.v }); render(); },
@@ -1073,7 +1119,6 @@ document.addEventListener('input', (ev) => {
   else if (k === 'draft-init') ui.sheet.draft.init = el.value;
   else if (k === 'draft-close') ui.sheet.draft.closingDay = el.value;
   else if (k === 'g-clientid') { G.setClientId(el.value); const b = document.querySelector('[data-act="g-connect"]'); if (b) b.disabled = !el.value.trim(); }
-  else if (k === 'ai-key') R.setKey(el.value);
   else if (k === 'budget') { S.getDb().settings.budget = Number(el.value.replace(/[^\d]/g, '')) || 0; S.save(); }
 });
 
@@ -1091,8 +1136,8 @@ document.addEventListener('change', async (ev) => {
   else if (k === 'photo') {
     const file = el.files && el.files[0]; el.value = '';
     if (!file) return;
-    try { f.photo = await shrinkImage(file); f.photoId = null; render(); } catch (e) { toast(e.message); return; }
-    if (R.hasKey()) scanReceipt(file, f);
+    try { f.photo = await shrinkImage(file); f.photoId = null; f.scanSrc = await shrinkImage(file, 1800, 0.85); render(); } catch (e) { toast(e.message); return; }
+    openScan(f);
   } else if (k === 'imp-file') {
     const file = el.files && el.files[0]; el.value = '';
     if (!file) return;
