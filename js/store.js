@@ -20,7 +20,7 @@ export const ACCOUNT_TYPES = {
   stored: { label: '儲值卡' }
 };
 
-export const CATEGORY_ICON_CHOICES = ['food', 'bus', 'shop', 'daily', 'fun', 'home', 'med', 'wallet', 'gift', 'chart', 'star', 'cup', 'paw', 'book', 'plane', 'shirt', 'heart', 'phone', 'car', 'baby', 'other'];
+export const CATEGORY_ICON_CHOICES = ['food', 'bus', 'shop', 'daily', 'fun', 'home', 'med', 'wallet', 'gift', 'chart', 'percent', 'star', 'cup', 'paw', 'book', 'plane', 'shirt', 'heart', 'phone', 'car', 'baby', 'other'];
 export const ICONS = {
   food: 'M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1-3 3-3 6s1 4 3 4v8',
   bus: 'M6 3h12a2 2 0 0 1 2 2v12H4V5a2 2 0 0 1 2-2zM4 11h16M8 17v3M16 17v3',
@@ -51,6 +51,7 @@ export const ICONS = {
   transfer: 'M4 8h14l-4-4M20 16H6l4 4',
   topup: 'M4 6h16v12H4zM12 9v6M9 12h6',
   tag: 'M4 4h7l9 9-7 7-9-9zM8 8h.01',
+  percent: 'M19 5L5 19M7 5a2 2 0 1 0 0 4a2 2 0 1 0 0-4M17 15a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
   backspace: 'M9 5h11v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4'
 };
@@ -76,6 +77,7 @@ function seed() {
       { id: 'fun', kind: 'exp', name: '娛樂', icon: 'fun' },
       { id: 'home', kind: 'exp', name: '居家', icon: 'home' },
       { id: 'med', kind: 'exp', name: '醫療', icon: 'med' },
+      { id: 'fee', kind: 'exp', name: '手續費', icon: 'percent' },
       { id: 'other', kind: 'exp', name: '其他', icon: 'other' },
       { id: 'salary', kind: 'inc', name: '薪水', icon: 'wallet' },
       { id: 'bonus', kind: 'inc', name: '獎金', icon: 'gift' },
@@ -84,7 +86,7 @@ function seed() {
     ],
     projects: [],
     tx: [],
-    settings: { budget: 25000, rates: {} }
+    settings: { budget: 25000, rates: {}, feeCatAdded: true }
   };
 }
 
@@ -99,6 +101,16 @@ function load() {
         // 舊版的自訂帳戶圖示已經拿掉，清掉留下來的資料
         let cleaned = false;
         (d.accounts || []).forEach((a) => { ['icon', 'badge', 'img', 'color'].forEach((k) => { if (k in a) { delete a[k]; cleaned = true; } }); });
+        // 新增「手續費」分類（只加一次；之後使用者刪掉就不再加回來）
+        d.settings = d.settings || {};
+        if (!d.settings.feeCatAdded) {
+          d.settings.feeCatAdded = true; cleaned = true;
+          if (!(d.categories || []).some((c) => c.id === 'fee')) {
+            const i = (d.categories || []).findIndex((c) => c.id === 'other' && c.kind === 'exp');
+            const cat = { id: 'fee', kind: 'exp', name: '手續費', icon: 'percent' };
+            if (i >= 0) d.categories.splice(i, 0, cat); else (d.categories = d.categories || []).push(cat);
+          }
+        }
         if (cleaned) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) { /* ignore */ } }
         return { ...seed(), ...d, settings: { ...seed().settings, ...(d.settings || {}) } };
       }
@@ -154,13 +166,24 @@ export function upsertTx(t) {
   if (i >= 0) db.tx[i] = t; else db.tx.push(t);
   return save();
 }
-export function deleteTx(id) { db.tx = db.tx.filter((t) => t.id !== id); save(); }
+// 刪除一筆；連帶刪掉跟它綁在一起的國外交易手續費
+export const linkedOf = (id) => db.tx.filter((t) => t.linkedTo === id);
+export function deleteTx(id) { db.tx = db.tx.filter((t) => t.id !== id && t.linkedTo !== id); save(); }
+// 信用卡的國外交易手續費率（%），沒設定的卡用 1.5%
+export const feeRateOf = (a) => (a && a.type === 'card' ? (a.feeRate ?? 1.5) : 0);
 
 export function addAccount(a) { const acc = { id: uid(), init: 0, ...a }; db.accounts.push(acc); save(); return acc; }
 export function updateAccount(id, patch) { const a = account(id); if (a) Object.assign(a, patch); save(); }
 export function accountInUse(id) { return db.tx.some((t) => t.acctId === id || t.toAcctId === id); }
 export function deleteAccount(id) { db.accounts = db.accounts.filter((a) => a.id !== id); save(); }
 
+// 手續費分類被刪掉時，記手續費前再建回來
+export function ensureFeeCategory() {
+  if (category('fee')) return;
+  const i = db.categories.findIndex((c) => c.id === 'other' && c.kind === 'exp');
+  const cat = { id: 'fee', kind: 'exp', name: '手續費', icon: 'percent' };
+  if (i >= 0) db.categories.splice(i, 0, cat); else db.categories.push(cat);
+}
 export function addCategory(c) { const cat = { id: uid(), ...c }; db.categories.push(cat); save(); return cat; }
 export function updateCategory(id, patch) { const c = category(id); if (c) Object.assign(c, patch); save(); }
 export const categoryUseCount = (id) => db.tx.filter((t) => t.catId === id).length;

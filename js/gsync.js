@@ -177,9 +177,9 @@ async function uploadPhotos() {
 }
 
 // ---------------- 資料 ↔ 表格 ----------------
-const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號'];
+const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號', '連動編號'];
 const HEAD_PROJ = ['名稱', '支出合計', '筆數', '編號', '建立時間'];
-const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號', '繳款日', '扣款帳戶', '自動扣款', '扣款帳戶編號'];
+const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號', '繳款日', '扣款帳戶', '自動扣款', '扣款帳戶編號', '國外手續費%'];
 const HEAD_CAT = ['名稱', '種類', '圖示', '編號'];
 
 function buildTables() {
@@ -193,7 +193,7 @@ function buildTables() {
     t.cur || 'TWD', n(t.amount), n(t.twd), n(t.toAmount), n(S.txExpenseTwd(t)),
     t.note || '', t.projectId ? (S.project(t.projectId)?.name || '') : '', t.photoId ? 'https://drive.google.com/file/d/' + t.photoId + '/view' : '',
     t.source === 'import' ? '帳單匯入' : '手動', t.auto ? '是' : '',
-    t.id, t.catId || '', t.acctId || '', t.toAcctId || '', t.photoId || '', n(t.createdAt), t.projectId || ''
+    t.id, t.catId || '', t.acctId || '', t.toAcctId || '', t.photoId || '', n(t.createdAt), t.projectId || '', t.linkedTo || ''
   ]);
   const projs = (db.projects || []).map((p) => {
     const list = db.tx.filter((t) => t.projectId === p.id);
@@ -202,7 +202,7 @@ function buildTables() {
   const accts = db.accounts.map((a) => [
     a.name, ACCT_NAME[a.type] || a.type, a.cur, n(a.init || 0), n(bal[a.id] || 0), n(a.closingDay),
     a.type === 'stored' ? ((a.storedMode || 'track') === 'track' ? '逐筆記帳' : '儲值即支出') : '', a.id,
-    n(a.dueDay), a.payAcctId && S.account(a.payAcctId) ? S.acctLabel(S.account(a.payAcctId)) : '', a.autoPay ? '是' : '', a.payAcctId || ''
+    n(a.dueDay), a.payAcctId && S.account(a.payAcctId) ? S.acctLabel(S.account(a.payAcctId)) : '', a.autoPay ? '是' : '', a.payAcctId || '', a.type === 'card' ? n(a.feeRate) : ''
   ]);
   const cats = db.categories.map((c) => [c.name, c.kind === 'inc' ? '收入' : '支出', c.icon || '', c.id]);
 
@@ -284,6 +284,7 @@ async function pull() {
     if (type === 'card' && a['結帳日'] !== '') acc.closingDay = Number(a['結帳日']) || undefined;
     if (type === 'card') {
       if (Number(a['繳款日']) >= 1) acc.dueDay = Number(a['繳款日']);
+      if (a['國外手續費%'] !== '' && !isNaN(Number(a['國外手續費%']))) acc.feeRate = Number(a['國外手續費%']);
       if (a['扣款帳戶編號']) acc.payAcctId = String(a['扣款帳戶編號']);
       if (a['自動扣款'] === '是') acc.autoPay = true;
     }
@@ -303,6 +304,7 @@ async function pull() {
     if (t['自動加值'] === '是') o.auto = true;
     if (t['照片編號']) o.photoId = String(t['照片編號']);
     if (t['專案編號']) o.projectId = String(t['專案編號']);
+    if (t['連動編號']) o.linkedTo = String(t['連動編號']);
     return o;
   });
   const set = {}; (vSet || []).forEach(([k, v]) => { set[k] = v; });

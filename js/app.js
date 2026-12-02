@@ -30,7 +30,7 @@ function blankForm() {
     id: null, mode: 'exp', expr: '0', fresh: false, err: '',
     date: todayISO(), cat: { exp: 'food', inc: 'salary' },
     acct: firstOf('cash') || (db.accounts[0] || {}).id, cur: null,
-    postOffset: 2, note: '', photo: null, project: null,
+    postOffset: 2, note: '', photo: null, project: null, fee: true,
     fxSrc: 'rate', fxRate: '', fxOut: '', fxKey: '',
     trFrom: firstOf('bank') || (db.accounts[0] || {}).id, trTo: firstOf('cash') || (db.accounts[1] || {}).id,
     tuFrom: (db.accounts.find((a) => a.type === 'card') || twdAccts[0] || {}).id,
@@ -270,9 +270,12 @@ function viewAdd() {
   const post = addDays(f.date, f.postOffset);
   const acctBtn = (f.mode === 'exp' || f.mode === 'inc') ? `<button class="chipbtn tight" data-act="sheet-acct" aria-haspopup="dialog" aria-label="選擇付款帳戶，目前 ${esc(S.acctLabel(e.acct))}">${accountMini(e.acct)}<span class="ell">${esc(S.acctLabel(e.acct))}</span></button>` : '';
   const proj = f.project ? S.project(f.project) : null;
-  const chips = (f.mode === 'exp' || f.mode === 'inc') ? `<div class="row">
+  const fee = feeInfo(e);
+  const feeChip = fee ? `<button class="chipbtn ${f.fee ? 'on' : ''}" role="switch" aria-checked="${f.fee}" data-act="toggle-fee" aria-label="加記國外交易手續費 ${fee.rate}%，NT$ ${fmt(fee.amount)}">${icon(f.fee ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 5v14M5 12h14', 14, 2.4)}<span>手續費 <b class="fee-amt">${fmt(fee.amount)}</b></span></button>` : '';
+  const chips = (f.mode === 'exp' || f.mode === 'inc') ? `<div class="row" style="flex-wrap:wrap">
       <button class="chipbtn ${proj ? 'on' : ''}" data-act="sheet-proj" aria-haspopup="dialog" aria-label="專案，目前${proj ? ' ' + esc(proj.name) : '沒有指定'}">${icon(I.tag, 16, 2)}<span class="ell">${proj ? esc(proj.name) : '專案'}</span></button>
       ${showPost ? `<label class="chipbtn"><span class="muted">入帳日</span><b>${md(post)}</b><input type="date" class="overlay-input" aria-label="選擇信用卡入帳日" value="${post}" min="${f.date}" data-in="post"></label>` : ''}
+      ${feeChip}
     </div>` : '';
 
   const fx = e.hasFx ? `<div class="fx">
@@ -337,6 +340,17 @@ function topupBody() {
     <button class="btn" style="margin-top:auto" data-act="save" ${amt > 0 ? '' : 'disabled'}>${f.id ? '儲存' : '完成儲值'}</button>`;
 }
 
+// 用信用卡刷外幣時，國外交易手續費要記多少（新台幣）。不適用時回傳 null
+function feeInfo(e) {
+  const f = form;
+  if (!f || f.id || f.mode !== 'exp' || !e.acct || e.acct.type !== 'card' || !e.hasFx) return null;
+  const rate = S.feeRateOf(e.acct);
+  if (!(rate > 0)) return null;
+  const twd = parseFloat(e.out);
+  if (!(twd > 0)) return { rate, amount: 0 };
+  return { rate, amount: Math.round(twd * rate / 100) };
+}
+
 function saveForm() {
   const f = form, e = effective();
   const base = { id: f.id || S.newId(), date: f.date, note: f.note.trim(), photo: f.photo || null, ...(f.photoId ? { photoId: f.photoId } : {}), createdAt: f.id ? (S.getDb().tx.find((t) => t.id === f.id)?.createdAt || Date.now()) : Date.now(), source: 'manual' };
@@ -361,8 +375,18 @@ function saveForm() {
       if (f.mode === 'exp' && e.acct.type === 'card') t.postDate = addDays(f.date, f.postOffset);
     }
   }
+  let feeTx = null;
+  const fi = f.mode === 'exp' && !f.id ? feeInfo(e) : null;
+  if (fi && f.fee && fi.amount > 0) {
+    S.ensureFeeCategory();
+    feeTx = { id: S.newId(), type: 'exp', date: t.date, acctId: t.acctId, catId: 'fee', cur: 'TWD', amount: fi.amount, twd: fi.amount,
+      note: '國外交易手續費', photo: null, createdAt: t.createdAt + 1, source: 'manual', linkedTo: t.id };
+    if (t.postDate) feeTx.postDate = t.postDate;
+    if (t.projectId) feeTx.projectId = t.projectId;
+  }
+  if (feeTx) S.getDb().tx.push(feeTx);
   if (S.upsertTx(t)) {
-    toast(f.id ? '已更新' : '已記下');
+    toast(f.id ? '已更新' : feeTx ? '已記下，另外記了手續費 NT$ ' + fmt(feeTx.amount) : '已記下');
     ui.month = t.date.slice(0, 7);
     form = null;
     go('#/');
@@ -811,7 +835,8 @@ function sheetHtml() {
       ${v.type === 'card' ? `<div class="btn-row"><div><label for="aclose" class="form-label">每月結帳日</label><input id="aclose" class="field" inputmode="numeric" placeholder="例如 15" value="${esc(v.closingDay || '')}" data-in="draft-close"></div>
           <div><label for="adue" class="form-label">每月繳款日</label><input id="adue" class="field" inputmode="numeric" placeholder="例如 3" value="${esc(v.dueDay || '')}" data-in="draft-due"></div></div>
         <div><label for="apay" class="form-label">扣款帳戶</label><select id="apay" class="field" data-in="draft-pay"><option value="">不指定</option>${db.accounts.filter((x) => x.type !== 'card' && x.type !== 'stored' && x.id !== sh.id).map((x) => `<option value="${x.id}" ${v.payAcctId === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}（${x.cur}）</option>`).join('')}</select></div>
-        <button class="switch" role="switch" aria-checked="${!!v.autoPay}" data-act="draft-autopay"><span class="grow"><b style="font-size:14px;font-weight:500">自動扣款</b><div class="small muted">繳款日會從上面的帳戶自動扣；遇假日順延，實際日期在確認時可以改</div></span><span class="knob"></span></button>`
+        <button class="switch" role="switch" aria-checked="${!!v.autoPay}" data-act="draft-autopay"><span class="grow"><b style="font-size:14px;font-weight:500">自動扣款</b><div class="small muted">繳款日會從上面的帳戶自動扣；遇假日順延，實際日期在確認時可以改</div></span><span class="knob"></span></button>
+        <div><label for="afee" class="form-label">國外交易手續費（%）</label><input id="afee" class="field" inputmode="decimal" placeholder="1.5" value="${esc(v.feeRate ?? 1.5)}" data-in="draft-fee"><p class="small muted" style="padding:4px 4px 0;line-height:1.5">刷外幣時會自動多記一筆手續費。卡片免手續費就填 0。</p></div>`
         : `<div><label for="ainit" class="form-label">期初餘額</label><input id="ainit" class="field" inputmode="decimal" value="${esc(v.init || 0)}" data-in="draft-init"></div>`}
       ${v.type === 'stored' ? `<div><span class="form-label">花費怎麼記</span><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="radiogroup"><button role="radio" aria-checked="${(v.storedMode || 'track') === 'track'}" data-act="draft-mode" data-v="track">逐筆記帳</button><button role="radio" aria-checked="${v.storedMode === 'spend'}" data-act="draft-mode" data-v="spend">儲值即支出</button></div></div>` : ''}
       <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-acct">${a ? '儲存' : '新增'}</button></div>
@@ -989,9 +1014,11 @@ document.addEventListener('click', (ev) => {
   const A = {
     month() { const [y, m] = ui.month.split('-').map(Number); const d = new Date(y, m - 1 + Number(el.dataset.d), 1); ui.month = toISO(d).slice(0, 7); render(); },
     edit() { form = null; go('#/add?id=' + el.dataset.id); },
+    'toggle-fee'() { f.fee = !f.fee; render(); },
     'swipe-edit'() { form = null; go('#/add?id=' + el.dataset.id); },
     'swipe-del'() {
-      if (!confirm('確定要刪除這筆紀錄？')) { closeSwipe(); return; }
+      const linked = S.linkedOf(el.dataset.id).length;
+      if (!confirm('確定要刪除這筆紀錄？' + (linked ? '連同它的國外交易手續費會一起刪除。' : ''))) { closeSwipe(); return; }
       S.deleteTx(el.dataset.id); toast('已刪除'); render();
     },
     period() { ui.period = el.dataset.v; render(); },
@@ -1038,7 +1065,7 @@ document.addEventListener('click', (ev) => {
     clear() { f.expr = '0'; f.fresh = false; f.err = ''; render(); },
     eval() { const r = calc(f.expr); if (r === null) { f.err = '無法除以 0'; } else { f.expr = String(r < 0 ? 0 : r); f.err = r < 0 ? '結果小於 0，已改為 0' : ''; f.fresh = true; } render(); },
     save() { saveForm(); },
-    'del-tx'() { if (confirm('確定要刪除這筆紀錄？')) { S.deleteTx(f.id); form = null; toast('已刪除'); go('#/'); } },
+    'del-tx'() { if (confirm('確定要刪除這筆紀錄？' + (S.linkedOf(f.id).length ? '連同它的國外交易手續費會一起刪除。' : ''))) { S.deleteTx(f.id); form = null; toast('已刪除'); go('#/'); } },
     swap() { [f.trFrom, f.trTo] = [f.trTo, f.trFrom]; render(); },
     'rm-photo'() { f.photo = null; f.photoId = null; render(); },
     'sheet-photo'() { if (f.photo) { ui.sheet = { kind: 'photo' }; renderSheet(); } },
@@ -1101,6 +1128,7 @@ document.addEventListener('click', (ev) => {
       if (v.type === 'card') {
         const d = parseInt(v.closingDay, 10); data.closingDay = d >= 1 && d <= 31 ? d : undefined; data.init = 0;
         const du = parseInt(v.dueDay, 10); data.dueDay = du >= 1 && du <= 31 ? du : undefined;
+        const fr = parseFloat(v.feeRate); data.feeRate = fr >= 0 && fr <= 10 ? fr : 1.5;
         data.payAcctId = v.payAcctId && S.account(v.payAcctId) ? v.payAcctId : '';
         data.autoPay = !!v.autoPay;
       }
@@ -1162,12 +1190,14 @@ document.addEventListener('input', (ev) => {
     const e = effective();
     const other = document.querySelector(`[data-in="${k === 'fxRate' ? 'fxOut' : 'fxRate'}"]`);
     if (other) other.value = k === 'fxRate' ? e.out : e.rate;
+    const fi = feeInfo(e), fa = document.querySelector('.fee-amt'); if (fi && fa) fa.textContent = fmt(fi.amount);
   }
   else if (k === 'sheet-name') ui.sheet.name = el.value;
   else if (k === 'draft-name') ui.sheet.draft.name = el.value;
   else if (k === 'draft-init') ui.sheet.draft.init = el.value;
   else if (k === 'draft-close') ui.sheet.draft.closingDay = el.value;
   else if (k === 'draft-due') ui.sheet.draft.dueDay = el.value;
+  else if (k === 'draft-fee') ui.sheet.draft.feeRate = el.value;
   else if (k === 'pay-amt') ui.sheet.amount = el.value;
   else if (k === 'g-clientid') { G.setClientId(el.value); const b = document.querySelector('[data-act="g-connect"]'); if (b) b.disabled = !el.value.trim(); }
   else if (k === 'budget') { S.getDb().settings.budget = Number(el.value.replace(/[^\d]/g, '')) || 0; S.save(); }
