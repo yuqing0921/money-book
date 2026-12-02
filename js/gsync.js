@@ -10,7 +10,7 @@ const KEY = 'moneybook.gsync';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const SHEET_NAME = '記帳 App 資料';
 const FOLDER_NAME = '記帳 App 照片';
-const TABS = ['明細', '帳戶', '分類', '月報表', '設定'];
+const TABS = ['明細', '帳戶', '分類', '專案', '月報表', '設定'];
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -177,7 +177,8 @@ async function uploadPhotos() {
 }
 
 // ---------------- 資料 ↔ 表格 ----------------
-const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間'];
+const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號'];
+const HEAD_PROJ = ['名稱', '支出合計', '筆數', '編號', '建立時間'];
 const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號'];
 const HEAD_CAT = ['名稱', '種類', '圖示', '編號'];
 
@@ -190,10 +191,14 @@ function buildTables() {
     t.type === 'topup' ? '儲值' : t.type === 'tr' ? '轉帳' : (S.category(t.catId)?.name || ''),
     S.acctLabel(S.account(t.acctId)), t.toAcctId ? S.acctLabel(S.account(t.toAcctId)) : '',
     t.cur || 'TWD', n(t.amount), n(t.twd), n(t.toAmount), n(S.txExpenseTwd(t)),
-    t.note || '', t.photoId ? 'https://drive.google.com/file/d/' + t.photoId + '/view' : '',
+    t.note || '', t.projectId ? (S.project(t.projectId)?.name || '') : '', t.photoId ? 'https://drive.google.com/file/d/' + t.photoId + '/view' : '',
     t.source === 'import' ? '帳單匯入' : '手動', t.auto ? '是' : '',
-    t.id, t.catId || '', t.acctId || '', t.toAcctId || '', t.photoId || '', n(t.createdAt)
+    t.id, t.catId || '', t.acctId || '', t.toAcctId || '', t.photoId || '', n(t.createdAt), t.projectId || ''
   ]);
+  const projs = (db.projects || []).map((p) => {
+    const list = db.tx.filter((t) => t.projectId === p.id);
+    return [p.name, list.reduce((s, t) => s + S.txExpenseTwd(t), 0), list.length, p.id, n(p.createdAt)];
+  });
   const accts = db.accounts.map((a) => [
     a.name, ACCT_NAME[a.type] || a.type, a.cur, n(a.init || 0), n(bal[a.id] || 0), n(a.closingDay),
     a.type === 'stored' ? ((a.storedMode || 'track') === 'track' ? '逐筆記帳' : '儲值即支出') : '', a.id
@@ -220,7 +225,7 @@ function buildTables() {
   const settings = [['項目', '內容'], ['每月預算', n(db.settings.budget || 0)], ['匯率紀錄', JSON.stringify(db.settings.rates || {})],
     ['最後同步時間', new Date(now).toLocaleString('zh-TW', { hour12: false })], ['最後同步時間戳', now], ['最後同步裝置', st.deviceId],
     ['說明', '這份試算表由記帳 App 自動寫入，每次同步會整份覆蓋。請不要直接改「明細」「帳戶」「分類」這三張表，要分析請另外開新的工作表。']];
-  return { tx: [HEAD_TX, ...tx], accts: [HEAD_ACCT, ...accts], cats: [HEAD_CAT, ...cats], report, settings, now };
+  return { tx: [HEAD_TX, ...tx], accts: [HEAD_ACCT, ...accts], cats: [HEAD_CAT, ...cats], projs: [HEAD_PROJ, ...projs], report, settings, now };
 }
 
 async function remoteMeta() {
@@ -245,7 +250,7 @@ async function push(force) {
   await api(`${SHEETS}/${st.sheetId}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({
     valueInputOption: 'RAW', // RAW：備註裡就算有 = 或 + 開頭的字也不會被當成公式
     data: [
-      { range: '明細!A1', values: t.tx }, { range: '帳戶!A1', values: t.accts }, { range: '分類!A1', values: t.cats },
+      { range: '明細!A1', values: t.tx }, { range: '帳戶!A1', values: t.accts }, { range: '分類!A1', values: t.cats }, { range: '專案!A1', values: t.projs },
       { range: '月報表!A1', values: t.report }, { range: '設定!A1', values: t.settings }
     ]
   }) });
@@ -264,9 +269,9 @@ function normDate(v) {
 
 async function pull() {
   await ensureSpreadsheet();
-  const qs = ['明細', '帳戶', '分類', '設定'].map((r) => 'ranges=' + encodeURIComponent(r)).join('&');
+  const qs = ['明細', '帳戶', '分類', '設定', '專案'].map((r) => 'ranges=' + encodeURIComponent(r)).join('&');
   const r = await api(`${SHEETS}/${st.sheetId}/values:batchGet?${qs}&valueRenderOption=UNFORMATTED_VALUE`);
-  const [vTx, vAcct, vCat, vSet] = (r.valueRanges || []).map((x) => x.values || []);
+  const [vTx, vAcct, vCat, vSet, vProj] = (r.valueRanges || []).map((x) => x.values || []);
   const table = (rows) => {
     if (!rows || rows.length < 1) return [];
     const head = rows[0].map(String);
@@ -291,6 +296,7 @@ async function pull() {
     if (normDate(t['入帳日'])) o.postDate = normDate(t['入帳日']);
     if (t['自動加值'] === '是') o.auto = true;
     if (t['照片編號']) o.photoId = String(t['照片編號']);
+    if (t['專案編號']) o.projectId = String(t['專案編號']);
     return o;
   });
   const set = {}; (vSet || []).forEach(([k, v]) => { set[k] = v; });
@@ -298,7 +304,8 @@ async function pull() {
   // 本機還留著的照片先保留下來
   const localPhotos = {}; S.getDb().tx.forEach((t) => { if (t.photo) localPhotos[t.id] = t.photo; });
   tx.forEach((t) => { if (localPhotos[t.id]) t.photo = localPhotos[t.id]; });
-  S.replaceDb({ version: 1, accounts, categories: categories.length ? categories : S.getDb().categories, tx, settings: { budget: Number(set['每月預算']) || 0, rates } }, { silent: true });
+  const projects = table(vProj).filter((p) => p['編號'] && p['名稱']).map((p) => ({ id: String(p['編號']), name: String(p['名稱']), createdAt: num(p['建立時間']) || 0 }));
+  S.replaceDb({ version: 1, accounts, categories: categories.length ? categories : S.getDb().categories, projects, tx, settings: { budget: Number(set['每月預算']) || 0, rates } }, { silent: true });
   st.lastSync = Date.now(); st.pending = false; persist();
   return tx.length;
 }

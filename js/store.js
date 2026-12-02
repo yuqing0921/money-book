@@ -20,6 +20,7 @@ export const ACCOUNT_TYPES = {
   stored: { label: '儲值卡' }
 };
 
+export const CATEGORY_ICON_CHOICES = ['food', 'bus', 'shop', 'daily', 'fun', 'home', 'med', 'wallet', 'gift', 'chart', 'star', 'cup', 'paw', 'book', 'plane', 'shirt', 'heart', 'phone', 'car', 'baby', 'other'];
 export const ICONS = {
   food: 'M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1-3 3-3 6s1 4 3 4v8',
   bus: 'M6 3h12a2 2 0 0 1 2 2v12H4V5a2 2 0 0 1 2-2zM4 11h16M8 17v3M16 17v3',
@@ -48,7 +49,10 @@ export const ICONS = {
   bank: 'M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18',
   stored: 'M4 6h16v12H4zM8 10h3M15 14h1',
   transfer: 'M4 8h14l-4-4M20 16H6l4 4',
-  topup: 'M4 6h16v12H4zM12 9v6M9 12h6'
+  topup: 'M4 6h16v12H4zM12 9v6M9 12h6',
+  tag: 'M4 4h7l9 9-7 7-9-9zM8 8h.01',
+  backspace: 'M9 5h11v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4'
 };
 export const CUSTOM_ICON_CHOICES = ['star', 'cup', 'paw', 'gift', 'book', 'plane', 'shirt', 'heart', 'phone', 'car', 'baby', 'chart'];
 
@@ -78,6 +82,7 @@ function seed() {
       { id: 'invest', kind: 'inc', name: '投資', icon: 'chart' },
       { id: 'other-in', kind: 'inc', name: '其他', icon: 'other' }
     ],
+    projects: [],
     tx: [],
     settings: { budget: 25000, rates: {} }
   };
@@ -151,6 +156,19 @@ export function accountInUse(id) { return db.tx.some((t) => t.acctId === id || t
 export function deleteAccount(id) { db.accounts = db.accounts.filter((a) => a.id !== id); save(); }
 
 export function addCategory(c) { const cat = { id: uid(), ...c }; db.categories.push(cat); save(); return cat; }
+export function updateCategory(id, patch) { const c = category(id); if (c) Object.assign(c, patch); save(); }
+export const categoryUseCount = (id) => db.tx.filter((t) => t.catId === id).length;
+export function deleteCategory(id) { db.categories = db.categories.filter((c) => c.id !== id); save(); }
+
+// 專案（例如一趟旅遊）：一筆紀錄可以掛在一個專案底下
+export const project = (id) => (db.projects || []).find((p) => p.id === id);
+export function addProject(name) { const p = { id: uid(), name, createdAt: Date.now() }; db.projects = [...(db.projects || []), p]; save(); return p; }
+export function updateProject(id, patch) { const p = project(id); if (p) Object.assign(p, patch); save(); }
+export function deleteProject(id) {
+  db.projects = (db.projects || []).filter((p) => p.id !== id);
+  db.tx.forEach((t) => { if (t.projectId === id) delete t.projectId; });
+  save();
+}
 
 // 每一筆交易對「本月支出／收入」的影響（新台幣）
 export function txExpenseTwd(t) {

@@ -94,6 +94,9 @@ h1, h2, h3, p { margin: 0; }
 .chipbtn { height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; position: relative; flex-shrink: 0; }
 .chipbtn.locked { background: var(--seg); border-color: transparent; cursor: default; }
 .chipbtn .ell { overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+.chipbtn.tight { padding: 0 10px; }
+.chipbtn.tight .ell { max-width: 60px; }
+.chipbtn.on { border-color: var(--accent); color: var(--accent-dark); background: var(--accent-soft); }
 .field { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); padding: 0 14px; width: 100%; min-width: 0; font-size: 15px; }
 .field:focus, .fx input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .overlay-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; font-size: 16px; }
@@ -102,12 +105,13 @@ h1, h2, h3, p { margin: 0; }
 .datebar { display: flex; align-items: center; height: 44px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; flex-shrink: 0; }
 .datebar > button { width: 44px; height: 42px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; }
 .datebar label { position: relative; flex: 1; height: 42px; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+.datebar select.overlay-input { appearance: none; -webkit-appearance: none; }
 .tag-future { font-size: 12px; color: var(--accent); font-weight: 500; }
 
 .amount-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 70px; padding: 0 4px; flex-shrink: 0; }
-.amount-main { position: relative; display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
-.amount-main .line { display: flex; align-items: baseline; gap: 6px; max-width: 260px; }
-.amount-main .sym { font-size: 18px; font-weight: 500; flex-shrink: 0; }
+.amount-main { position: relative; display: flex; flex-direction: column; align-items: flex-end; min-width: 0; flex: 1 1 auto; }
+.amount-main .line { display: flex; align-items: baseline; justify-content: flex-end; gap: 5px; max-width: 100%; min-width: 0; }
+.amount-main .sym { font-size: 15px; font-weight: 500; flex-shrink: 0; }
 .amount-main .num { font-weight: 700; letter-spacing: -0.5px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .amount-main .sub { position: absolute; top: 100%; right: 0; font-size: 15px; font-weight: 500; color: var(--muted); line-height: 20px; white-space: nowrap; }
 .amount-main .sub.err { color: var(--danger); }
@@ -135,7 +139,7 @@ h1, h2, h3, p { margin: 0; }
 .keypad { display: flex; gap: 8px; margin-top: auto; flex-shrink: 0; padding-top: 6px; }
 .keypad .keys { flex: 4 1 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .keypad .side { flex: 1 1 0; display: flex; flex-direction: column; gap: 8px; }
-.key { height: 52px; border: 0; border-radius: 14px; background: #fff; font-size: 22px; font-weight: 500; user-select: none; }
+.key { height: 52px; border: 0; border-radius: 14px; background: #fff; font-size: 22px; font-weight: 500; user-select: none; display: flex; align-items: center; justify-content: center; }
 .key.op { background: var(--accent-soft); color: var(--accent); font-size: 24px; }
 .key.clear { background: var(--seg); font-size: 17px; font-weight: 700; }
 .key.eq { flex: 1; background: var(--ink); color: #fff; font-size: 26px; font-weight: 700; }
