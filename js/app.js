@@ -478,17 +478,17 @@ function viewProjects(id) {
       ${Object.keys(days).sort().reverse().map((dt) => { const dl = dayLabel(dt); return `<section><div class="section-head"><h2>${dl.head}・${dl.week}</h2></div><div class="card">${days[dt].map(txRow).join('')}</div></section>`; }).join('') || `<div class="empty">這個專案還沒有紀錄。<br>記帳時點「專案」選「${esc(p.name)}」就會出現在這裡。</div>`}
     </main>${tabbar('me')}`;
   }
-  const rows = (db.projects || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map((pr) => {
+  const rows = (db.projects || []).map((pr) => {
     const list = db.tx.filter((t) => t.projectId === pr.id);
     const total = list.reduce((s, t) => s + S.txExpenseTwd(t), 0);
     const dates = list.map((t) => t.date).sort();
-    return `<a class="list-item" href="#/projects?id=${pr.id}" style="text-decoration:none;color:inherit"><span class="tile">${icon(I.tag)}</span>
+    return `<div class="sort-row" data-sort-id="${pr.id}"><a class="list-item" href="#/projects?id=${pr.id}" style="text-decoration:none;color:inherit"><span class="tile">${icon(I.tag)}</span>
       <span class="grow"><div class="li-title">${esc(pr.name)}</div><div class="li-meta">${list.length} 筆${dates.length ? '・' + md(dates[0]) + '–' + md(dates[dates.length - 1]) : ''}</div></span>
-      <span class="amt">NT$ ${fmt(total)}</span></a>`;
+      <span class="amt">NT$ ${fmt(total)}</span></a>${dragHandle(pr.name)}</div>`;
   }).join('');
   return `<main class="screen">
     <div class="topbar"><div class="row"><a class="iconbtn" href="#/me" aria-label="返回">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1 class="title-lg">專案</h1></div><button class="chipbtn" data-act="sheet-newproj">${icon('M12 5v14M5 12h14', 16, 2)}新增專案</button></div>
-    ${rows ? `<div class="card">${rows}</div>` : `<div class="empty">還沒有專案。<br>像旅遊、裝潢這種想單獨算總額的花費，可以建一個專案，記帳時選它。</div>`}
+    ${rows ? `<div class="card" data-sort="projects">${rows}</div>${db.projects.length > 1 ? '<p class="small muted" style="padding:0 4px">按住右邊的 ≡ 上下拖，可以調整順序。</p>' : ''}` : `<div class="empty">還沒有專案。<br>像旅遊、裝潢這種想單獨算總額的花費，可以建一個專案，記帳時選它。</div>`}
   </main>${tabbar('me')}`;
 }
 
@@ -498,11 +498,11 @@ function viewAccounts() {
   const groups = Object.entries(S.ACCOUNT_TYPES).map(([type, meta]) => {
     const list = db.accounts.filter((a) => a.type === type);
     if (!list.length) return '';
-    return `<section><div class="section-head"><h2>${meta.label}</h2></div><div class="card">
-      ${list.map((a) => `<button class="list-item" data-act="sheet-editacct" data-id="${a.id}">${accountTile(a)}
+    return `<section><div class="section-head"><h2>${meta.label}</h2></div><div class="card" data-sort="accounts">
+      ${list.map((a) => `<div class="sort-row" data-sort-id="${a.id}"><button class="list-item" data-act="sheet-editacct" data-id="${a.id}">${accountTile(a)}
         <span class="grow"><div class="li-title">${esc(S.acctLabel(a))}</div><div class="li-meta">${S.cur(a.cur).name} ${a.cur}${type === 'card' && a.closingDay ? '・' + a.closingDay + ' 日結帳' : ''}${type === 'card' && a.dueDay ? '・' + a.dueDay + ' 日繳款' : ''}${type === 'card' && S.account(a.payAcctId) ? '・扣 ' + esc(S.acctLabel(S.account(a.payAcctId))) : ''}${type === 'stored' ? '・' + ((a.storedMode || 'track') === 'track' ? '逐筆記帳' : '儲值即支出') : ''}</div></span>
         <span style="text-align:right;white-space:nowrap;flex-shrink:0">${type === 'card' ? `<div class="small muted">待繳</div><b>${money(bal[a.id], a.cur)}</b>` : (type === 'stored' && a.storedMode === 'spend') ? '<span class="small muted">不追蹤餘額</span>' : `<b>${bal[a.id] < 0 ? '-' : ''}${money(bal[a.id], a.cur)}</b>`}</span>
-      </button>`).join('')}</div></section>`;
+      </button>${list.length > 1 ? dragHandle(S.acctLabel(a)) : ''}</div>`).join('')}</div></section>`;
   }).join('');
   // 換算成新台幣加總：可用金額 = 現金＋銀行＋儲值卡；負債 = 信用卡待繳
   let avail = 0, debt = 0, foreign = false;
@@ -526,7 +526,7 @@ function viewAccounts() {
     </div>
     ${billCards(false)}
     ${groups}
-    <p class="small muted" style="padding:0 4px;line-height:1.6">餘額 = 期初金額 + 這裡記過的收支和轉帳。點帳戶可以改名稱、期初金額和設定。</p>
+    <p class="small muted" style="padding:0 4px;line-height:1.6">餘額 = 期初金額 + 這裡記過的收支和轉帳。點帳戶可以改名稱、期初金額和設定；按住右邊的 ≡ 上下拖，可以調整順序。</p>
   </main>${tabbar('accounts')}`;
 }
 
@@ -767,8 +767,8 @@ function sheetHtml() {
     const list = db.categories.filter((c) => c.kind === sh.ckind);
     return wrap('分類', `
       <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="分類種類"><button data-act="catmgr-kind" data-v="exp" aria-pressed="${sh.ckind === 'exp'}">支出</button><button data-act="catmgr-kind" data-v="inc" aria-pressed="${sh.ckind === 'inc'}">收入</button></div>
-      <p class="small muted" style="padding:0 4px">點一個分類可以改名稱、換圖示。</p>
-      ${list.map((c) => `<button class="opt" data-act="edit-cat" data-id="${c.id}"><span class="tile">${icon(I[c.icon] || I.other, 18)}</span><span class="grow"><div class="li-title">${esc(c.name)}</div></span><span class="muted">${icon(I.edit, 16, 2)}</span></button>`).join('')}
+      <p class="small muted" style="padding:0 4px">點一個分類可以改名稱、換圖示；按住右邊的 ≡ 上下拖，可以調整順序。</p>
+      <div data-sort="categories">${list.map((c) => `<div class="sort-row" data-sort-id="${c.id}"><button class="opt" data-act="edit-cat" data-id="${c.id}"><span class="tile">${icon(I[c.icon] || I.other, 18)}</span><span class="grow"><div class="li-title">${esc(c.name)}</div></span><span class="muted">${icon(I.edit, 16, 2)}</span></button>${dragHandle(c.name)}</div>`).join('')}</div>
       <button class="btn secondary dashed" data-act="new-cat-mgr">＋ 新增分類</button>`);
   }
   if (sh.kind === 'paybill') {
@@ -872,6 +872,63 @@ function rerenderKeepFocus() {
 window.addEventListener('hashchange', () => { ui.sheet = null; render(); window.scrollTo(0, 0); });
 
 // ---------------- 事件 ----------------
+// ---------------- 拖曳排序（分類、專案、帳戶）----------------
+function dragHandle(name) {
+  return `<button class="drag-handle" type="button" aria-label="移動「${esc(name)}」，可以按上下鍵調整順序" title="按住上下拖">${icon('M5 7h14M5 12h14M5 17h14', 20, 2)}</button>`;
+}
+let sorting = null;
+function sortIds(box) { return [...box.querySelectorAll(':scope > .sort-row')].map((r) => r.dataset.sortId); }
+function commitSort(box) {
+  S.reorder(box.dataset.sort, sortIds(box));
+  if (ui.sheet) renderSheet(); else rerenderKeepFocus();
+}
+document.addEventListener('pointerdown', (ev) => {
+  const h = ev.target.closest('.drag-handle');
+  if (!h || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+  const row = h.closest('.sort-row'), box = row && row.parentElement;
+  if (!box || !box.dataset.sort) return;
+  ev.preventDefault();
+  try { h.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+  sorting = { row, box, h, y0: ev.clientY, before: sortIds(box).join(',') };
+  row.classList.add('dragging');
+  if (navigator.vibrate) { try { navigator.vibrate(10); } catch (e) { /* ignore */ } }
+});
+document.addEventListener('pointermove', (ev) => {
+  if (!sorting) return;
+  ev.preventDefault();
+  const { row, box } = sorting;
+  let dy = ev.clientY - sorting.y0;
+  // 拖過隔壁那一列的一半，就跟它換位置
+  const prev = row.previousElementSibling, next = row.nextElementSibling;
+  if (dy < 0 && prev && prev.classList.contains('sort-row') && -dy > prev.offsetHeight / 2) {
+    box.insertBefore(row, prev); sorting.y0 -= prev.offsetHeight; dy += prev.offsetHeight;
+  } else if (dy > 0 && next && next.classList.contains('sort-row') && dy > next.offsetHeight / 2) {
+    box.insertBefore(next, row); sorting.y0 += next.offsetHeight; dy -= next.offsetHeight;
+  }
+  row.style.transform = `translateY(${dy}px)`;
+}, { passive: false });
+function endSort() {
+  if (!sorting) return;
+  const { row, box, before } = sorting; sorting = null;
+  row.classList.remove('dragging'); row.style.transform = '';
+  if (sortIds(box).join(',') !== before) commitSort(box);
+}
+document.addEventListener('pointerup', endSort);
+document.addEventListener('pointercancel', endSort);
+// 鍵盤：焦點在 ≡ 上時按上下鍵移動
+document.addEventListener('keydown', (ev) => {
+  const h = ev.target.closest && ev.target.closest('.drag-handle');
+  if (!h || (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown')) return;
+  const row = h.closest('.sort-row'), box = row.parentElement;
+  const other = ev.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
+  if (!other || !other.classList.contains('sort-row')) return;
+  ev.preventDefault();
+  if (ev.key === 'ArrowUp') box.insertBefore(row, other); else box.insertBefore(other, row);
+  const id = row.dataset.sortId;
+  commitSort(box);
+  const again = document.querySelector(`.sort-row[data-sort-id="${id}"] .drag-handle`); if (again) again.focus();
+});
+
 // ---------------- 明細往左滑：露出編輯／刪除 ----------------
 const SWIPE_W = 116;
 let swOpen = null;      // 目前滑開的那一列

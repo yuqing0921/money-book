@@ -191,6 +191,13 @@ h1, h2, h3, p { margin: 0; }
 .icon-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .icon-grid button { height: 48px; border-radius: 12px; border: 1px solid transparent; background: var(--chip); display: flex; align-items: center; justify-content: center; }
 .icon-grid button[aria-checked="true"] { background: var(--accent); color: #fff; }
+.sort-row { display: flex; align-items: stretch; position: relative; background: var(--card); border-bottom: 1px solid var(--line-soft); }
+.sort-row:last-child { border-bottom: 0; }
+.sort-row > .list-item, .sort-row > .opt { flex: 1 1 auto; min-width: 0; border-bottom: 0; }
+.sheet .sort-row { border-bottom: 0; border-radius: 14px; }
+.drag-handle { width: 40px; margin-right: -8px; border: 0; background: transparent; color: #9AA0A6; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; flex-shrink: 0; }
+.sort-row.dragging { z-index: 5; box-shadow: 0 6px 20px rgba(21, 23, 26, .18); border-radius: 12px; }
+.sort-row.dragging .drag-handle { color: var(--accent); cursor: grabbing; }
 .card.bill { padding: 14px 16px; border: 1px solid var(--line); }
 .card.bill.late { border-color: #F1C7C2; background: #FFF8F7; }
 .late-text { color: var(--danger); font-weight: 500; }

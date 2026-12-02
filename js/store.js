@@ -168,7 +168,20 @@ export function deleteCategory(id) { db.categories = db.categories.filter((c) =>
 
 // 專案（例如一趟旅遊）：一筆紀錄可以掛在一個專案底下
 export const project = (id) => (db.projects || []).find((p) => p.id === id);
-export function addProject(name) { const p = { id: uid(), name, createdAt: Date.now() }; db.projects = [...(db.projects || []), p]; save(); return p; }
+export function addProject(name) { const p = { id: uid(), name, createdAt: Date.now() }; db.projects = [p, ...(db.projects || [])]; save(); return p; }
+
+// 改排序：把清單裡這幾個項目照 ids 的順序重新排，其他項目的位置不動
+// list: 'categories' | 'projects' | 'accounts'
+export function reorder(list, ids) {
+  const arr = db[list] || [];
+  const slots = [];
+  arr.forEach((x, i) => { if (ids.includes(x.id)) slots.push(i); });
+  const byId = Object.fromEntries(arr.map((x) => [x.id, x]));
+  const moved = ids.filter((id) => byId[id]);
+  if (moved.length !== slots.length) return;
+  slots.forEach((slot, k) => { arr[slot] = byId[moved[k]]; });
+  save();
+}
 export function updateProject(id, patch) { const p = project(id); if (p) Object.assign(p, patch); save(); }
 export function deleteProject(id) {
   db.projects = (db.projects || []).filter((p) => p.id !== id);
