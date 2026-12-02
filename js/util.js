@@ -87,6 +87,27 @@ export function shrinkImage(file, max = 900, quality = 0.72) {
   });
 }
 
+// 把圖片裁成正方形小圖（帳戶圖示用）
+export function squareImage(file, size = 96) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const c = document.createElement('canvas'); c.width = size; c.height = size;
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+      g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      let out = c.toDataURL('image/png');
+      if (out.length > 30000) out = c.toDataURL('image/jpeg', 0.8);   // 照片類的用 JPEG 比較小
+      resolve(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('讀不到這張圖片')); };
+    img.src = url;
+  });
+}
+
 export function download(name, text, type) {
   const blob = new Blob([text], { type });
   const a = document.createElement('a');
