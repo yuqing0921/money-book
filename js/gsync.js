@@ -1,0 +1,365 @@
+// Google 試算表同步
+// - 用 Google 登入（只要求 drive.file 權限：只能碰這個 App 自己建立的檔案）
+// - 自動建立一份「記帳 App 資料」試算表，App 有變更就把資料整份寫上去
+// - 照片上傳到 Drive 的「記帳 App 照片」資料夾，試算表裡放連結
+// - 換手機時可以從試算表還原
+import * as S from './store.js';
+import { GOOGLE_CLIENT_ID } from './config.js';
+
+const KEY = 'moneybook.gsync';
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const SHEET_NAME = '記帳 App 資料';
+const FOLDER_NAME = '記帳 App 照片';
+const TABS = ['明細', '帳戶', '分類', '月報表', '設定'];
+const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
+const DRIVE = 'https://www.googleapis.com/drive/v3/files';
+const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+
+const TYPE_NAME = { exp: '支出', inc: '收入', tr: '轉帳', topup: '儲值' };
+const TYPE_ID = { 支出: 'exp', 收入: 'inc', 轉帳: 'tr', 儲值: 'topup' };
+const ACCT_NAME = { cash: '現金', card: '信用卡', bank: '銀行帳戶', stored: '儲值卡' };
+const ACCT_ID = { 現金: 'cash', 信用卡: 'card', 銀行帳戶: 'bank', 儲值卡: 'stored' };
+
+let st = load();
+// status: off（沒連線）/ idle（已同步）/ pending（有變更等同步）/ syncing / need-login / conflict / error
+let status = st.sheetId ? (st.pending ? 'pending' : 'idle') : 'off';
+let lastError = '';
+let timer = null;
+let busy = false;
+const listeners = [];
+
+function load() {
+  try { return { deviceId: Math.random().toString(36).slice(2, 10), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }
+  catch (e) { return { deviceId: Math.random().toString(36).slice(2, 10) }; }
+}
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* ignore */ } }
+function setStatus(s, err = '') { status = s; lastError = err; listeners.forEach((fn) => { try { fn(); } catch (e) { /* ignore */ } }); }
+
+export const onStatus = (fn) => listeners.push(fn);
+export const clientId = () => GOOGLE_CLIENT_ID || st.clientId || '';
+export const clientIdFromConfig = () => !!GOOGLE_CLIENT_ID;
+export function setClientId(v) { st.clientId = v.trim(); persist(); }
+export const info = () => ({
+  status, error: lastError, connected: !!st.sheetId, sheetId: st.sheetId,
+  url: st.sheetId ? 'https://docs.google.com/spreadsheets/d/' + st.sheetId : '',
+  lastSync: st.lastSync || 0, pending: !!st.pending, hasClientId: !!clientId()
+});
+
+// ---------------- 登入 ----------------
+let gisLoading = null;
+function loadGis() {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  if (!gisLoading) {
+    gisLoading = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.onload = resolve;
+      s.onerror = () => { gisLoading = null; reject(new Error('連不上 Google，請確認網路')); };
+      document.head.appendChild(s);
+    });
+  }
+  return gisLoading;
+}
+
+// 先把 Google 的登入程式載好，按下按鈕時才能馬上跳出登入視窗
+export function preload() { if (clientId()) loadGis().catch(() => {}); }
+
+const tokenValid = () => st.token && st.exp && Date.now() < st.exp - 60000;
+
+// 必須由使用者點按鈕觸發（瀏覽器才會讓 Google 的登入視窗跳出來）
+async function signIn() {
+  if (!clientId()) throw new Error('還沒有填 Google 用戶端 ID');
+  await loadGis();
+  return new Promise((resolve, reject) => {
+    const tc = window.google.accounts.oauth2.initTokenClient({
+      client_id: clientId(), scope: SCOPE,
+      callback: (resp) => {
+        if (resp.error) return reject(new Error(resp.error === 'access_denied' ? '你取消了授權' : 'Google 登入失敗：' + resp.error));
+        if (resp.scope && !resp.scope.split(' ').includes(SCOPE)) return reject(new Error('登入時請勾選「查看、編輯這個應用程式建立的檔案」那一項'));
+        st.token = resp.access_token;
+        st.exp = Date.now() + (Number(resp.expires_in) || 3600) * 1000;
+        persist(); resolve();
+      },
+      error_callback: (err) => reject(new Error(err?.type === 'popup_closed' ? '登入視窗被關掉了' : err?.type === 'popup_failed_to_open' ? '登入視窗被瀏覽器擋住了，請允許彈出視窗' : 'Google 登入失敗'))
+    });
+    tc.requestAccessToken({ prompt: st.sheetId ? '' : 'consent' });
+  });
+}
+
+class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+
+async function api(url, opts = {}) {
+  if (!tokenValid()) throw new ApiError(401, '需要重新登入 Google');
+  const res = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + st.token, ...(opts.body && !(opts.body instanceof Blob) ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) } });
+  if (res.status === 401) { st.token = null; persist(); throw new ApiError(401, '需要重新登入 Google'); }
+  if (!res.ok) {
+    let msg = '';
+    try { msg = (await res.json()).error?.message || ''; } catch (e) { /* ignore */ }
+    throw new ApiError(res.status, msg || 'Google 回應錯誤（' + res.status + '）');
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+// ---------------- 試算表 ----------------
+async function findFile(name, mime) {
+  const q = encodeURIComponent(`name='${name}' and mimeType='${mime}' and trashed=false`);
+  const r = await api(`${DRIVE}?q=${q}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime desc&pageSize=5`);
+  return r.files && r.files[0] ? r.files[0].id : null;
+}
+
+async function ensureSpreadsheet() {
+  if (st.sheetId) {
+    try { await ensureTabs(); return; }
+    catch (e) { if (!(e instanceof ApiError) || (e.status !== 404 && e.status !== 403)) throw e; st.sheetId = null; }
+  }
+  st.sheetId = await findFile(SHEET_NAME, 'application/vnd.google-apps.spreadsheet');
+  if (st.sheetId) { await ensureTabs(); }
+  else {
+    const r = await api(SHEETS, { method: 'POST', body: JSON.stringify({
+      properties: { title: SHEET_NAME, locale: 'zh_TW' },
+      sheets: TABS.map((title) => ({ properties: { title, gridProperties: { frozenRowCount: 1 } } }))
+    }) });
+    st.sheetId = r.spreadsheetId;
+  }
+  persist();
+}
+
+async function ensureTabs() {
+  const r = await api(`${SHEETS}/${st.sheetId}?fields=sheets.properties.title`);
+  const have = (r.sheets || []).map((s) => s.properties.title);
+  const missing = TABS.filter((t) => !have.includes(t));
+  if (missing.length) {
+    await api(`${SHEETS}/${st.sheetId}:batchUpdate`, { method: 'POST', body: JSON.stringify({
+      requests: missing.map((title) => ({ addSheet: { properties: { title, gridProperties: { frozenRowCount: 1 } } } }))
+    }) });
+  }
+}
+
+async function ensureFolder() {
+  if (st.folderId) return st.folderId;
+  st.folderId = await findFile(FOLDER_NAME, 'application/vnd.google-apps.folder');
+  if (!st.folderId) {
+    const r = await api(DRIVE + '?fields=id', { method: 'POST', body: JSON.stringify({ name: FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' }) });
+    st.folderId = r.id;
+  }
+  persist();
+  return st.folderId;
+}
+
+function dataUrlToBlob(dataUrl) {
+  const [head, b64] = dataUrl.split(',');
+  const mime = (head.match(/data:(.*?);/) || [])[1] || 'image/jpeg';
+  const bin = atob(b64);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+
+async function uploadPhotos() {
+  const db = S.getDb();
+  const todo = db.tx.filter((t) => t.photo && !t.photoId);
+  if (!todo.length) return;
+  const folder = await ensureFolder();
+  for (const t of todo) {
+    const meta = { name: `${t.date}_${t.id}.jpg`, parents: [folder] };
+    const form = new FormData();
+    form.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
+    form.append('file', dataUrlToBlob(t.photo));
+    let r;
+    try { r = await api(UPLOAD + '?uploadType=multipart&fields=id', { method: 'POST', body: form }); }
+    catch (e) {
+      if (e instanceof ApiError && e.status === 404) { st.folderId = null; persist(); }
+      throw e;
+    }
+    t.photoId = r.id;
+  }
+  S.save({ silent: true });
+}
+
+// ---------------- 資料 ↔ 表格 ----------------
+const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間'];
+const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號'];
+const HEAD_CAT = ['名稱', '種類', '圖示', '編號'];
+
+function buildTables() {
+  const db = S.getDb();
+  const bal = S.balances();
+  const n = (v) => (v === undefined || v === null || v === '' ? '' : Number(v));
+  const tx = db.tx.slice().sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || 0) - (b.createdAt || 0)).map((t) => [
+    t.date, t.date.slice(0, 7), t.postDate || '', TYPE_NAME[t.type] || t.type,
+    t.type === 'topup' ? '儲值' : t.type === 'tr' ? '轉帳' : (S.category(t.catId)?.name || ''),
+    S.acctLabel(S.account(t.acctId)), t.toAcctId ? S.acctLabel(S.account(t.toAcctId)) : '',
+    t.cur || 'TWD', n(t.amount), n(t.twd), n(t.toAmount), n(S.txExpenseTwd(t)),
+    t.note || '', t.photoId ? 'https://drive.google.com/file/d/' + t.photoId + '/view' : '',
+    t.source === 'import' ? '帳單匯入' : '手動', t.auto ? '是' : '',
+    t.id, t.catId || '', t.acctId || '', t.toAcctId || '', t.photoId || '', n(t.createdAt)
+  ]);
+  const accts = db.accounts.map((a) => [
+    a.name, ACCT_NAME[a.type] || a.type, a.cur, n(a.init || 0), n(bal[a.id] || 0), n(a.closingDay),
+    a.type === 'stored' ? ((a.storedMode || 'track') === 'track' ? '逐筆記帳' : '儲值即支出') : '', a.id
+  ]);
+  const cats = db.categories.map((c) => [c.name, c.kind === 'inc' ? '收入' : '支出', c.icon || '', c.id]);
+
+  // 月報表：每個月各分類的支出（新台幣）
+  const months = {}; const catTotals = {};
+  db.tx.forEach((t) => {
+    const m = t.date.slice(0, 7);
+    months[m] = months[m] || { exp: {}, inc: 0 };
+    const e = S.txExpenseTwd(t);
+    if (e) { const name = S.category(S.txCategoryId(t))?.name || '未分類'; months[m].exp[name] = (months[m].exp[name] || 0) + e; catTotals[name] = (catTotals[name] || 0) + e; }
+    months[m].inc += S.txIncomeTwd(t);
+  });
+  const catNames = Object.keys(catTotals).sort((a, b) => catTotals[b] - catTotals[a]);
+  const report = [['月份', '支出合計', '收入合計', '結餘', ...catNames]];
+  Object.keys(months).sort().forEach((m) => {
+    const total = Object.values(months[m].exp).reduce((s, v) => s + v, 0);
+    report.push([m, total, months[m].inc, months[m].inc - total, ...catNames.map((c) => months[m].exp[c] || 0)]);
+  });
+
+  const now = Date.now();
+  const settings = [['項目', '內容'], ['每月預算', n(db.settings.budget || 0)], ['匯率紀錄', JSON.stringify(db.settings.rates || {})],
+    ['最後同步時間', new Date(now).toLocaleString('zh-TW', { hour12: false })], ['最後同步時間戳', now], ['最後同步裝置', st.deviceId],
+    ['說明', '這份試算表由記帳 App 自動寫入，每次同步會整份覆蓋。請不要直接改「明細」「帳戶」「分類」這三張表，要分析請另外開新的工作表。']];
+  return { tx: [HEAD_TX, ...tx], accts: [HEAD_ACCT, ...accts], cats: [HEAD_CAT, ...cats], report, settings, now };
+}
+
+async function remoteMeta() {
+  const r = await api(`${SHEETS}/${st.sheetId}/values/${encodeURIComponent('設定!A1:B10')}?valueRenderOption=UNFORMATTED_VALUE`);
+  const m = {};
+  (r.values || []).forEach(([k, v]) => { m[k] = v; });
+  return { stamp: Number(m['最後同步時間戳']) || 0, device: m['最後同步裝置'] || '' };
+}
+
+async function push(force) {
+  await ensureSpreadsheet();
+  if (!force) {
+    const meta = await remoteMeta();
+    // 試算表被另一支手機更新過 → 先停下來問
+    if (meta.stamp && meta.device && meta.device !== st.deviceId && meta.stamp > (st.lastSync || 0)) {
+      const err = new Error('試算表被另一台裝置更新過'); err.conflict = true; throw err;
+    }
+  }
+  await uploadPhotos();
+  const t = buildTables();
+  await api(`${SHEETS}/${st.sheetId}/values:batchClear`, { method: 'POST', body: JSON.stringify({ ranges: TABS }) });
+  await api(`${SHEETS}/${st.sheetId}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({
+    valueInputOption: 'RAW', // RAW：備註裡就算有 = 或 + 開頭的字也不會被當成公式
+    data: [
+      { range: '明細!A1', values: t.tx }, { range: '帳戶!A1', values: t.accts }, { range: '分類!A1', values: t.cats },
+      { range: '月報表!A1', values: t.report }, { range: '設定!A1', values: t.settings }
+    ]
+  }) });
+  st.lastSync = t.now; st.pending = false; persist();
+}
+
+function normDate(v) {
+  if (v == null || v === '') return '';
+  if (typeof v === 'number') { // 試算表的日期序號
+    const d = new Date(Math.round((v - 25569) * 86400000));
+    return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+  }
+  const m = String(v).match(/(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
+  return m ? m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0') : '';
+}
+
+async function pull() {
+  await ensureSpreadsheet();
+  const qs = ['明細', '帳戶', '分類', '設定'].map((r) => 'ranges=' + encodeURIComponent(r)).join('&');
+  const r = await api(`${SHEETS}/${st.sheetId}/values:batchGet?${qs}&valueRenderOption=UNFORMATTED_VALUE`);
+  const [vTx, vAcct, vCat, vSet] = (r.valueRanges || []).map((x) => x.values || []);
+  const table = (rows) => {
+    if (!rows || rows.length < 1) return [];
+    const head = rows[0].map(String);
+    return rows.slice(1).map((row) => { const o = {}; head.forEach((h, i) => { o[h] = row[i] === undefined ? '' : row[i]; }); return o; });
+  };
+  const accounts = table(vAcct).filter((a) => a['編號'] && a['名稱']).map((a) => {
+    const type = ACCT_ID[a['類別']] || 'cash';
+    const acc = { id: String(a['編號']), name: String(a['名稱']), type, cur: String(a['幣別'] || 'TWD'), init: Number(a['期初餘額']) || 0 };
+    if (type === 'card' && a['結帳日'] !== '') acc.closingDay = Number(a['結帳日']) || undefined;
+    if (type === 'stored') acc.storedMode = a['儲值卡記法'] === '儲值即支出' ? 'spend' : 'track';
+    return acc;
+  });
+  if (!accounts.length) throw new Error('試算表裡沒有帳戶資料，沒辦法還原');
+  const categories = table(vCat).filter((c) => c['編號'] && c['名稱']).map((c) => ({ id: String(c['編號']), kind: c['種類'] === '收入' ? 'inc' : 'exp', name: String(c['名稱']), icon: String(c['圖示'] || 'other') }));
+  const num = (v) => (v === '' || v == null ? undefined : Number(v));
+  const tx = table(vTx).filter((t) => t['編號'] && normDate(t['日期'])).map((t) => {
+    const type = TYPE_ID[t['類型']] || 'exp';
+    const o = { id: String(t['編號']), type, date: normDate(t['日期']), acctId: String(t['帳戶編號'] || ''), cur: String(t['幣別'] || 'TWD'), amount: Number(t['金額']) || 0, twd: num(t['新台幣金額']) ?? (Number(t['金額']) || 0), note: String(t['備註'] ?? ''), createdAt: num(t['建立時間']) || 0, source: t['來源'] === '帳單匯入' ? 'import' : 'manual', photo: null };
+    if (type === 'exp' || type === 'inc') o.catId = String(t['分類編號'] || (type === 'inc' ? 'other-in' : 'other'));
+    if (t['轉入帳戶編號']) o.toAcctId = String(t['轉入帳戶編號']);
+    if (num(t['轉入金額']) !== undefined) o.toAmount = num(t['轉入金額']);
+    if (normDate(t['入帳日'])) o.postDate = normDate(t['入帳日']);
+    if (t['自動加值'] === '是') o.auto = true;
+    if (t['照片編號']) o.photoId = String(t['照片編號']);
+    return o;
+  });
+  const set = {}; (vSet || []).forEach(([k, v]) => { set[k] = v; });
+  let rates = {}; try { rates = JSON.parse(set['匯率紀錄'] || '{}'); } catch (e) { /* ignore */ }
+  // 本機還留著的照片先保留下來
+  const localPhotos = {}; S.getDb().tx.forEach((t) => { if (t.photo) localPhotos[t.id] = t.photo; });
+  tx.forEach((t) => { if (localPhotos[t.id]) t.photo = localPhotos[t.id]; });
+  S.replaceDb({ version: 1, accounts, categories: categories.length ? categories : S.getDb().categories, tx, settings: { budget: Number(set['每月預算']) || 0, rates } }, { silent: true });
+  st.lastSync = Date.now(); st.pending = false; persist();
+  return tx.length;
+}
+
+// ---------------- 對外動作 ----------------
+async function run(job, { interactive }) {
+  if (busy) return;
+  busy = true;
+  try {
+    if (!tokenValid()) {
+      if (!interactive) { setStatus('need-login'); return; }
+      await signIn();
+    }
+    setStatus('syncing');
+    const out = await job();
+    setStatus('idle');
+    return out;
+  } catch (e) {
+    if (e.conflict) setStatus('conflict');
+    else if (e instanceof ApiError && e.status === 401) setStatus('need-login');
+    else if (e instanceof TypeError && st.sheetId) setStatus('pending', '目前連不上網路，連上後會自動同步');
+    else setStatus(st.sheetId ? 'error' : 'off', e.message || String(e));
+    if (interactive) throw e;
+  } finally { busy = false; }
+}
+
+// 第一次連線：登入 → 找到或建立試算表。回傳 'new'（新建並已上傳）或 'existing'（雲端已有資料，要問使用者）
+export async function connect() {
+  let had = false;
+  await run(async () => {
+    await ensureSpreadsheet();
+    const meta = await remoteMeta();
+    had = !!meta.stamp;
+    if (!had) await push(true);
+  }, { interactive: true });
+  if (had) setStatus('conflict');
+  return had ? 'existing' : 'new';
+}
+export const syncNow = (force = false) => run(() => push(force), { interactive: true });
+export const restore = () => run(() => pull(), { interactive: true });
+export function disconnect() {
+  const token = st.token;
+  st = { deviceId: st.deviceId, clientId: st.clientId };
+  persist(); setStatus('off');
+  if (token && window.google?.accounts?.oauth2) { try { window.google.accounts.oauth2.revoke(token); } catch (e) { /* ignore */ } }
+}
+
+// App 資料有變更 → 幾秒後自動同步（登入過期時改成提醒）
+export function notifyChange() {
+  if (!st.sheetId) return;
+  st.pending = true; persist();
+  if (status === 'conflict') return;
+  if (status !== 'syncing') setStatus(tokenValid() ? 'pending' : 'need-login');
+  clearTimeout(timer);
+  timer = setTimeout(() => { if (st.pending && status !== 'conflict') run(() => push(false), { interactive: false }); }, 2500);
+}
+
+export function start() {
+  S.onChange(notifyChange);
+  if (st.sheetId && st.pending) {
+    if (tokenValid()) notifyChange(); else setStatus('need-login');
+  }
+  window.addEventListener('online', () => { if (st.sheetId && st.pending && tokenValid()) notifyChange(); });
+}

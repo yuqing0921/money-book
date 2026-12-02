@@ -1,0 +1,192 @@
+// 資料層：全部存在這台裝置瀏覽器的 localStorage
+const KEY = 'moneybook.v1';
+
+export const CURRENCIES = [
+  { code: 'TWD', sym: 'NT$', name: '新台幣', dec: 0 },
+  { code: 'USD', sym: 'US$', name: '美元', dec: 2 },
+  { code: 'JPY', sym: '¥', name: '日圓', dec: 0 },
+  { code: 'EUR', sym: '€', name: '歐元', dec: 2 },
+  { code: 'CNY', sym: 'CN¥', name: '人民幣', dec: 2 },
+  { code: 'KRW', sym: '₩', name: '韓元', dec: 0 }
+];
+
+// 預設匯率（1 單位外幣 = 多少新台幣）。只是起始值，使用者每次輸入的匯率會被記住。
+export const DEFAULT_RATES = { TWD: 1, USD: 32.1, JPY: 0.2105, EUR: 34.8, CNY: 4.45, KRW: 0.0232 };
+
+export const ACCOUNT_TYPES = {
+  cash: { label: '現金' },
+  card: { label: '信用卡' },
+  bank: { label: '銀行帳戶' },
+  stored: { label: '儲值卡' }
+};
+
+export const ICONS = {
+  food: 'M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1-3 3-3 6s1 4 3 4v8',
+  bus: 'M6 3h12a2 2 0 0 1 2 2v12H4V5a2 2 0 0 1 2-2zM4 11h16M8 17v3M16 17v3',
+  shop: 'M5 8h14l-1 12H6L5 8zM9 8V6a3 3 0 0 1 6 0v2',
+  daily: 'M3 10h18l-2 10H5L3 10zM8 10l4-6 4 6',
+  fun: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M10 8.5l5 3.5-5 3.5z',
+  home: 'M4 11l8-7 8 7v9H4zM10 20v-5h4v5',
+  med: 'M5 4h14v16H5zM12 8v8M8 12h8',
+  other: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  wallet: 'M4 7h14a2 2 0 0 1 2 2v9H4zM4 7l11-3v3M16 13h2',
+  gift: 'M4 9h16v4H4zM5 13h14v7H5zM12 9v11M12 9c-2-4-6-4-6-1.5S10 9 12 9c2 0 6 0 6-1.5S14 5 12 9',
+  chart: 'M4 20h16M7 16v-4M12 16V8M17 16v-7',
+  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
+  cup: 'M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 4h-2M8 3v2M11 3v2',
+  paw: 'M8 6a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3M16 6a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3M5 11a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3M19 11a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3M12 12c-3 0-5 4-5 6s2 2 5 2 5 0 5-2-2-6-5-6z',
+  book: 'M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z',
+  plane: 'M3 13l18-8-6 16-3-6zM12 15l9-10',
+  shirt: 'M8 4l-4 3 2 4 2-1v10h8V10l2 1 2-4-4-3c0 2-2 3-4 3s-4-1-4-3z',
+  heart: 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z',
+  phone: 'M8 3h8v18H8zM11 18h2',
+  car: 'M5 16V11l2-5h10l2 5v5zM5 11h14M7 16v3M17 16v3',
+  baby: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M9.5 11h.01M14.5 11h.01M10 15c1 .8 3 .8 4 0',
+  // 帳戶類型
+  cash: 'M3 7h18v10H3zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M6 10v4M18 10v4',
+  card: 'M3 6h18v12H3zM3 10h18M7 15h4',
+  bank: 'M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18',
+  stored: 'M4 6h16v12H4zM8 10h3M15 14h1',
+  transfer: 'M4 8h14l-4-4M20 16H6l4 4',
+  topup: 'M4 6h16v12H4zM12 9v6M9 12h6'
+};
+export const CUSTOM_ICON_CHOICES = ['star', 'cup', 'paw', 'gift', 'book', 'plane', 'shirt', 'heart', 'phone', 'car', 'baby', 'chart'];
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+export const newId = uid;
+
+function seed() {
+  return {
+    version: 1,
+    accounts: [
+      { id: 'cash-twd', name: '現金', type: 'cash', cur: 'TWD', init: 0 },
+      { id: 'card-1', name: '信用卡', type: 'card', cur: 'TWD', init: 0, closingDay: 15 },
+      { id: 'bank-1', name: '銀行帳戶', type: 'bank', cur: 'TWD', init: 0 },
+      { id: 'sv-1', name: '悠遊卡', type: 'stored', cur: 'TWD', init: 0, storedMode: 'track' }
+    ],
+    categories: [
+      { id: 'food', kind: 'exp', name: '餐飲', icon: 'food' },
+      { id: 'bus', kind: 'exp', name: '交通', icon: 'bus' },
+      { id: 'shop', kind: 'exp', name: '購物', icon: 'shop' },
+      { id: 'daily', kind: 'exp', name: '日用', icon: 'daily' },
+      { id: 'fun', kind: 'exp', name: '娛樂', icon: 'fun' },
+      { id: 'home', kind: 'exp', name: '居家', icon: 'home' },
+      { id: 'med', kind: 'exp', name: '醫療', icon: 'med' },
+      { id: 'other', kind: 'exp', name: '其他', icon: 'other' },
+      { id: 'salary', kind: 'inc', name: '薪水', icon: 'wallet' },
+      { id: 'bonus', kind: 'inc', name: '獎金', icon: 'gift' },
+      { id: 'invest', kind: 'inc', name: '投資', icon: 'chart' },
+      { id: 'other-in', kind: 'inc', name: '其他', icon: 'other' }
+    ],
+    tx: [],
+    settings: { budget: 25000, rates: {} }
+  };
+}
+
+let db = load();
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (d && Array.isArray(d.tx)) return { ...seed(), ...d, settings: { ...seed().settings, ...(d.settings || {}) } };
+    }
+  } catch (e) { /* 讀不到就用預設 */ }
+  return seed();
+}
+
+const changeFns = [];
+export function onChange(fn) { changeFns.push(fn); }
+
+export function save(opts = {}) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(db));
+    if (!opts.silent) changeFns.forEach((fn) => { try { fn(); } catch (e) { /* ignore */ } });
+    return true;
+  } catch (e) {
+    alertStorage(e);
+    return false;
+  }
+}
+
+let storageWarn = () => {};
+export function onStorageError(fn) { storageWarn = fn; }
+function alertStorage(e) { storageWarn(e); }
+
+export const getDb = () => db;
+export function replaceDb(next, opts = {}) {
+  if (!next || !Array.isArray(next.tx) || !Array.isArray(next.accounts)) throw new Error('檔案格式不對');
+  db = { ...seed(), ...next, settings: { ...seed().settings, ...(next.settings || {}) } };
+  save(opts);
+}
+export function resetDb(opts = {}) { db = seed(); save(opts); }
+
+export const cur = (code) => CURRENCIES.find((c) => c.code === code) || CURRENCIES[0];
+export const account = (id) => db.accounts.find((a) => a.id === id);
+export const category = (id) => db.categories.find((c) => c.id === id);
+export const acctLabel = (a) => !a ? '（已刪除帳戶）' : (a.type === 'cash' && a.name === '現金' && a.cur !== 'TWD') ? '現金 ' + a.cur : (a.type === 'cash' && a.name === '現金') ? '現金' : a.name;
+
+export function rateFor(base, target) {
+  const r = db.settings.rates || {};
+  const key = base + '>' + target;
+  if (r[key]) return r[key];
+  return (DEFAULT_RATES[base] || 1) / (DEFAULT_RATES[target] || 1);
+}
+export function rememberRate(base, target, rate) {
+  if (!(rate > 0) || base === target) return;
+  db.settings.rates = { ...(db.settings.rates || {}), [base + '>' + target]: rate };
+}
+
+export function upsertTx(t) {
+  const i = db.tx.findIndex((x) => x.id === t.id);
+  if (i >= 0) db.tx[i] = t; else db.tx.push(t);
+  return save();
+}
+export function deleteTx(id) { db.tx = db.tx.filter((t) => t.id !== id); save(); }
+
+export function addAccount(a) { const acc = { id: uid(), init: 0, ...a }; db.accounts.push(acc); save(); return acc; }
+export function updateAccount(id, patch) { const a = account(id); if (a) Object.assign(a, patch); save(); }
+export function accountInUse(id) { return db.tx.some((t) => t.acctId === id || t.toAcctId === id); }
+export function deleteAccount(id) { db.accounts = db.accounts.filter((a) => a.id !== id); save(); }
+
+export function addCategory(c) { const cat = { id: uid(), ...c }; db.categories.push(cat); save(); return cat; }
+
+// 每一筆交易對「本月支出／收入」的影響（新台幣）
+export function txExpenseTwd(t) {
+  if (t.type === 'exp') return t.twd;
+  if (t.type === 'topup') {
+    const to = account(t.toAcctId);
+    return to && to.storedMode === 'spend' ? t.twd : 0;
+  }
+  return 0;
+}
+export function txIncomeTwd(t) { return t.type === 'inc' ? t.twd : 0; }
+// 統計用的分類：儲值即支出算「交通」
+export function txCategoryId(t) {
+  if (t.type === 'topup') return 'bus';
+  return t.catId;
+}
+
+// 帳戶餘額（原幣）。信用卡回傳「待繳」（正數 = 欠銀行）
+export function balances() {
+  const bal = {};
+  db.accounts.forEach((a) => { bal[a.id] = a.type === 'card' ? 0 : (Number(a.init) || 0); });
+  const add = (id, v) => { if (id in bal) bal[id] += v; };
+  db.tx.forEach((t) => {
+    const from = account(t.acctId);
+    const sign = from && from.type === 'card' ? -1 : 1; // 信用卡：花錢 = 待繳增加
+    // 外幣消費記在台幣帳戶（例如台幣信用卡刷日圓）時，用新台幣金額算
+    const own = from && t.cur !== from.cur && from.cur === 'TWD' ? t.twd : t.amount;
+    if (t.type === 'exp') add(t.acctId, -own * sign);
+    else if (t.type === 'inc') add(t.acctId, own * sign);
+    else if (t.type === 'tr' || t.type === 'topup') {
+      add(t.acctId, -t.amount * sign);
+      const to = account(t.toAcctId);
+      const s2 = to && to.type === 'card' ? -1 : 1;
+      const inAmt = t.toAmount != null ? t.toAmount : t.amount;
+      if (!(t.type === 'topup' && to && to.storedMode === 'spend')) add(t.toAcctId, inAmt * s2);
+    }
+  });
+  return bal;
+}

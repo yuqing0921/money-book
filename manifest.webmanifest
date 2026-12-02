@@ -1,0 +1,16 @@
+{
+  "name": "記帳",
+  "short_name": "記帳",
+  "description": "簡單的個人記帳 App：支出、收入、轉帳、儲值，支援外幣與信用卡帳單匯入。",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4F5F2",
+  "theme_color": "#F4F5F2",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
