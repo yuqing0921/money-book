@@ -3,6 +3,7 @@ import { esc, fmt, round, todayISO, addDays, diffDays, fromISO, toISO, md, dayLa
 import { parseCSV, normalizeRows, classify, sampleCSV } from './importer.js';
 import * as G from './gsync.js';
 import { APP_VERSION } from './version.js';
+import * as R from './receipt.js';
 
 const $app = document.getElementById('app');
 const $sheet = document.getElementById('sheet');
@@ -62,7 +63,7 @@ function toast(msg) {
   const el = document.createElement('div');
   el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = msg;
   document.body.appendChild(el);
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.remove(), 2400);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.remove(), Math.min(8000, 2000 + String(msg).length * 90));
 }
 S.onStorageError(() => toast('儲存空間滿了，照片可能太多。請到「設定」備份後刪掉一些照片。'));
 
@@ -108,12 +109,15 @@ function txRow(t) {
     d = I.topup; tileCls = 'tr'; amtCls = 'tr';
     amtText = fmt(t.amount);
   }
-  return `<button class="list-item" data-act="edit" data-id="${t.id}">
+  return `<div class="swipe"><div class="swipe-actions" aria-hidden="true">
+      <button class="sa-edit" data-act="swipe-edit" data-id="${t.id}" tabindex="-1" aria-label="編輯 ${esc(title)}">${icon(I.edit, 20, 2)}</button>
+      <button class="sa-del" data-act="swipe-del" data-id="${t.id}" tabindex="-1" aria-label="刪除 ${esc(title)}">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>
+    </div><button class="list-item swipe-main" data-act="edit" data-id="${t.id}">
     <span class="tile ${tileCls}">${icon(d)}</span>
     <span class="grow"><div class="li-title">${esc(title)}</div><div class="li-meta">${esc(meta)}</div></span>
     ${t.photo ? `<span class="muted" aria-label="有照片">${icon('M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5', 16)}</span>` : ''}
     <span class="amt ${amtCls}">${esc(amtText)}</span>
-  </button>`;
+  </button></div>`;
 }
 
 function viewHome() {
@@ -268,7 +272,7 @@ function viewAdd() {
     ${catsHtml}${trHtml}${chips}${fx}
     <div class="row">
       <label for="note" class="sr">備註</label>
-      <input id="note" class="field grow" placeholder="備註，例如：午餐便當" value="${esc(f.note)}" data-in="note" maxlength="60">
+      <input id="note" class="field grow" placeholder="${f.scanning ? '正在辨識收據…' : '備註，例如：午餐便當'}" value="${esc(f.note)}" data-in="note" maxlength="60">
       <label class="iconbtn dashed" style="position:relative;overflow:hidden">${icon('M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7')}<input type="file" accept="image/*" capture="environment" class="overlay-input" aria-label="拍照" data-in="photo"></label>
       <label class="iconbtn dashed" style="position:relative;overflow:hidden">${icon('M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 8a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3')}<input type="file" accept="image/*" class="overlay-input" aria-label="從相簿選取" data-in="photo"></label>
       ${f.photo ? `<div class="thumb"><img src="${f.photo}" alt="已附加的照片"><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : f.photoId ? `<div class="thumb"><a class="iconbtn" href="https://drive.google.com/file/d/${esc(f.photoId)}/view" target="_blank" rel="noopener" aria-label="打開雲端硬碟上的照片">${icon('M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4 4 0 0 1 0 8.5z', 20)}</a><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : ''}
@@ -312,6 +316,35 @@ function topupBody() {
     <div class="card"><p class="small muted" style="padding-top:8px">${mode === 'track' ? '儲值不算花費，搭車、超商時再從' + esc(S.acctLabel(to)) + '記' : '儲值當下算交通支出，之後不用逐筆記'}</p>
       ${rows.map(([k, v, c]) => `<div class="kv"><span>${esc(k)}</span><b style="color:${c || 'var(--ink)'}">${esc(v)}</b></div>`).join('')}</div>
     <button class="btn" style="margin-top:auto" data-act="save" ${amt > 0 ? '' : 'disabled'}>${f.id ? '儲存' : '完成儲值'}</button>`;
+}
+
+// 拍照或選照片後：請 AI 讀出金額、日期，帶進表單
+async function scanReceipt(file, f) {
+  f.scanning = true; if (form === f) rerenderKeepFocus();
+  toast('正在辨識收據…');
+  try {
+    const big = await shrinkImage(file, 1600, 0.82);
+    const r = await R.recognize(big);
+    if (form !== f) return;                       // 使用者已經離開這筆
+    const got = [];
+    const warns = [];
+    const acct = S.account(f.acct);
+    if (r.currency && S.CURRENCIES.some((c) => c.code === r.currency) && (f.mode === 'exp' || f.mode === 'inc')) {
+      const base = effective().base;
+      if (r.currency !== base) {
+        if (acct && acct.type !== 'cash' && acct.type !== 'stored') f.cur = r.currency;
+        else warns.push('收據是 ' + r.currency + '，但這個帳戶是 ' + base);
+      }
+    }
+    if (r.total > 0) {
+      if (calc(f.expr) === 0) { f.expr = String(r.total); f.fresh = true; f.err = ''; got.push(fmt(r.total, 2)); }
+      else warns.push('讀到金額 ' + fmt(r.total, 2) + '，沒有蓋掉你已經輸入的');
+    }
+    if (r.date) { f.date = r.date; got.push(md(r.date)); }
+    const tail = warns.length ? warns.join('；') + '。' : '';
+    toast(got.length ? '已帶入：' + got.join('、') + '。' + tail + '請核對一下' : tail ? tail : '這張照片讀不出金額和日期');
+  } catch (e) { if (form === f) toast(e.message); }
+  finally { f.scanning = false; if (form === f) rerenderKeepFocus(); }
 }
 
 function saveForm() {
@@ -582,6 +615,11 @@ function viewMe() {
       <input id="budget" class="field" inputmode="numeric" value="${esc(db.settings.budget || 0)}" data-in="budget">
     </section>
     ${syncSection()}
+    <section><div class="section-head"><h2>收據辨識</h2></div><div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+      <label for="aikey" class="form-label" style="margin:0">Gemini API 金鑰${R.hasKey() ? '（已設定）' : ''}</label>
+      <input id="aikey" class="field" type="password" placeholder="貼上金鑰後，拍照就會自動帶入金額" value="${esc(R.apiKey())}" data-in="ai-key" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p class="small muted" style="line-height:1.6">設定後，記帳時拍照或選照片，會自動帶入金額和日期。照片會傳給 Google 辨識；用免費金鑰的話，Google 會把內容用於改善產品。金鑰只存在這支手機。清空就停用。</p>
+    </div></section>
     <section><div class="section-head"><h2>管理</h2></div><div class="card">
       <a class="list-item" href="#/projects" style="text-decoration:none;color:inherit"><span class="tile">${icon(I.tag)}</span><span class="grow"><div class="li-title">專案</div><div class="li-meta">旅遊、裝潢這類花費，集中在一起看</div></span>${icon('M9 6l6 6-6 6', 16, 2)}</a>
       <button class="list-item" data-act="sheet-catmgr" data-v="exp"><span class="tile">${icon(I.edit)}</span><span class="grow"><div class="li-title">分類</div><div class="li-meta">改名稱、換圖示、新增或刪除</div></span>${icon('M9 6l6 6-6 6', 16, 2)}</button>
@@ -791,6 +829,7 @@ function route() {
 }
 
 function render() {
+  swOpen = null; drag = null;
   const { path, params } = route();
   if (path === '/add') {
     if (!form) {
@@ -819,6 +858,58 @@ function rerenderKeepFocus() {
 window.addEventListener('hashchange', () => { ui.sheet = null; render(); window.scrollTo(0, 0); });
 
 // ---------------- 事件 ----------------
+// ---------------- 明細往左滑：露出編輯／刪除 ----------------
+const SWIPE_W = 116;
+let swOpen = null;      // 目前滑開的那一列
+let drag = null;        // 正在拖的那一列
+let suppressClick = false;
+function setSwipe(wrap, x, anim) {
+  const main = wrap.querySelector('.swipe-main');
+  main.style.transition = anim ? 'transform .18s ease-out' : 'none';
+  main.style.transform = x ? `translateX(${x}px)` : '';
+  const open = x <= -SWIPE_W;
+  const acts = wrap.querySelector('.swipe-actions');
+  acts.setAttribute('aria-hidden', open ? 'false' : 'true');
+  acts.querySelectorAll('button').forEach((b) => { b.tabIndex = open ? 0 : -1; });
+}
+function closeSwipe() { if (swOpen && swOpen.isConnected) setSwipe(swOpen, 0, true); swOpen = null; }
+document.addEventListener('pointerdown', (ev) => {
+  const main = ev.target.closest('.swipe-main');
+  if (!main || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+  const wrap = main.parentElement;
+  if (swOpen && swOpen !== wrap) closeSwipe();
+  drag = { wrap, x0: ev.clientX, y0: ev.clientY, base: wrap === swOpen ? -SWIPE_W : 0, on: false, x: 0 };
+});
+document.addEventListener('pointermove', (ev) => {
+  if (!drag) return;
+  const dx = ev.clientX - drag.x0, dy = ev.clientY - drag.y0;
+  if (!drag.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }  // 是在上下捲動
+    if (Math.abs(dx) < 8) return;
+    drag.on = true;
+  }
+  drag.x = Math.max(-SWIPE_W, Math.min(0, drag.base + dx));
+  setSwipe(drag.wrap, drag.x, false);
+});
+function endDrag() {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (!d.on) return;
+  const open = d.x < -SWIPE_W / 2;
+  setSwipe(d.wrap, open ? -SWIPE_W : 0, true);
+  swOpen = open ? d.wrap : null;
+  suppressClick = true; setTimeout(() => { suppressClick = false; }, 350);  // 滑完放開時不要當成點擊
+}
+document.addEventListener('pointerup', endDrag);
+document.addEventListener('pointercancel', endDrag);
+document.addEventListener('click', (ev) => {
+  if (suppressClick) { suppressClick = false; ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+  if (swOpen) {
+    if (ev.target.closest('.swipe-actions') && swOpen.contains(ev.target)) return;   // 點到編輯／刪除，交給下面處理
+    closeSwipe(); ev.preventDefault(); ev.stopImmediatePropagation();                 // 點其他地方：先收回去
+  }
+}, true);
+
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]');
   if (!el) return;
@@ -827,6 +918,11 @@ document.addEventListener('click', (ev) => {
   const A = {
     month() { const [y, m] = ui.month.split('-').map(Number); const d = new Date(y, m - 1 + Number(el.dataset.d), 1); ui.month = toISO(d).slice(0, 7); render(); },
     edit() { form = null; go('#/add?id=' + el.dataset.id); },
+    'swipe-edit'() { form = null; go('#/add?id=' + el.dataset.id); },
+    'swipe-del'() {
+      if (!confirm('確定要刪除這筆紀錄？')) { closeSwipe(); return; }
+      S.deleteTx(el.dataset.id); toast('已刪除'); render();
+    },
     period() { ui.period = el.dataset.v; render(); },
     'stats-nav'() {
       const d = fromISO(ui.statsRef), n = Number(el.dataset.d);
@@ -977,6 +1073,7 @@ document.addEventListener('input', (ev) => {
   else if (k === 'draft-init') ui.sheet.draft.init = el.value;
   else if (k === 'draft-close') ui.sheet.draft.closingDay = el.value;
   else if (k === 'g-clientid') { G.setClientId(el.value); const b = document.querySelector('[data-act="g-connect"]'); if (b) b.disabled = !el.value.trim(); }
+  else if (k === 'ai-key') R.setKey(el.value);
   else if (k === 'budget') { S.getDb().settings.budget = Number(el.value.replace(/[^\d]/g, '')) || 0; S.save(); }
 });
 
@@ -994,7 +1091,8 @@ document.addEventListener('change', async (ev) => {
   else if (k === 'photo') {
     const file = el.files && el.files[0]; el.value = '';
     if (!file) return;
-    try { f.photo = await shrinkImage(file); f.photoId = null; render(); } catch (e) { toast(e.message); }
+    try { f.photo = await shrinkImage(file); f.photoId = null; render(); } catch (e) { toast(e.message); return; }
+    if (R.hasKey()) scanReceipt(file, f);
   } else if (k === 'imp-file') {
     const file = el.files && el.files[0]; el.value = '';
     if (!file) return;
