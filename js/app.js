@@ -372,6 +372,9 @@ function feeInfo(e) {
   return { rate, amount: Math.round(twd * rate / 100) };
 }
 
+// 手續費那筆的備註：「原本的備註 手續費」；原本沒寫備註就用「國外交易手續費」
+const feeNote = (note) => ((note || '').trim() ? (note || '').trim() + ' 手續費' : '國外交易手續費');
+
 function saveForm() {
   const f = form, e = effective();
   const base = { id: f.id || S.newId(), date: f.date, note: f.note.trim(), photo: f.photo || null, ...(f.photoId ? { photoId: f.photoId } : {}), createdAt: f.id ? (S.getDb().tx.find((t) => t.id === f.id)?.createdAt || Date.now()) : Date.now(), source: 'manual' };
@@ -401,11 +404,16 @@ function saveForm() {
   if (fi && f.fee && fi.amount > 0) {
     S.ensureFeeCategory();
     feeTx = { id: S.newId(), type: 'exp', date: t.date, acctId: t.acctId, catId: 'fee', cur: 'TWD', amount: fi.amount, twd: fi.amount,
-      note: '國外交易手續費', photo: null, createdAt: t.createdAt + 1, source: 'manual', linkedTo: t.id };
+      note: feeNote(t.note), photo: null, createdAt: t.createdAt + 1, source: 'manual', linkedTo: t.id };
     if (t.postDate) feeTx.postDate = t.postDate;
     if (t.projectId) feeTx.projectId = t.projectId;
   }
   if (feeTx) S.getDb().tx.push(feeTx);
+  // 編輯原本那筆的備註時，手續費那筆的備註跟著改（除非你已經手動改過手續費那筆的備註）
+  if (f.id) {
+    const old = S.getDb().tx.find((x) => x.id === f.id);
+    if (old && (old.note || '') !== (t.note || '')) S.linkedOf(f.id).forEach((l) => { if (l.note === feeNote(old.note) || l.note === '國外交易手續費') l.note = feeNote(t.note); });
+  }
   if (S.upsertTx(t)) {
     toast(f.id ? '已更新' : feeTx ? '已記下，另外記了手續費 NT$ ' + fmt(feeTx.amount) : '已記下');
     ui.month = t.date.slice(0, 7);
