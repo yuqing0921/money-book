@@ -191,7 +191,8 @@ export function deleteCategory(id) { db.categories = db.categories.filter((c) =>
 
 // 專案（例如一趟旅遊）：一筆紀錄可以掛在一個專案底下
 export const project = (id) => (db.projects || []).find((p) => p.id === id);
-export function addProject(name) { const p = { id: uid(), name, createdAt: Date.now() }; db.projects = [p, ...(db.projects || [])]; save(); return p; }
+// 專案可以有：start／end（起迄日期）、budget（預算，新台幣）、goal（目標說明）
+export function addProject(name, extra = {}) { const p = { id: uid(), name, ...extra, createdAt: Date.now() }; db.projects = [p, ...(db.projects || [])]; save(); return p; }
 
 // 改排序：把清單裡這幾個項目照 ids 的順序重新排，其他項目的位置不動
 // list: 'categories' | 'projects' | 'accounts'
@@ -249,4 +250,9 @@ export function balances() {
     }
   });
   return bal;
+}
+
+// 這個日期落在哪個專案的期間內（要有開始日；沒填結束日＝還在進行）。照專案清單的順序，取第一個符合的。
+export function projectForDate(date) {
+  return (db.projects || []).find((p) => p.start && p.start <= date && (!p.end || date <= p.end)) || null;
 }

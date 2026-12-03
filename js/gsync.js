@@ -178,7 +178,7 @@ async function uploadPhotos() {
 
 // ---------------- 資料 ↔ 表格 ----------------
 const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號', '連動編號'];
-const HEAD_PROJ = ['名稱', '支出合計', '筆數', '編號', '建立時間'];
+const HEAD_PROJ = ['名稱', '支出合計', '筆數', '編號', '建立時間', '開始日', '結束日', '預算', '目標'];
 const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號', '繳款日', '扣款帳戶', '自動扣款', '扣款帳戶編號', '國外手續費%'];
 const HEAD_CAT = ['名稱', '種類', '圖示', '編號'];
 
@@ -197,7 +197,7 @@ function buildTables() {
   ]);
   const projs = (db.projects || []).map((p) => {
     const list = db.tx.filter((t) => t.projectId === p.id);
-    return [p.name, list.reduce((s, t) => s + S.txExpenseTwd(t), 0), list.length, p.id, n(p.createdAt)];
+    return [p.name, list.reduce((s, t) => s + S.txExpenseTwd(t), 0), list.length, p.id, n(p.createdAt), p.start || '', p.end || '', p.budget ? n(p.budget) : '', p.goal || ''];
   });
   const accts = db.accounts.map((a) => [
     a.name, ACCT_NAME[a.type] || a.type, a.cur, n(a.init || 0), n(bal[a.id] || 0), n(a.closingDay),
@@ -312,7 +312,9 @@ async function pull() {
   // 本機還留著的照片先保留下來
   const localPhotos = {}; S.getDb().tx.forEach((t) => { if (t.photo) localPhotos[t.id] = t.photo; });
   tx.forEach((t) => { if (localPhotos[t.id]) t.photo = localPhotos[t.id]; });
-  const projects = table(vProj).filter((p) => p['編號'] && p['名稱']).map((p) => ({ id: String(p['編號']), name: String(p['名稱']), createdAt: num(p['建立時間']) || 0 }));
+  const projects = table(vProj).filter((p) => p['編號'] && p['名稱']).map((p) => ({ id: String(p['編號']), name: String(p['名稱']), createdAt: num(p['建立時間']) || 0,
+    ...(p['開始日'] ? { start: normDate(p['開始日']) } : {}), ...(p['結束日'] ? { end: normDate(p['結束日']) } : {}),
+    ...(num(p['預算']) ? { budget: num(p['預算']) } : {}), ...(p['目標'] ? { goal: String(p['目標']) } : {}) }));
   S.replaceDb({ version: 1, accounts, categories: categories.length ? categories : S.getDb().categories, projects, tx, settings: { budget: Number(set['每月預算']) || 0, rates } }, { silent: true });
   st.lastSync = Date.now(); st.pending = false; persist();
   return tx.length;

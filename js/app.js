@@ -24,6 +24,8 @@ const ui = {
 };
 let form = null;     // 新增／編輯中的那筆
 
+// 沒有手動選過專案時，照記帳日期自動帶入期間內的專案
+function autoProject(f) { if (f.projAuto) f.project = (S.projectForDate(f.date) || {}).id || null; }
 function blankForm() {
   const db = S.getDb();
   const firstOf = (type) => (db.accounts.find((a) => a.type === type) || {}).id;
@@ -32,7 +34,7 @@ function blankForm() {
     id: null, mode: 'exp', expr: '0', fresh: false, err: '',
     date: todayISO(), cat: { exp: 'food', inc: 'salary' },
     acct: firstOf('cash') || (db.accounts[0] || {}).id, cur: null,
-    postOffset: 2, note: '', photo: null, project: null, fee: true,
+    postOffset: 2, note: '', photo: null, project: (S.projectForDate(todayISO()) || {}).id || null, projAuto: true, fee: true,
     fxSrc: 'rate', fxRate: '', fxOut: '', fxKey: '',
     trFrom: firstOf('bank') || (db.accounts[0] || {}).id, trTo: firstOf('cash') || (db.accounts[1] || {}).id,
     tuFrom: (db.accounts.find((a) => a.type === 'card') || twdAccts[0] || {}).id,
@@ -42,7 +44,7 @@ function blankForm() {
 
 function formFromTx(t) {
   const f = blankForm();
-  f.id = t.id; f.mode = t.type; f.date = t.date; f.note = t.note || ''; f.photo = t.photo || null; f.photoId = t.photoId || null; f.project = t.projectId || null;
+  f.id = t.id; f.mode = t.type; f.date = t.date; f.note = t.note || ''; f.photo = t.photo || null; f.photoId = t.photoId || null; f.project = t.projectId || null; f.projAuto = false;
   if (t.type === 'exp' || t.type === 'inc') {
     f.expr = String(t.amount); f.cat[t.type] = t.catId; f.acct = t.acctId; f.cur = t.cur;
     if (t.cur !== 'TWD') { f.fxSrc = 'out'; f.fxOut = String(t.twd); f.fxKey = t.cur + '>TWD'; }
@@ -497,15 +499,28 @@ function viewProjects(id) {
     const segs = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([cid, v], i) => ({ v, name: S.category(cid)?.name || '未分類', color: PALETTE[Math.min(i, PALETTE.length - 1)] }));
     const dates = list.map((t) => t.date).sort();
     const days = {}; list.forEach((t) => { (days[t.date] = days[t.date] || []).push(t); });
-    const span = dates.length ? diffDays(dates[dates.length - 1], dates[0]) + 1 : 0;
+    // 有設起迄日期就用設定的期間；沒設就用實際有紀錄的第一天到最後一天
+    const from = p.start || dates[0], to = p.end || (p.start ? (todayISO() > p.start ? todayISO() : p.start) : dates[dates.length - 1]);
+    const span = from && to ? diffDays(to, from) + 1 : 0;
+    const today = todayISO();
+    // 日均：進行中的專案只算到今天為止
+    const elapsed = !span ? 0 : today < from ? 0 : diffDays(today < to ? today : to, from) + 1;
+    const budget = Number(p.budget) || 0;
+    const pct = budget ? Math.min(100, Math.round(total / budget * 100)) : 0;
+    const status = !p.start ? '' : today < from ? `還有 ${diffDays(from, today)} 天開始` : p.end && today > p.end ? '已結束' : p.end ? `進行中・第 ${elapsed} 天，剩 ${diffDays(p.end, today)} 天` : `進行中・第 ${elapsed} 天`;
     return `<main class="screen">
       <div class="topbar"><a class="iconbtn" href="#/projects" aria-label="返回專案列表">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1>${esc(p.name)}</h1><button class="iconbtn" data-act="edit-proj" data-id="${p.id}" aria-label="編輯專案">${icon(I.edit, 20, 2)}</button></div>
       <div class="hero">
-        <div><div class="label">專案支出</div><div class="big">NT$ ${fmt(total)}</div></div>
+        <div><div class="label">專案支出</div><div class="big">NT$ ${fmt(total)}</div>${p.goal ? `<div class="label" style="margin-top:4px;color:#E4E6E1">目標：${esc(p.goal)}</div>` : ''}</div>
+        ${budget ? `<div style="display:flex;flex-direction:column;gap:8px">
+          <div class="row label" style="justify-content:space-between"><span>預算 NT$ ${fmt(budget)}</span><span>${total > budget ? '超過 <b style="color:#F5A97F">NT$ ' + fmt(total - budget) + '</b>' : '剩 <b style="color:var(--accent-on-dark)">NT$ ' + fmt(budget - total) + '</b>'}</span></div>
+          <div class="bar ${total > budget ? 'over' : ''}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="預算使用"><i style="width:${pct}%"></i></div>
+        </div>` : ''}
         <div class="hero-grid">
           <div><div class="label">筆數</div><div class="v">${list.length}</div></div>
-          <div><div class="label">${span ? md(dates[0]) + '–' + md(dates[dates.length - 1]) + '・' + span + ' 天' : '期間'}</div><div class="v">${span ? '日均 ' + fmt(total / span) : '—'}</div></div>
+          <div><div class="label">${span ? md(from) + '–' + md(to) + '・' + span + ' 天' : '期間'}</div><div class="v">${elapsed ? '日均 ' + fmt(total / elapsed) : '—'}</div></div>
         </div>
+        ${status ? `<div class="label">${status}</div>` : ''}
         ${inc ? `<div class="label">另有收入 NT$ ${fmt(inc)}</div>` : ''}
       </div>
       ${segs.length ? `<section class="card" style="padding:8px 16px"><h2 style="font-size:14px;margin:8px 0 4px">花在哪裡</h2>
@@ -519,8 +534,8 @@ function viewProjects(id) {
     const total = list.reduce((s, t) => s + S.txExpenseTwd(t), 0);
     const dates = list.map((t) => t.date).sort();
     return `<div class="sort-row" data-sort-id="${pr.id}"><a class="list-item" href="#/projects?id=${pr.id}" style="text-decoration:none;color:inherit"><span class="tile">${icon(I.tag)}</span>
-      <span class="grow"><div class="li-title">${esc(pr.name)}</div><div class="li-meta">${list.length} 筆${dates.length ? '・' + md(dates[0]) + '–' + md(dates[dates.length - 1]) : ''}</div></span>
-      <span class="amt">NT$ ${fmt(total)}</span></a>${dragHandle(pr.name)}</div>`;
+      <span class="grow"><div class="li-title">${esc(pr.name)}</div><div class="li-meta">${list.length} 筆${pr.start ? '・' + md(pr.start) + '–' + (pr.end ? md(pr.end) : '進行中') : dates.length ? '・' + md(dates[0]) + '–' + md(dates[dates.length - 1]) : ''}</div></span>
+      <span style="text-align:right;white-space:nowrap;flex-shrink:0"><div class="amt">NT$ ${fmt(total)}</div>${pr.budget ? `<div class="small" style="color:${total > pr.budget ? 'var(--danger)' : 'var(--muted)'}">預算 ${fmt(pr.budget)}</div>` : ''}</span></a>${dragHandle(pr.name)}</div>`;
   }).join('');
   return `<main class="screen">
     <div class="topbar"><div class="row"><a class="iconbtn" href="#/me" aria-label="返回">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1 class="title-lg">專案</h1></div><button class="iconbtn" data-act="sheet-newproj" aria-label="新增專案" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 20, 2)}</button></div>
@@ -839,6 +854,13 @@ function sheetHtml() {
   if (sh.kind === 'projform') {
     return wrap(sh.id ? '編輯專案' : '新增專案', `
       <div><label for="projname" class="form-label">專案名稱</label><input id="projname" class="field" maxlength="16" placeholder="例如：東京旅遊、新家裝潢" value="${esc(sh.name || '')}" data-in="sheet-name"></div>
+      <div class="row" style="gap:8px;align-items:flex-end">
+        <div class="grow" style="min-width:0"><label for="projstart" class="form-label">開始日</label><input id="projstart" class="field" type="date" value="${sh.start || ''}" data-in="proj-start"></div>
+        <div class="grow" style="min-width:0"><label for="projend" class="form-label">結束日</label><input id="projend" class="field" type="date" value="${sh.end || ''}" min="${sh.start || ''}" data-in="proj-end"></div>
+      </div>
+      <p class="small muted" style="padding:0 4px;margin:-4px 0 0">有填日期的話，這段期間內記帳會自動帶入這個專案。</p>
+      <div><label for="projbudget" class="form-label">預算（新台幣，不填＝不設）</label><input id="projbudget" class="field" inputmode="decimal" placeholder="例如：50000" value="${esc(sh.budget || '')}" data-in="proj-budget"></div>
+      <div><label for="projgoal" class="form-label">目標（可不填）</label><input id="projgoal" class="field" maxlength="60" placeholder="例如：五天四夜，吃住控制在五萬內" value="${esc(sh.goal || '')}" data-in="proj-goal"></div>
       <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-proj">${sh.id ? '儲存' : '新增'}</button></div>
       ${sh.id ? '<button class="btn danger" data-act="del-proj">刪除這個專案</button>' : ''}`);
   }
@@ -1050,15 +1072,18 @@ document.addEventListener('click', (ev) => {
     'stats-today'() { ui.statsRef = todayISO(); render(); },
     'stats-kind'() { ui.statsKind = el.dataset.v; render(); },
     'sheet-proj'() { ui.sheet = { kind: 'proj' }; renderSheet(); },
-    'pick-proj'() { f.project = el.dataset.id || null; ui.sheet = null; render(); },
+    'pick-proj'() { f.project = el.dataset.id || null; f.projAuto = false; ui.sheet = null; render(); },
     'toggle-bal'() { ui.showBal = !ui.showBal; render(); },
-    'sheet-newproj'() { ui.sheet = { kind: 'projform', id: null, name: '', pick: !!(ui.sheet && ui.sheet.kind === 'proj') }; renderSheet(); },
-    'edit-proj'() { const p = S.project(el.dataset.id); if (p) { ui.sheet = { kind: 'projform', id: p.id, name: p.name }; renderSheet(); } },
+    'sheet-newproj'() { ui.sheet = { kind: 'projform', id: null, name: '', start: '', end: '', budget: '', goal: '', pick: !!(ui.sheet && ui.sheet.kind === 'proj') }; renderSheet(); },
+    'edit-proj'() { const p = S.project(el.dataset.id); if (p) { ui.sheet = { kind: 'projform', id: p.id, name: p.name, start: p.start || '', end: p.end || '', budget: p.budget ? String(p.budget) : '', goal: p.goal || '' }; renderSheet(); } },
     'save-proj'() {
       const sh = ui.sheet, name = (sh.name || '').trim();
       if (!name) return toast('請輸入專案名稱');
-      if (sh.id) S.updateProject(sh.id, { name });
-      else { const p = S.addProject(name); if (sh.pick && form) form.project = p.id; }
+      if (sh.start && sh.end && sh.end < sh.start) return toast('結束日不能比開始日早');
+      const budget = Math.max(0, Number(String(sh.budget || '').replace(/,/g, '')) || 0);
+      const extra = { start: sh.start || '', end: sh.end || '', budget: budget || '', goal: (sh.goal || '').trim() };
+      if (sh.id) S.updateProject(sh.id, { name, ...extra });
+      else { const p = S.addProject(name, extra); if (sh.pick && form) { form.project = p.id; form.projAuto = false; } }
       ui.sheet = null; render();
     },
     'del-proj'() {
@@ -1077,7 +1102,7 @@ document.addEventListener('click', (ev) => {
       ui.sheet = null; render(); toast('已刪除分類');
     },
     mode() { f.mode = el.dataset.v; f.err = ''; render(); },
-    day() { f.date = addDays(f.date, Number(el.dataset.d)); render(); },
+    day() { f.date = addDays(f.date, Number(el.dataset.d)); autoProject(f); render(); },
     cat() { f.cat[f.mode] = el.dataset.id; render(); },
     key() { f.expr = pressKey(f.expr, el.dataset.k, f.fresh); f.fresh = false; f.err = ''; render(); },
     clear() { f.expr = '0'; f.fresh = false; f.err = ''; render(); },
@@ -1212,6 +1237,7 @@ document.addEventListener('input', (ev) => {
     const fi = feeInfo(e), fa = document.querySelector('.fee-amt'); if (fi && fa) fa.textContent = fmt(fi.amount);
   }
   else if (k === 'sheet-name') ui.sheet.name = el.value;
+  else if (k.startsWith('proj-')) ui.sheet[k.slice(5)] = el.value;
   else if (k === 'draft-name') ui.sheet.draft.name = el.value;
   else if (k === 'draft-init') ui.sheet.draft.init = el.value;
   else if (k === 'draft-close') ui.sheet.draft.closingDay = el.value;
@@ -1225,7 +1251,7 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', async (ev) => {
   const el = ev.target; const k = el.dataset.in; if (!k) return;
   const f = form;
-  if (k === 'date' && el.value) { f.date = el.value; render(); }
+  if (k === 'date' && el.value) { f.date = el.value; autoProject(f); render(); }
   else if (k === 'stats-month' && el.value) { ui.statsRef = el.value + '-01'; render(); }
   else if (k === 'stats-year' && el.value) { ui.statsRef = el.value + '-01-01'; render(); }
   else if (k === 'stats-week' && el.value) { ui.statsRef = el.value; render(); }
