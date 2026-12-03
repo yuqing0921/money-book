@@ -24,6 +24,13 @@ const ui = {
 };
 let form = null;     // 新增／編輯中的那筆
 
+// 期間顯示成「2026/12/2 – 12/6（5 天）」
+function rangeText(start, end) {
+  const f = (iso, withYear) => { const [y, m, d] = iso.split('-').map(Number); return (withYear ? y + '/' : '') + m + '/' + d; };
+  if (!end) return f(start, true) + ' 起（還沒設結束日）';
+  if (end === start) return f(start, true) + '（1 天）';
+  return f(start, true) + ' – ' + f(end, end.slice(0, 4) !== start.slice(0, 4)) + `（${diffDays(end, start) + 1} 天）`;
+}
 // 沒有手動選過專案時，照記帳日期自動帶入期間內的專案
 function autoProject(f) { if (f.projAuto) f.project = (S.projectForDate(f.date) || {}).id || null; }
 function blankForm() {
@@ -851,14 +858,33 @@ function sheetHtml() {
       <button class="opt" aria-pressed="${!form.project}" data-act="pick-proj" data-id=""><span class="tile">${icon('M6 6l12 12M18 6L6 18', 18)}</span><span class="grow"><div class="li-title">不指定</div></span>${!form.project ? `<span class="check">${check}</span>` : ''}</button>
       ${list.map((p) => `<button class="opt" aria-pressed="${form.project === p.id}" data-act="pick-proj" data-id="${p.id}"><span class="tile">${icon(I.tag, 18)}</span><span class="grow"><div class="li-title">${esc(p.name)}</div></span>${form.project === p.id ? `<span class="check">${check}</span>` : ''}</button>`).join('')}`, `<button class="iconbtn" data-act="sheet-newproj" aria-label="新增專案">${icon('M12 5v14M5 12h14', 20, 2)}</button>`);
   }
+  if (sh.kind === 'range') {
+    const [y, m] = sh.month.split('-').map(Number);
+    const lead = new Date(y, m - 1, 1).getDay();
+    const count = new Date(y, m, 0).getDate();
+    const today = todayISO();
+    const cells = [];
+    for (let i = 0; i < lead; i++) cells.push('<span></span>');
+    for (let d = 1; d <= count; d++) {
+      const iso = sh.month + '-' + String(d).padStart(2, '0');
+      const isS = iso === sh.start, isE = iso === sh.end;
+      const mid = sh.start && sh.end && iso > sh.start && iso < sh.end;
+      const cls = [isS || isE ? 'end' : '', mid ? 'mid' : '', isS && sh.end && sh.end !== sh.start ? 'rs' : '', isE && sh.end !== sh.start ? 're' : '', iso === today ? 'today' : ''].filter(Boolean).join(' ');
+      cells.push(`<button class="${cls}" data-act="range-day" data-v="${iso}" aria-pressed="${isS || isE}" aria-label="${m} 月 ${d} 日${isS ? '，開始日' : isE ? '，結束日' : ''}"><i>${d}</i></button>`);
+    }
+    const hint = !sh.start ? '先點開始日' : !sh.end ? '再點結束日（只有一天就直接按確定）' : rangeText(sh.start, sh.end);
+    return wrap('選擇期間', `
+      <div class="datebar"><button data-act="range-nav" data-d="-1" aria-label="上個月">${icon('M15 6l-6 6 6 6', 18, 2)}</button><label style="cursor:default"><b>${y} 年 ${m} 月</b></label><button data-act="range-nav" data-d="1" aria-label="下個月">${icon('M9 6l6 6-6 6', 18, 2)}</button></div>
+      <div class="cal" role="group" aria-label="${y} 年 ${m} 月">${WEEK.map((w) => `<span class="wk">${w}</span>`).join('')}${cells.join('')}</div>
+      <p class="small" style="text-align:center;margin:0;min-height:20px" aria-live="polite"><b>${hint}</b></p>
+      <div class="btn-row"><button class="btn secondary" data-act="range-clear">不設定期間</button><button class="btn" data-act="range-ok">確定</button></div>`);
+  }
   if (sh.kind === 'projform') {
     return wrap(sh.id ? '編輯專案' : '新增專案', `
       <div><label for="projname" class="form-label">專案名稱</label><input id="projname" class="field" maxlength="16" placeholder="例如：東京旅遊、新家裝潢" value="${esc(sh.name || '')}" data-in="sheet-name"></div>
-      <div class="row" style="gap:8px;align-items:flex-end">
-        <div class="grow" style="min-width:0"><label for="projstart" class="form-label">開始日</label><input id="projstart" class="field" type="date" value="${sh.start || ''}" data-in="proj-start"></div>
-        <div class="grow" style="min-width:0"><label for="projend" class="form-label">結束日</label><input id="projend" class="field" type="date" value="${sh.end || ''}" min="${sh.start || ''}" data-in="proj-end"></div>
-      </div>
-      <p class="small muted" style="padding:0 4px;margin:-4px 0 0">有填日期的話，這段期間內記帳會自動帶入這個專案。</p>
+      <div><span class="form-label" id="projrange-l">期間（可不填）</span>
+        <button class="field range-btn" data-act="sheet-range" aria-labelledby="projrange-l" aria-haspopup="dialog">${icon('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', 18, 2)}<span class="grow ${sh.start ? '' : 'muted'}">${sh.start ? rangeText(sh.start, sh.end) : '點一下選開始和結束日期'}</span>${icon('M9 6l6 6-6 6', 16, 2)}</button></div>
+      <p class="small muted" style="padding:0 4px;margin:-4px 0 0">有填期間的話，這段期間內記帳會自動帶入這個專案。</p>
       <div><label for="projbudget" class="form-label">預算（新台幣，不填＝不設）</label><input id="projbudget" class="field" inputmode="decimal" placeholder="例如：50000" value="${esc(sh.budget || '')}" data-in="proj-budget"></div>
       <div><label for="projgoal" class="form-label">目標（可不填）</label><input id="projgoal" class="field" maxlength="60" placeholder="例如：五天四夜，吃住控制在五萬內" value="${esc(sh.goal || '')}" data-in="proj-goal"></div>
       <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-proj">${sh.id ? '儲存' : '新增'}</button></div>
@@ -888,7 +914,7 @@ function sheetHtml() {
 function renderSheet() {
   $sheet.innerHTML = sheetHtml();
   const first = $sheet.querySelector('input.field');
-  if (first && ui.sheet && ((ui.sheet.kind === 'catform' && !ui.sheet.id) || (ui.sheet.kind === 'projform' && !ui.sheet.id) || (ui.sheet.kind === 'acctform' && !ui.sheet.id))) setTimeout(() => first.focus(), 50);
+  if (first && ui.sheet && ((ui.sheet.kind === 'catform' && !ui.sheet.id) || (ui.sheet.kind === 'projform' && !ui.sheet.id && !ui.sheet.noFocus) || (ui.sheet.kind === 'acctform' && !ui.sheet.id))) setTimeout(() => first.focus(), 50);
 }
 
 // ---------------- 路由與渲染 ----------------
@@ -1073,6 +1099,17 @@ document.addEventListener('click', (ev) => {
     'stats-kind'() { ui.statsKind = el.dataset.v; render(); },
     'sheet-proj'() { ui.sheet = { kind: 'proj' }; renderSheet(); },
     'pick-proj'() { f.project = el.dataset.id || null; f.projAuto = false; ui.sheet = null; render(); },
+    'sheet-range'() { const back = ui.sheet; back.noFocus = true; ui.sheet = { kind: 'range', back, start: back.start || '', end: back.end || '', month: (back.start || todayISO()).slice(0, 7) }; renderSheet(); },
+    'range-nav'() { const sh = ui.sheet; const [y, m] = sh.month.split('-').map(Number); const d = new Date(y, m - 1 + Number(el.dataset.d), 1); sh.month = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); renderSheet(); },
+    'range-day'() {
+      const sh = ui.sheet, v = el.dataset.v;
+      if (!sh.start || sh.end) { sh.start = v; sh.end = ''; } // 第一下（或重選）＝開始日
+      else if (v < sh.start) { sh.end = sh.start; sh.start = v; } // 點到比開始日更早的，就對調
+      else sh.end = v;
+      renderSheet();
+    },
+    'range-clear'() { const b = ui.sheet.back; b.start = ''; b.end = ''; ui.sheet = b; renderSheet(); },
+    'range-ok'() { const sh = ui.sheet, b = sh.back; b.start = sh.start; b.end = sh.start ? (sh.end || sh.start) : ''; ui.sheet = b; renderSheet(); },
     'toggle-bal'() { ui.showBal = !ui.showBal; render(); },
     'sheet-newproj'() { ui.sheet = { kind: 'projform', id: null, name: '', start: '', end: '', budget: '', goal: '', pick: !!(ui.sheet && ui.sheet.kind === 'proj') }; renderSheet(); },
     'edit-proj'() { const p = S.project(el.dataset.id); if (p) { ui.sheet = { kind: 'projform', id: p.id, name: p.name, start: p.start || '', end: p.end || '', budget: p.budget ? String(p.budget) : '', goal: p.goal || '' }; renderSheet(); } },
@@ -1125,7 +1162,7 @@ document.addEventListener('click', (ev) => {
     'sheet-newcat'() { ui.sheet = { kind: 'catform', id: null, ckind: f.mode === 'inc' ? 'inc' : 'exp', name: '', icon: 'star' }; renderSheet(); },
     'sheet-newacct'() { const back = ui.sheet && ui.sheet.kind === 'acct' ? ui.sheet : null; ui.sheet = { kind: 'acctform', id: null, back, draft: { type: back && back.target === 'tuto' ? 'stored' : 'cash', name: '', cur: 'TWD', init: 0, storedMode: 'track' } }; renderSheet(); },
     'sheet-editacct'() { const a = S.account(el.dataset.id); const { icon: _i, badge: _b, img: _g, color: _c, ...rest } = a; ui.sheet = { kind: 'acctform', id: a.id, draft: rest }; renderSheet(); },
-    'close-sheet'() { ui.sheet = null; renderSheet(); },
+    'close-sheet'() { ui.sheet = ui.sheet && ui.sheet.kind === 'range' ? ui.sheet.back : null; renderSheet(); },
     'pick-acct'() {
       const id = el.dataset.id, t = ui.sheet.target;
       if (t === 'main') { f.acct = id; f.cur = null; }
