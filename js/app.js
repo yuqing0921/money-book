@@ -623,7 +623,8 @@ function viewAccount(id) {
 // ---------------- 帳戶 ----------------
 function viewAccounts() {
   const db = S.getDb(); const bal = S.balances();
-  const groups = Object.entries(S.ACCOUNT_TYPES).map(([type, meta]) => {
+  // 顯示順序：現金 → 銀行帳戶 → 信用卡 → 儲值卡
+  const groups = ['cash', 'bank', 'card', 'stored'].map((type) => [type, S.ACCOUNT_TYPES[type]]).map(([type, meta]) => {
     const list = db.accounts.filter((a) => a.type === type);
     if (!list.length) return '';
     return `<section><div class="section-head"><h2>${meta.label}</h2></div><div class="card" data-sort="accounts">
@@ -1041,27 +1042,54 @@ document.addEventListener('pointerdown', (ev) => {
   if (!box || !box.dataset.sort) return;
   ev.preventDefault();
   try { h.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
-  sorting = { row, box, h, y0: ev.clientY, before: sortIds(box).join(',') };
+  sorting = { row, box, h, y0: ev.clientY, y: ev.clientY, raf: 0, before: sortIds(box).join(',') };
   row.classList.add('dragging');
   if (navigator.vibrate) { try { navigator.vibrate(10); } catch (e) { /* ignore */ } }
 });
+// 把拖著的那一列移到手指的位置；拖過隔壁那一列的一半，就跟它換位置（一次可以連續換好幾列）
+function sortMove(clientY) {
+  const { row, box } = sorting;
+  let dy = clientY - sorting.y0;
+  for (let i = 0; i < 50; i++) {
+    const prev = row.previousElementSibling, next = row.nextElementSibling;
+    if (dy < 0 && prev && prev.classList.contains('sort-row') && -dy > prev.offsetHeight / 2) {
+      box.insertBefore(row, prev); sorting.y0 -= prev.offsetHeight; dy += prev.offsetHeight;
+    } else if (dy > 0 && next && next.classList.contains('sort-row') && dy > next.offsetHeight / 2) {
+      box.insertBefore(next, row); sorting.y0 += next.offsetHeight; dy -= next.offsetHeight;
+    } else break;
+  }
+  row.style.transform = `translateY(${dy}px)`;
+}
+// 拖到畫面上緣（固定區塊的下面）或下緣（底部選單的上面）時，頁面自動跟著捲，才拖得到被擋住的位置
+function sortAutoScroll() {
+  if (!sorting) return;
+  const y = sorting.y;
+  const st = document.querySelector('.sticky'), tb = document.querySelector('.tabbar');
+  const top = st ? st.getBoundingClientRect().bottom : 0;
+  const bottom = tb ? tb.getBoundingClientRect().top : window.innerHeight;
+  const zone = 56;
+  let v = 0;
+  if (y < top + zone) v = -Math.ceil(Math.min(1, (top + zone - y) / zone) * 14);
+  else if (y > bottom - zone) v = Math.ceil(Math.min(1, (y - (bottom - zone)) / zone) * 14);
+  if (v) {
+    const before = window.scrollY;
+    window.scrollBy(0, v);
+    const moved = window.scrollY - before;
+    if (moved) { sorting.y0 -= moved; sortMove(y); }
+  }
+  sorting.raf = requestAnimationFrame(sortAutoScroll);
+}
 document.addEventListener('pointermove', (ev) => {
   if (!sorting) return;
   ev.preventDefault();
-  const { row, box } = sorting;
-  let dy = ev.clientY - sorting.y0;
-  // 拖過隔壁那一列的一半，就跟它換位置
-  const prev = row.previousElementSibling, next = row.nextElementSibling;
-  if (dy < 0 && prev && prev.classList.contains('sort-row') && -dy > prev.offsetHeight / 2) {
-    box.insertBefore(row, prev); sorting.y0 -= prev.offsetHeight; dy += prev.offsetHeight;
-  } else if (dy > 0 && next && next.classList.contains('sort-row') && dy > next.offsetHeight / 2) {
-    box.insertBefore(next, row); sorting.y0 += next.offsetHeight; dy -= next.offsetHeight;
-  }
-  row.style.transform = `translateY(${dy}px)`;
+  sorting.y = ev.clientY;
+  sortMove(ev.clientY);
+  if (!sorting.raf) sorting.raf = requestAnimationFrame(sortAutoScroll);
 }, { passive: false });
 function endSort() {
   if (!sorting) return;
-  const { row, box, before } = sorting; sorting = null;
+  const { row, box, before, raf } = sorting; sorting = null;
+  if (raf) cancelAnimationFrame(raf);
   row.classList.remove('dragging'); row.style.transform = '';
   if (sortIds(box).join(',') !== before) commitSort(box);
 }
