@@ -142,11 +142,13 @@ h1, h2, h3, p { margin: 0; }
 .amount-main .sub.err { color: #FFA69A; }
 
 .cat-block { display: flex; gap: 8px; flex-shrink: 0; }
-.cats { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 62px; gap: 6px; max-height: 130px; overflow-y: auto; }
+.extras { gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
+.extras .chipbtn { height: 36px; border-radius: 999px; }
+.cats { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 60px; gap: 6px; max-height: 126px; overflow-y: auto; }
 .cat-tools { width: 44px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
 .cat-tools button { flex: 1; min-height: 44px; border-radius: 14px; border: 1px dashed #B8BDB3; background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; }
 .cat-tools button:disabled { opacity: .4; }
-.cat { height: 62px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; padding: 0 4px; overflow: hidden; }
+.cat { height: 60px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; padding: 0 4px; overflow: hidden; }
 .cat span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cat[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .cat.add { border-style: dashed; border-color: #B8BDB3; background: transparent; }

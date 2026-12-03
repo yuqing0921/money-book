@@ -280,7 +280,7 @@ function viewAdd() {
   const fee = feeInfo(e);
   const feeChip = fee ? `<button class="chipbtn ${f.fee ? 'on' : ''}" role="switch" aria-checked="${f.fee}" data-act="toggle-fee" aria-label="加記國外交易手續費 ${fee.rate}%，NT$ ${fmt(fee.amount)}">${icon(f.fee ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 5v14M5 12h14', 14, 2.4)}<span>手續費 <b class="fee-amt">${fmt(fee.amount)}</b></span></button>` : '';
   const postChip = showPost ? `<label class="chipbtn"><span class="muted">入帳</span><b>${md(post)}</b><input type="date" class="overlay-input" aria-label="選擇信用卡入帳日" value="${post}" min="${f.date}" data-in="post"></label>` : '';
-  const chips = (f.mode === 'exp' || f.mode === 'inc') ? `<div class="row" style="flex-wrap:wrap;gap:6px">
+  const chips = (f.mode === 'exp' || f.mode === 'inc') ? `<div class="row extras">
       <button class="chipbtn ${proj ? 'on' : ''}" data-act="sheet-proj" aria-haspopup="dialog" aria-label="專案，目前${proj ? ' ' + esc(proj.name) : '沒有指定'}">${icon(I.tag, 16, 2)}<span class="ell">${proj ? esc(proj.name) : '專案'}</span></button>
       ${feeChip}
     </div>` : '';
@@ -301,7 +301,7 @@ function viewAdd() {
         <div class="sub ${f.err ? 'err' : ''}" aria-live="polite">${esc(sub)}</div>
         <div class="line"><span class="sym">${sign}${symOf(e.base)}</span><span class="num" style="font-size:${size}px">${esc(main)}</span></div>
       </div>
-      ${chips || fx ? `<div class="amt-foot">${chips}${fx}</div>` : ''}
+      ${fx ? `<div class="amt-foot">${fx}</div>` : ''}
     </div>
     <div class="row">
       <label for="note" class="sr">備註</label>
@@ -310,6 +310,7 @@ function viewAdd() {
       <label class="iconbtn dashed" style="position:relative;overflow:hidden">${icon('M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 8a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3')}<input type="file" accept="image/*" class="overlay-input" aria-label="從相簿選取" data-in="photo"></label>
       ${f.photo ? `<div class="thumb"><button class="thumb-img" data-act="sheet-photo" aria-label="放大看照片"><img src="${f.photo}" alt="已附加的照片"></button><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : f.photoId ? `<div class="thumb"><a class="iconbtn" href="https://drive.google.com/file/d/${esc(f.photoId)}/view" target="_blank" rel="noopener" aria-label="打開雲端硬碟上的照片">${icon('M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4 4 0 0 1 0 8.5z', 20)}</a><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : ''}
     </div>
+    ${chips}
     <div class="keypad">
       <div class="keys">${keys.map((k) => `<button class="key ${isOp(k) ? 'op' : ''}" data-act="key" data-k="${k}" aria-label="${aria[k] || k}">${k === 'del' ? icon(I.backspace, 26, 2) : k}</button>`).join('')}</div>
       <div class="side">
