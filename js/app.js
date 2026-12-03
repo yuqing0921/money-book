@@ -119,7 +119,7 @@ function homeCalendar() {
   }
   const dl = ui.day ? dayLabel(ui.day) : null;
   return `<section class="card homecal"><div class="row" style="justify-content:space-between;gap:8px">
-      <h2>${dl ? dl.head + '・' + dl.week : '整個月的紀錄'}</h2>
+      <h2>${dl ? Number(ui.month.slice(5)) + ' 月・' + monthTx(ui.month).length + ' 筆' : '整個月的紀錄'}</h2>
       <div class="row" style="gap:6px">${ui.day !== today ? `<button class="chipbtn sm" data-act="cal-today">今天</button>` : ''}${ui.day ? `<button class="chipbtn sm" data-act="cal-all">整月</button>` : ''}
         <button class="chipbtn sm" data-act="cal-toggle" aria-expanded="${ui.calOpen}" aria-label="${ui.calOpen ? '收成一週' : '展開整個月'}"><span style="display:flex;transform:rotate(${ui.calOpen ? 180 : 0}deg)">${icon('M6 9l6 6 6-6', 16, 2)}</span></button></div></div>
     <div class="cal" role="group" aria-label="選擇日期">${WEEK.map((w) => `<span class="wk">${w}</span>`).join('')}${cells}</div>
@@ -172,16 +172,18 @@ function viewHome() {
   const [y, m] = ui.month.split('-').map(Number);
   const days = {};
   (ui.day ? list.filter((t) => t.date === ui.day) : list).slice().sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0)).forEach((t) => { (days[t.date] = days[t.date] || []).push(t); });
-  const groups = Object.keys(days).sort().reverse().map((dt) => {
+  const headOf = (dt, rows) => {
     const dl = dayLabel(dt);
-    const dayExp = days[dt].reduce((s, t) => s + S.txExpenseTwd(t), 0);
-    const dayInc = days[dt].reduce((s, t) => s + S.txIncomeTwd(t), 0);
+    const dayExp = rows.reduce((s, t) => s + S.txExpenseTwd(t), 0);
+    const dayInc = rows.reduce((s, t) => s + S.txIncomeTwd(t), 0);
     const dayTotals = [dayExp ? '支出 ' + fmt(dayExp) : '', dayInc ? `<span style="color:var(--accent-text)">收入 ${fmt(dayInc)}</span>` : ''].filter(Boolean).join('　');
-    return `<section>
-      <div class="section-head"><h2>${dl.head}・${dl.week}</h2><span class="small muted">${dayTotals}</span></div>
-      <div class="card">${days[dt].map(txRow).join('')}</div>
-    </section>`;
-  }).join('');
+    return `<div class="section-head"><h2>${dl.head}・${dl.week}</h2><span class="small muted">${dayTotals || (rows.length ? '' : '沒有紀錄')}</span></div>`;
+  };
+  // 選了某一天：那天的標題固定在日曆下面，清單只放那天的紀錄；看整個月：每天各自一個標題，跟著捲
+  const dayHead = ui.day ? headOf(ui.day, days[ui.day] || []) : '';
+  const groups = ui.day
+    ? (days[ui.day] ? `<div class="card">${days[ui.day].map(txRow).join('')}</div>` : '')
+    : Object.keys(days).sort().reverse().map((dt) => `<section>${headOf(dt, days[dt])}<div class="card">${days[dt].map(txRow).join('')}</div></section>`).join('');
   return `<main class="screen">
     <div class="sticky"><div class="topbar">
       <div class="row" style="gap:2px">
@@ -195,6 +197,7 @@ function viewHome() {
       <div class="bar lite ${exp > budget ? 'over' : ''}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="已用 ${pct}%，花了 NT$ ${fmt(exp)}"><i style="width:${pct}%"></i></div>
     </section>` : ''}
     ${homeCalendar()}
+    ${dayHead}
     </div>
     ${updateBanner()}${syncBanner()}${billCards(true)}
     ${groups || `<div class="empty">${ui.day ? md(ui.day) + ' 沒有紀錄。' : '這個月還沒有紀錄。'}<br>按下面的 ＋ 記一筆吧。</div>`}

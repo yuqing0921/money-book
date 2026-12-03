@@ -447,3 +447,8 @@ button.amount-main { width: 100%; background: none; border: 0; color: inherit; t
 .homecal .cal button i { width: 32px; height: 32px; border-radius: 16px; padding-bottom: 5px; font-size: 14px; }
 .homecal .cal button.has::after { bottom: 5px; }
 .card.homecal { padding: 10px 12px 6px; }
+.sticky > .section-head { margin: 2px 0 0; }
+/* 明細頁日曆：底色用主題色的淺色（綠色主題＝淺綠，粉色主題＝淺粉） */
+.card.homecal { background: var(--accent-soft); }
+.homecal .cal button.today i { box-shadow: inset 0 0 0 1px var(--mark); }
+.homecal .cal button.end i { box-shadow: none; }
