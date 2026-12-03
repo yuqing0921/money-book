@@ -43,7 +43,7 @@ function blankForm() {
   const firstOf = (type) => (db.accounts.find((a) => a.type === type) || {}).id;
   const twdAccts = db.accounts.filter((a) => a.cur === 'TWD' && a.type !== 'stored');
   return {
-    id: null, mode: 'exp', expr: '0', fresh: false, err: '',
+    id: null, mode: 'exp', expr: '0', fresh: false, err: '', kp: false,  // kp：數字鍵盤有沒有打開（預設收著，點金額才出現）
     date: todayISO(), cat: { exp: 'food', inc: 'salary' },
     acct: firstOf('cash') || (db.accounts[0] || {}).id, cur: null,
     postOffset: 2, note: '', photo: null, project: (S.projectForDate(todayISO()) || {}).id || null, projAuto: true, fee: true,
@@ -56,7 +56,7 @@ function blankForm() {
 
 function formFromTx(t) {
   const f = blankForm();
-  f.id = t.id; f.mode = t.type; f.date = t.date; f.note = t.note || ''; f.photo = t.photo || null; f.photoId = t.photoId || null; f.project = t.projectId || null; f.projAuto = false;
+  f.id = t.id; f.mode = t.type; f.date = t.date; f.note = t.note || ''; f.photo = t.photo || null; f.photoId = t.photoId || null; f.project = t.projectId || null; f.projAuto = false; f.kp = false;
   if (t.type === 'exp' || t.type === 'inc') {
     f.expr = String(t.amount); f.cat[t.type] = t.catId; f.acct = t.acctId; f.cur = t.cur;
     if (t.cur !== 'TWD') { f.fxSrc = 'out'; f.fxOut = String(t.twd); f.fxKey = t.cur + '>TWD'; }
@@ -150,7 +150,7 @@ function viewHome() {
     const dl = dayLabel(dt);
     const dayExp = days[dt].reduce((s, t) => s + S.txExpenseTwd(t), 0);
     const dayInc = days[dt].reduce((s, t) => s + S.txIncomeTwd(t), 0);
-    const dayTotals = [dayExp ? '支出 ' + fmt(dayExp) : '', dayInc ? `<span style="color:var(--accent)">收入 ${fmt(dayInc)}</span>` : ''].filter(Boolean).join('　');
+    const dayTotals = [dayExp ? '支出 ' + fmt(dayExp) : '', dayInc ? `<span style="color:var(--accent-text)">收入 ${fmt(dayInc)}</span>` : ''].filter(Boolean).join('　');
     return `<section>
       <div class="section-head"><h2>${dl.head}・${dl.week}</h2><span class="small muted">${dayTotals}</span></div>
       <div class="card">${days[dt].map(txRow).join('')}</div>
@@ -237,8 +237,9 @@ function viewAdd() {
   const modes = [['exp', '支出'], ['inc', '收入'], ['tr', '轉帳'], ['topup', '儲值']];
   const head = `<div class="sticky"><div class="topbar">
       <a class="iconbtn" href="#/" aria-label="關閉">${icon('M6 6l12 12M18 6L6 18', 20, 2)}</a>
-      <h1>${f.id ? '編輯紀錄' : '新增記帳'}</h1>
-      ${f.id ? `<button class="iconbtn" data-act="del-tx" aria-label="刪除這筆">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>` : '<span style="width:44px"></span>'}
+      <h1 class="grow" style="text-align:left;padding-left:4px">${f.id ? '編輯紀錄' : '新增記帳'}</h1>
+      ${f.id ? `<button class="iconbtn" data-act="del-tx" aria-label="刪除這筆">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>` : ''}
+      <button class="iconbtn save-top" data-act="save" aria-label="${f.id ? '儲存' : '完成，記下這筆'}">${icon('M5 12.5l4.5 4.5L19 7.5', 22, 2.4)}</button>
     </div>
     <div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))" role="group" aria-label="類型">
       ${modes.map(([id, l]) => `<button data-act="mode" data-v="${id}" aria-pressed="${f.mode === id}">${l}</button>`).join('')}
@@ -307,14 +308,14 @@ function viewAdd() {
 
   const keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', 'del', '+'];
   const aria = { '÷': '除', '×': '乘', '−': '減', '+': '加', '.': '小數點', del: '刪除' };
-  return `<main class="screen full">${head}
+  return `<main class="screen full ${f.kp ? 'kp-open' : ''}">${head}
     ${catsHtml}${trHtml}
     <div class="amt-card">
       <div class="row" style="gap:6px">${acctBtn}${postChip}${curBtn}</div>
-      <div class="amount-main ${f.mode === 'inc' ? 'inc' : ''}">
-        <div class="sub ${f.err ? 'err' : ''}" aria-live="polite">${esc(sub)}</div>
-        <div class="line"><span class="sym">${sign}${symOf(e.base)}</span><span class="num" style="font-size:${size}px">${esc(main)}</span></div>
-      </div>
+      <button class="amount-main ${f.mode === 'inc' ? 'inc' : ''} ${f.kp ? 'editing' : ''}" data-act="kp-open" aria-expanded="${!!f.kp}" aria-label="金額 ${esc(main)}，點一下${f.kp ? '收起' : '打開'}數字鍵盤">
+        <span class="sub ${f.err ? 'err' : ''}" aria-live="polite">${esc(sub) || (f.kp ? '' : '點金額可以修改')}</span>
+        <span class="line"><span class="sym">${sign}${symOf(e.base)}</span><span class="num" style="font-size:${size}px">${esc(main)}</span>${f.kp ? '<i class="caret" aria-hidden="true"></i>' : ''}</span>
+      </button>
       ${fx ? `<div class="amt-foot">${fx}</div>` : ''}
     </div>
     <div class="row">
@@ -325,13 +326,13 @@ function viewAdd() {
       ${f.photo ? `<div class="thumb"><button class="thumb-img" data-act="sheet-photo" aria-label="放大看照片"><img src="${f.photo}" alt="已附加的照片"></button><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : f.photoId ? `<div class="thumb"><a class="iconbtn" href="https://drive.google.com/file/d/${esc(f.photoId)}/view" target="_blank" rel="noopener" aria-label="打開雲端硬碟上的照片">${icon('M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4 4 0 0 1 0 8.5z', 20)}</a><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : ''}
     </div>
     ${chips}
-    <div class="keypad">
+    ${f.kp ? `<div class="kp-panel" role="group" aria-label="數字鍵盤"><div class="keypad">
       <div class="keys">${keys.map((k) => `<button class="key ${isOp(k) ? 'op' : ''}" data-act="key" data-k="${k}" aria-label="${aria[k] || k}">${k === 'del' ? icon(I.backspace, 26, 2) : k}</button>`).join('')}</div>
       <div class="side">
         <button class="key clear" data-act="clear" aria-label="全部清除">C</button>
-        ${hasOp ? `<button class="key eq" data-act="eval" aria-label="計算結果">=</button>` : `<button class="key done" data-act="save">${f.id ? '儲存' : '完成'}</button>`}
+        ${hasOp ? `<button class="key eq" data-act="eval" aria-label="計算結果">=</button>` : `<button class="key done" data-act="kp-close" aria-label="收起數字鍵盤">確定</button>`}
       </div>
-    </div>
+    </div></div>` : ''}
   </main>`;
 }
 
@@ -362,8 +363,7 @@ function topupBody() {
       <button role="radio" aria-checked="${mode === 'spend'}" data-act="tumode" data-v="spend">儲值即支出</button>
     </div>
     <div class="card"><p class="small muted" style="padding-top:8px">${mode === 'track' ? '儲值不算花費，搭車、超商時再從' + esc(S.acctLabel(to)) + '記' : '儲值當下算交通支出，之後不用逐筆記'}</p>
-      ${rows.map(([k, v, c]) => `<div class="kv"><span>${esc(k)}</span><b style="color:${c || 'var(--ink)'}">${esc(v)}</b></div>`).join('')}</div>
-    <button class="btn" style="margin-top:auto" data-act="save" ${amt > 0 ? '' : 'disabled'}>${f.id ? '儲存' : '完成儲值'}</button>`;
+      ${rows.map(([k, v, c]) => `<div class="kv"><span>${esc(k)}</span><b style="color:${c || 'var(--ink)'}">${esc(v)}</b></div>`).join('')}</div>`;
 }
 
 // 用信用卡刷外幣時，國外交易手續費要記多少（新台幣）。不適用時回傳 null
@@ -428,7 +428,31 @@ function saveForm() {
 }
 
 // ---------------- 統計 ----------------
-const PALETTE = ['#0F4D3A', '#1F6F54', '#3C8C6E', '#6AAA8E', '#9CC8B3', '#C9DFD3', '#8C9A93', '#B8C2BC'];
+// ---------------- 外觀：淺色／深色、主題色 ----------------
+// 每個主題色四個值：主色、較深、很淺的底、深色底上用的亮色
+const THEMES = {
+  green: { name: '綠', a: '#1F6F54', dark: '#15513D', soft: '#E3F1EA', tint: '#8FE0B8' },
+  pink: { name: '粉', a: '#B8336A', dark: '#8A234E', soft: '#FBE6EE', tint: '#F5A3C4' },
+  blue: { name: '藍', a: '#2459A6', dark: '#1A427D', soft: '#E3EDFA', tint: '#9CC3F5' },
+  purple: { name: '紫', a: '#6B45A8', dark: '#4F3180', soft: '#EEE8F9', tint: '#C8B2F2' },
+  orange: { name: '橘', a: '#B0521A', dark: '#853C10', soft: '#FBEBDD', tint: '#F4B88A' },
+  gray: { name: '黑', a: '#3A3F45', dark: '#23272B', soft: '#E9EBEC', tint: '#C5CAD0' }
+};
+const theme = (() => { try { const t = JSON.parse(localStorage.getItem('moneybook.theme') || '{}'); return { mode: t.mode === 'dark' ? 'dark' : 'light', color: THEMES[t.color] ? t.color : 'green' }; } catch (e) { return { mode: 'light', color: 'green' }; } })();
+const hexMix = (x, y, t) => { const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); const a = p(x), b = p(y); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+// 圓餅圖和排行用的色階：同一個色相由深到淺，最後兩個是中性灰（給排在很後面的分類）
+let PALETTE = [];
+function applyTheme() {
+  const c = THEMES[theme.color], root = document.documentElement, dark = theme.mode === 'dark';
+  root.dataset.theme = theme.mode;
+  root.style.setProperty('--a', c.a); root.style.setProperty('--a-dark', c.dark); root.style.setProperty('--a-soft', c.soft); root.style.setProperty('--a-tint', c.tint);
+  PALETTE = dark
+    ? [c.tint, hexMix(c.tint, c.a, 0.25), hexMix(c.tint, c.a, 0.5), hexMix(c.tint, c.a, 0.72), hexMix(c.a, '#FFFFFF', 0.12), hexMix(c.a, '#1B1E22', 0.3), '#8C939B', '#5F666E']
+    : [c.dark, c.a, hexMix(c.a, c.soft, 0.3), hexMix(c.a, c.soft, 0.55), hexMix(c.a, c.soft, 0.75), hexMix(c.a, c.soft, 0.9), '#8C9A93', '#B8C2BC'];
+  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = dark ? '#101214' : '#F4F5F2';
+  try { localStorage.setItem('moneybook.theme', JSON.stringify(theme)); } catch (e) { /* ignore */ }
+}
+applyTheme();
 function periodRange(p, offset = 0) {
   const ref = fromISO(ui.statsRef);
   if (p === 'w') {
@@ -708,7 +732,7 @@ function netWorthCard() {
     <div class="nw-plot">
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="淨資產趨勢折線圖，從 ${esc(base.name)} 的 ${signed(base.v)} 到 ${esc(pts[pts.length - 1].name)} 的 ${signed(pts[pts.length - 1].v)}">
         <path d="${area}" fill="var(--accent-soft)" opacity=".7"/>${zero}
-        <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        <path d="${line}" fill="none" stroke="var(--mark)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
       </svg>
       <i class="nw-dot" style="left:${(x(sel) / W * 100).toFixed(2)}%;top:${(y(cur.v) / H * 100).toFixed(2)}%"></i>
       <div class="nw-hit">${pts.map((p, i) => `<button data-act="nw-pick" data-v="${i}" aria-pressed="${i === sel}" aria-label="${esc(p.name)} ${signed(p.v)}"></button>`).join('')}</div>
@@ -861,6 +885,11 @@ function viewMe() {
       <label for="budget" class="form-label" style="margin:0">每月預算（新台幣，0 = 不設）</label>
       <input id="budget" class="field" inputmode="numeric" value="${esc(db.settings.budget || 0)}" data-in="budget">
     </section>
+    <section><div class="section-head"><h2>外觀</h2></div><div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+      <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="淺色或深色"><button data-act="theme-mode" data-v="light" aria-pressed="${theme.mode === 'light'}">淺色</button><button data-act="theme-mode" data-v="dark" aria-pressed="${theme.mode === 'dark'}">深色</button></div>
+      <div><div class="form-label" id="themecolor-l">主題色</div>
+        <div class="swatches" role="radiogroup" aria-labelledby="themecolor-l">${Object.entries(THEMES).map(([id, c]) => `<button role="radio" aria-checked="${theme.color === id}" aria-label="${c.name}色" data-act="theme-color" data-v="${id}"><i style="background:linear-gradient(135deg, ${c.a} 0 50%, ${theme.mode === 'dark' ? c.tint : c.soft} 50% 100%)"></i></button>`).join('')}</div></div>
+    </div></section>
     ${syncSection()}
     <section><div class="section-head"><h2>管理</h2></div><div class="card">
       <a class="list-item" href="#/projects" style="text-decoration:none;color:inherit"><span class="tile">${icon(I.tag)}</span><span class="grow"><div class="li-title">專案</div><div class="li-meta">旅遊、裝潢這類花費，集中在一起看</div></span>${icon('M9 6l6 6-6 6', 16, 2)}</a>
@@ -946,12 +975,12 @@ function viewImport() {
   const r = st.result;
   return `<main class="screen full">${head}${steps}
     <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px 0 8px">
-      <span style="width:64px;height:64px;border-radius:32px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center">${icon('M5 12.5l4.5 4.5L19 7.5', 32, 2.2)}</span>
+      <span style="width:64px;height:64px;border-radius:32px;background:var(--accent-soft);color:var(--accent-text);display:flex;align-items:center;justify-content:center">${icon('M5 12.5l4.5 4.5L19 7.5', 32, 2.2)}</span>
       <h2 style="font-size:20px">已匯入 ${r.count} 筆</h2><p class="small muted">${esc(S.account(st.card)?.name || '')}</p></div>
     <div class="card">
       <div class="kv"><span>新增支出 ${r.exp.n} 筆</span><b>NT$ ${fmt(r.exp.v)}</b></div>
       ${r.top.n ? `<div class="kv"><span>儲值 ${r.top.n} 筆（不算支出）</span><b style="color:var(--blue)">NT$ ${fmt(r.top.v)}</b></div>` : ''}
-      ${r.ref.n ? `<div class="kv"><span>退款 ${r.ref.n} 筆</span><b style="color:var(--accent)">NT$ ${fmt(r.ref.v)}</b></div>` : ''}
+      ${r.ref.n ? `<div class="kv"><span>退款 ${r.ref.n} 筆</span><b style="color:var(--accent-text)">NT$ ${fmt(r.ref.v)}</b></div>` : ''}
       <div class="kv"><span>略過 ${r.skipped} 筆</span><span class="muted">已記錄、重複或繳款</span></div>
       <div class="kv"><span>帳單消費合計</span><b>NT$ ${fmt(r.bill)}</b></div>
     </div>
@@ -1118,6 +1147,7 @@ function render() {
     }
     $app.innerHTML = viewAdd();
     fitAmount();
+    if (form.kp) showAmount();
   } else {
     form = null;
     if (path !== '/import') ui.imp = null;
@@ -1127,6 +1157,13 @@ function render() {
   if (path === '/me' || G.info().connected) G.preload();
 }
 
+// 數字鍵盤打開時，確保金額那一塊沒有被鍵盤擋住
+function showAmount() {
+  const card = document.querySelector('.amt-card'), kp = document.querySelector('.kp-panel');
+  if (!card || !kp) return;
+  const over = card.getBoundingClientRect().bottom - (kp.getBoundingClientRect().top - 8);
+  if (over > 0) window.scrollBy(0, over);
+}
 // 金額太長放不下時，字自動縮小，不要被切掉
 function fitAmount() {
   const num = document.querySelector('.amount-main .num');
@@ -1322,6 +1359,8 @@ document.addEventListener('click', (ev) => {
     },
     'range-clear'() { const b = ui.sheet.back; b.start = ''; b.end = ''; ui.sheet = b; renderSheet(); },
     'range-ok'() { const sh = ui.sheet, b = sh.back; b.start = sh.start; b.end = sh.start ? (sh.end || sh.start) : ''; ui.sheet = b; renderSheet(); },
+    'theme-mode'() { theme.mode = el.dataset.v; applyTheme(); render(); },
+    'theme-color'() { theme.color = el.dataset.v; applyTheme(); render(); },
     'nw-toggle'() { ui.nwOpen = !ui.nwOpen; render(); },
     'nw-range'() { ui.nwRange = el.dataset.v; ui.nwSel = -1; render(); },
     'nw-pick'() { ui.nwSel = Number(el.dataset.v); render(); },
@@ -1360,6 +1399,8 @@ document.addEventListener('click', (ev) => {
     clear() { f.expr = '0'; f.fresh = false; f.err = ''; render(); },
     eval() { const r = calc(f.expr); if (r === null) { f.err = '無法除以 0'; } else { f.expr = String(r < 0 ? 0 : r); f.err = r < 0 ? '結果小於 0，已改為 0' : ''; f.fresh = true; } render(); },
     save() { saveForm(); },
+    'kp-open'() { f.kp = !f.kp; render(); },
+    'kp-close'() { f.kp = false; render(); },
     'del-tx'() { if (confirm('確定要刪除這筆紀錄？' + (S.linkedOf(f.id).length ? '連同它的國外交易手續費會一起刪除。' : ''))) { S.deleteTx(f.id); form = null; toast('已刪除'); go('#/'); } },
     swap() { [f.trFrom, f.trTo] = [f.trTo, f.trFrom]; render(); },
     'rm-photo'() { f.photo = null; f.photoId = null; render(); },
@@ -1578,6 +1619,14 @@ function settleScroll() {
 }
 // 鍵盤收起的動畫大約要 0.3 秒，太早拉會被它蓋掉，所以隔一下再多拉幾次
 const settleSoon = () => [0, 120, 300, 600, 1000].forEach((ms) => setTimeout(settleScroll, ms));
+// 點到備註、匯率這些會跳出手機鍵盤的格子時，先把數字鍵盤收起來，才不會兩個鍵盤疊在一起
+document.addEventListener('focusin', (ev) => {
+  if (!form || !form.kp || !/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName || '') || ev.target.type === 'file') return;
+  form.kp = false;
+  const panel = document.querySelector('.kp-panel'); if (panel) panel.remove();
+  const scr = document.querySelector('.screen.full'); if (scr) scr.classList.remove('kp-open');
+  const am = document.querySelector('.amount-main'); if (am) { am.classList.remove('editing'); am.setAttribute('aria-expanded', 'false'); const c = am.querySelector('.caret'); if (c) c.remove(); }
+});
 document.addEventListener('focusout', (ev) => { if (/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName || '')) settleSoon(); });
 window.addEventListener('scroll', () => { if (!typing()) setTimeout(settleScroll, 60); }, { passive: true });
 if (window.visualViewport) {
