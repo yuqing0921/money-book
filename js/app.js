@@ -18,6 +18,11 @@ const ui = {
   statsRef: todayISO(),
   statsKind: 'exp',
   statsProject: '',
+  statsChart: (() => { try { return localStorage.getItem('moneybook.chart') === 'bar' ? 'bar' : 'pie'; } catch (e) { return 'pie'; } })(), // 圓餅 pie／長條 bar
+  statsBar: '',
+  nwRange: '12m',    // 淨資產趨勢的範圍：30d／12m／all
+  nwOpen: false,     // 淨資產趨勢預設收起來，點標題才展開
+  nwSel: -1,         // 趨勢圖上點選的那一個點      // 長條圖上點選的那一根
   newVersion: null,  // 偵測到 GitHub 上有比較新的版本時，放新版本號
   sheet: null,       // { kind, ... }
   imp: null          // 匯入流程狀態
@@ -487,7 +492,7 @@ function viewStats() {
       <label>${icon('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', 16, 2)}<b>${r.label}</b>${icon('M6 9l6 6 6-6', 14, 2.2)}${picker}</label>
       <button data-act="stats-nav" data-d="1" aria-label="下一${unit}">${icon('M9 6l6 6-6 6', 18, 2)}</button>
     </div>`}
-    ${total ? `<div class="donut-card">
+    ${total ? (ui.statsChart === 'bar' ? barCard({ list: db.tx.filter((t) => match(t, r)), value, r, all, word, total, daysSoFar }) : '') + `<div class="donut-card" ${ui.statsChart === 'bar' ? 'hidden' : ''}>${chartToggle()}
       <div class="donut"><svg role="img" aria-label="各分類${word}占比圓餅圖" width="156" height="156" viewBox="0 0 156 156"><g transform="rotate(-90 78 78)">${arcs}</g></svg>
         <div class="center"><span class="stat-k">總${word}</span><span style="font-size:20px;font-weight:700">${fmt(total)}</span></div></div>
       <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
@@ -499,6 +504,56 @@ function viewStats() {
       ${segs.map((s) => `<button class="rank" data-act="stat-cat" data-id="${esc(s.id)}" aria-label="${esc(s.name)} ${fmt(s.v)}，看明細"><div class="row" style="gap:10px"><span class="sw" style="background:${s.color}"></span><span class="grow" style="font-size:14px;font-weight:500">${esc(s.name)}</span><span class="small muted" style="width:40px;text-align:right">${Math.round(s.v / total * 100)}%</span><b style="width:72px;text-align:right;font-size:14px">${fmt(s.v)}</b><span class="muted" style="display:flex">${icon('M9 6l6 6-6 6', 14, 2)}</span></div><div class="track"><i style="width:${Math.round(s.v / segs[0].v * 100)}%;background:${s.color}"></i></div></button>`).join('')}
     </section>` : `</div><div class="empty">${proj ? '「' + esc(S.project(proj).name) + '」在' : ''}這段期間沒有${word}紀錄。</div>`}
   </main>${tabbar('stats')}`;
+}
+
+// 圓餅／長條 切換鈕（放在圖表卡片右上角）
+function chartToggle() {
+  const b = (id, label, d) => `<button data-act="stats-chart" data-v="${id}" aria-pressed="${ui.statsChart === id}" aria-label="${label}">${icon(d, 16, 2)}</button>`;
+  return `<div class="chart-toggle" role="group" aria-label="圖表種類">${b('pie', '圓餅圖：看各分類占比', 'M12 3a9 9 0 1 0 9 9h-9zM15 3.5V9h5.5A9 9 0 0 0 15 3.5z')}${b('bar', '長條圖：看每天或每月的變化', 'M5 20V11M12 20V4M19 20v-6')}</div>`;
+}
+// 長條圖：看金額隨時間的變化。週、月＝一天一根；年＝一個月一根；全部＝一個月（太長就一年）一根
+function barCard({ list, value, r, all, word, total, daysSoFar }) {
+  let buckets = [];   // { key, label（X 軸）, name（完整名稱）, v }
+  let unit = '日';
+  const wk = ['一', '二', '三', '四', '五', '六', '日'];
+  if (ui.period === 'w') {
+    for (let i = 0; i < 7; i++) { const d = addDays(r.s, i); buckets.push({ key: d, label: wk[i], name: md(d) + '（週' + wk[i] + '）' }); }
+  } else if (ui.period === 'm') {
+    const n = diffDays(r.e, r.s) + 1;
+    for (let i = 0; i < n; i++) { const d = addDays(r.s, i); buckets.push({ key: d, label: i % 7 === 0 ? String(i + 1) : '', name: md(d) + '（週' + WEEK[fromISO(d).getDay()] + '）' }); }
+  } else {
+    unit = '月';
+    const ms = list.filter((t) => value(t)).map((t) => t.date.slice(0, 7)).sort();
+    let from = ui.period === 'y' ? r.s.slice(0, 7) : ms[0], to = ui.period === 'y' ? r.e.slice(0, 7) : ms[ms.length - 1];
+    if (from && to) {
+      const [fy, fm] = from.split('-').map(Number), [ty, tm] = to.split('-').map(Number);
+      const count = (ty - fy) * 12 + (tm - fm) + 1;
+      if (count > 24) {       // 超過兩年：改成一年一根
+        unit = '年';
+        for (let y = fy; y <= ty; y++) buckets.push({ key: String(y), label: String(y).slice(2), name: y + ' 年' });
+      } else {
+        for (let i = 0; i < count; i++) {
+          const y = fy + Math.floor((fm - 1 + i) / 12), m = (fm - 1 + i) % 12 + 1;
+          buckets.push({ key: y + '-' + String(m).padStart(2, '0'), label: ui.period === 'y' || count <= 12 || m % 3 === 1 ? String(m) : '', name: y + ' 年 ' + m + ' 月' });
+        }
+      }
+    }
+  }
+  const sum = {};
+  list.forEach((t) => { const v = value(t); if (!v) return; const k = unit === '日' ? t.date : unit === '月' ? t.date.slice(0, 7) : t.date.slice(0, 4); sum[k] = (sum[k] || 0) + v; });
+  buckets.forEach((b) => { b.v = sum[b.key] || 0; });
+  const max = Math.max(1, ...buckets.map((b) => b.v));
+  const peak = buckets.reduce((a, b) => (b.v > a.v ? b : a), buckets[0] || { v: 0 });
+  const sel = buckets.find((b) => b.key === ui.statsBar) || null;
+  const shown = sel || peak;
+  const thin = buckets.length > 14;
+  const bars = buckets.map((b) => `<button class="${sel && sel.key === b.key ? 'on' : ''}" data-act="stats-bar" data-v="${b.key}" aria-pressed="${!!sel && sel.key === b.key}" aria-label="${b.name} NT$ ${fmt(b.v)}"><i style="height:${b.v ? Math.max(3, Math.round(b.v / max * 100)) : 0}%"></i></button>`).join('');
+  return `<div class="bar-card">${chartToggle()}
+    <div class="bar-read" aria-live="polite"><div class="stat-k">${sel ? esc(shown.name) : ({ 日: '最高的一天', 月: '最高的一個月', 年: '最高的一年' })[unit] + '・' + esc(shown.name || '')}</div><div class="stat-v">NT$ ${fmt(shown.v || 0)}</div></div>
+    <div class="bars ${thin ? 'thin' : ''} ${sel ? 'has-sel' : ''}" role="group" aria-label="每${unit}${word}長條圖，點一根看金額">${bars}</div>
+    <div class="bar-x ${thin ? 'thin' : ''}" aria-hidden="true">${buckets.map((b) => `<span>${b.label}</span>`).join('')}</div>
+    <div class="bar-foot"><span>總${word} <b>${fmt(total)}</b></span><span>${all ? '' : '日均 <b>' + fmt(total / daysSoFar) + '</b>'}</span></div>
+  </div>`;
 }
 
 // 把一串紀錄照日期分組，排成跟明細頁一樣的清單
@@ -598,6 +653,71 @@ function viewCategories() {
   </main>${tabbar('me')}`;
 }
 
+// ---------------- 帳戶：淨資產趨勢 ----------------
+// 淨資產 = 現金＋銀行＋儲值卡 − 信用卡待繳，全部換算成新台幣。until = 算到哪一天為止
+function netWorthAt(until) {
+  const bal = S.balances(until);
+  return S.getDb().accounts.reduce((sum, a) => {
+    if (a.type === 'stored' && a.storedMode === 'spend') return sum;
+    const twd = (bal[a.id] || 0) * (a.cur === 'TWD' ? 1 : S.rateFor(a.cur, 'TWD'));
+    return sum + (a.type === 'card' ? -twd : twd);
+  }, 0);
+}
+function netWorthCard() {
+  const db = S.getDb();
+  if (!db.tx.length) return '';
+  const head = `<button class="nw-head" data-act="nw-toggle" aria-expanded="${ui.nwOpen}"><h2>淨資產趨勢</h2><span class="muted" style="display:flex;transform:rotate(${ui.nwOpen ? 180 : 0}deg)">${icon('M6 9l6 6 6-6', 18, 2)}</span></button>`;
+  if (!ui.nwOpen) return `<section class="card nw closed">${head}</section>`;
+  const today = todayISO();
+  const first = db.tx.reduce((m, t) => (t.date < m ? t.date : m), today);
+  const range = ui.nwRange;
+  let pts = [];   // { date, name, label }
+  if (range === '30d') {
+    for (let i = 29; i >= 0; i--) { const d = addDays(today, -i); pts.push({ date: d, name: md(d), label: i % 7 === 1 ? md(d) : '' }); }
+  } else {
+    const t = fromISO(today);
+    const f = fromISO(first);
+    let n = (t.getFullYear() - f.getFullYear()) * 12 + (t.getMonth() - f.getMonth()) + 1;  // 從第一筆紀錄那個月到這個月
+    n = range === '12m' ? 12 : Math.max(2, Math.min(n + 1, 120));
+    for (let i = n - 1; i >= 0; i--) {
+      const end = new Date(t.getFullYear(), t.getMonth() - i + 1, 0);
+      const iso = i === 0 ? today : toISO(end);            // 這個月還沒過完，就算到今天
+      const m = end.getMonth() + 1;
+      pts.push({ date: iso, name: i === 0 ? '今天' : end.getFullYear() + ' 年 ' + m + ' 月底', label: n <= 12 || m % 3 === 1 || i === 0 ? (m === 1 || i === n - 1 ? String(end.getFullYear()).slice(2) + '/' + m : String(m)) : '' });
+    }
+  }
+  pts.forEach((p) => { p.v = Math.round(netWorthAt(p.date)); });
+  const seg = `<div class="seg mini" role="group" aria-label="趨勢範圍">${[['30d', '30 天'], ['12m', '12 個月'], ['all', '全部']].map(([id, l]) => `<button data-act="nw-range" data-v="${id}" aria-pressed="${range === id}">${l}</button>`).join('')}</div>`;
+  if (!ui.showBal) return `<section class="card nw">${head}<p class="small muted" style="margin:4px 0 6px">金額已隱藏。按上面的眼睛圖示就會顯示趨勢圖。</p></section>`;
+  const W = 320, H = 96, padT = 8, padB = 6;
+  const vs = pts.map((p) => p.v);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  if (hi === lo) { hi += 1; lo -= 1; }
+  const x = (i) => (pts.length === 1 ? W / 2 : (i + 0.5) * (W / pts.length));
+  const y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.v).toFixed(1)).join(' ');
+  const area = line + ` L${x(pts.length - 1).toFixed(1)} ${H} L${x(0).toFixed(1)} ${H} Z`;
+  const sel = ui.nwSel >= 0 && ui.nwSel < pts.length ? ui.nwSel : pts.length - 1;
+  const cur = pts[sel], base = pts[0];
+  const diff = cur.v - base.v;
+  const signed = (v) => (v < 0 ? '-' : '') + 'NT$ ' + fmt(Math.abs(v));
+  const zero = lo < 0 && hi > 0 ? `<line x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#C9CDC5" stroke-width="1" stroke-dasharray="3 3"/>` : '';
+  return `<section class="card nw">${head}${seg}
+    <div class="nw-read" aria-live="polite"><div><div class="stat-k">${esc(cur.name)}</div><div class="stat-v">${signed(cur.v)}</div></div>
+      ${sel > 0 ? `<div style="text-align:right"><div class="stat-k">比 ${esc(base.name)}</div><div class="stat-v" style="color:${diff < 0 ? 'var(--danger)' : 'var(--accent)'}">${diff > 0 ? '+' : diff < 0 ? '−' : ''}${fmt(Math.abs(diff))}</div></div>` : ''}</div>
+    <div class="nw-plot">
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="淨資產趨勢折線圖，從 ${esc(base.name)} 的 ${signed(base.v)} 到 ${esc(pts[pts.length - 1].name)} 的 ${signed(pts[pts.length - 1].v)}">
+        <path d="${area}" fill="var(--accent-soft)" opacity=".7"/>${zero}
+        <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <i class="nw-dot" style="left:${(x(sel) / W * 100).toFixed(2)}%;top:${(y(cur.v) / H * 100).toFixed(2)}%"></i>
+      <div class="nw-hit">${pts.map((p, i) => `<button data-act="nw-pick" data-v="${i}" aria-pressed="${i === sel}" aria-label="${esc(p.name)} ${signed(p.v)}"></button>`).join('')}</div>
+    </div>
+    <div class="nw-x" aria-hidden="true">${pts.map((p) => `<span>${p.label}</span>`).join('')}</div>
+    <p class="small muted" style="margin:6px 0 4px;line-height:1.5">淨資產＝現金＋銀行＋儲值卡−信用卡待繳。點圖上任一處可以看那個時間點的金額。</p>
+  </section>`;
+}
+
 // ---------------- 帳戶：某個帳戶的進出明細 ----------------
 function viewAccount(id) {
   const a = S.account(id);
@@ -660,6 +780,7 @@ function viewAccounts() {
       ${foreign ? '<div class="label">外幣帳戶用最近一次記帳的匯率換算成新台幣。</div>' : ''}
     </div></div>
     ${billCards(false)}
+    ${netWorthCard()}
     ${groups}
     <p class="small muted" style="padding:0 4px;line-height:1.6">餘額 = 期初金額 + 這裡記過的收支和轉帳。點帳戶可以改名稱、期初金額和設定；按住右邊的 ≡ 上下拖，可以調整順序。</p>
   </main>${tabbar('accounts')}`;
@@ -1176,7 +1297,9 @@ document.addEventListener('click', (ev) => {
       if (!confirm('確定要刪除這筆紀錄？' + (linked ? '連同它的國外交易手續費會一起刪除。' : ''))) { closeSwipe(); return; }
       S.deleteTx(el.dataset.id); toast('已刪除'); render();
     },
-    period() { ui.period = el.dataset.v; render(); },
+    period() { ui.period = el.dataset.v; ui.statsBar = ''; render(); },
+    'stats-chart'() { ui.statsChart = el.dataset.v; try { localStorage.setItem('moneybook.chart', ui.statsChart); } catch (e) { /* ignore */ } render(); },
+    'stats-bar'() { ui.statsBar = ui.statsBar === el.dataset.v ? '' : el.dataset.v; render(); },
     'stats-nav'() {
       const d = fromISO(ui.statsRef), n = Number(el.dataset.d);
       if (ui.period === 'w') d.setDate(d.getDate() + 7 * n);
@@ -1199,6 +1322,9 @@ document.addEventListener('click', (ev) => {
     },
     'range-clear'() { const b = ui.sheet.back; b.start = ''; b.end = ''; ui.sheet = b; renderSheet(); },
     'range-ok'() { const sh = ui.sheet, b = sh.back; b.start = sh.start; b.end = sh.start ? (sh.end || sh.start) : ''; ui.sheet = b; renderSheet(); },
+    'nw-toggle'() { ui.nwOpen = !ui.nwOpen; render(); },
+    'nw-range'() { ui.nwRange = el.dataset.v; ui.nwSel = -1; render(); },
+    'nw-pick'() { ui.nwSel = Number(el.dataset.v); render(); },
     'toggle-bal'() { ui.showBal = !ui.showBal; render(); },
     'sheet-newproj'() { ui.sheet = { kind: 'projform', id: null, name: '', start: '', end: '', budget: '', goal: '', pick: !!(ui.sheet && ui.sheet.kind === 'proj') }; renderSheet(); },
     'edit-proj'() { const p = S.project(el.dataset.id); if (p) { ui.sheet = { kind: 'projform', id: p.id, name: p.name, start: p.start || '', end: p.end || '', budget: p.budget ? String(p.budget) : '', goal: p.goal || '' }; renderSheet(); } },

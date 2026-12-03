@@ -321,3 +321,44 @@ button.rank:last-child { border-bottom: 0; }
 .sumline b { font-size: 22px; }
 .sort-row > .swipe.acct-sw { flex: 1 1 auto; min-width: 0; margin: 0; border-bottom: 0; }
 .acct-sw .swipe-main { padding: 8px 0; border-bottom: 0; }
+
+/* 統計：圓餅／長條切換，與長條圖 */
+.donut-card, .bar-card { position: relative; }
+.donut-card[hidden] { display: none; }
+.chart-toggle { position: absolute; top: 8px; right: 8px; display: flex; gap: 2px; background: var(--seg); border-radius: 10px; padding: 2px; z-index: 1; }
+.chart-toggle button { width: 36px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; padding: 0; }
+.chart-toggle button[aria-pressed="true"] { background: #fff; color: var(--ink); }
+.bar-card { background: #fff; border-radius: 20px; padding: 12px 16px 10px; display: flex; flex-direction: column; }
+.bar-read { min-height: 38px; padding-right: 84px; }
+.bar-read .stat-v { font-size: 17px; }
+.bars { display: flex; align-items: stretch; gap: 4px; height: 76px; margin-top: 6px; border-bottom: 1px solid var(--line); }
+.bars.thin { gap: 2px; }
+.bars button { flex: 1 1 0; min-width: 0; border: 0; background: transparent; padding: 0; display: flex; align-items: flex-end; justify-content: center; }
+.bars button i { display: block; width: 100%; max-width: 28px; background: var(--accent); border-radius: 4px 4px 0 0; }
+.bars.thin button i { border-radius: 2px 2px 0 0; }
+.bars.has-sel button:not(.on) i { opacity: .35; }
+.bars button.on i { background: var(--accent-dark); }
+.bar-x { display: flex; gap: 4px; margin-top: 3px; height: 14px; }
+.bar-x.thin { gap: 2px; }
+.bar-x span { flex: 1 1 0; min-width: 0; font-size: 10px; color: var(--muted); text-align: center; white-space: nowrap; overflow: visible; }
+.bar-foot { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+.bar-foot b { color: var(--ink); font-size: 13px; }
+.donut-card .chart-toggle { top: auto; bottom: 8px; }
+
+/* 帳戶頁：淨資產趨勢 */
+.card.nw { padding: 12px 16px 8px; }
+.card.nw h2 { font-size: 14px; font-weight: 700; margin: 0; }
+.seg.mini { grid-template-columns: repeat(3, auto); padding: 2px; border-radius: 10px; gap: 2px; }
+.seg.mini button { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+.nw-read { display: flex; justify-content: space-between; align-items: flex-end; margin: 10px 0 6px; }
+.nw-read .stat-v { font-size: 17px; }
+.nw-plot { position: relative; height: 96px; }
+.nw-plot svg { display: block; width: 100%; height: 100%; }
+.nw-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #fff; pointer-events: none; }
+.nw-hit { position: absolute; inset: 0; display: flex; }
+.nw-hit button { flex: 1 1 0; min-width: 0; border: 0; background: transparent; padding: 0; }
+.nw-x { display: flex; margin-top: 4px; height: 14px; border-top: 1px solid var(--line); padding-top: 2px; }
+.nw-x span { flex: 1 1 0; min-width: 0; font-size: 10px; color: var(--muted); text-align: center; white-space: nowrap; }
+.card.nw.closed { padding-top: 4px; padding-bottom: 4px; }
+.nw-head { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; background: none; border: 0; padding: 0; text-align: left; }
+.card.nw .seg.mini { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 2px; }

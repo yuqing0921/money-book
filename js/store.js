@@ -230,11 +230,13 @@ export function txCategoryId(t) {
 }
 
 // 帳戶餘額（原幣）。信用卡回傳「待繳」（正數 = 欠銀行）
-export function balances() {
+// until：只算到這一天（含）為止的紀錄，用來回推以前某一天的餘額；不給就是算到現在
+export function balances(until) {
   const bal = {};
   db.accounts.forEach((a) => { bal[a.id] = a.type === 'card' ? 0 : (Number(a.init) || 0); });
   const add = (id, v) => { if (id in bal) bal[id] += v; };
   db.tx.forEach((t) => {
+    if (until && t.date > until) return;
     const from = account(t.acctId);
     const sign = from && from.type === 'card' ? -1 : 1; // 信用卡：花錢 = 待繳增加
     // 外幣消費記在台幣帳戶（例如台幣信用卡刷日圓）時，用新台幣金額算
