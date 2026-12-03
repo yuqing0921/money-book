@@ -325,9 +325,9 @@ function viewAdd() {
     </div>` : '';
 
   const fx = e.hasFx ? `<div class="fx">
-      <label><span>匯率</span><input inputmode="decimal" aria-label="匯率，1 ${e.base} 等於多少 ${e.target}" value="${esc(e.rate)}" data-in="fxRate"></label>
+      <button class="fxf ${f.kp === 'rate' ? 'editing' : ''}" data-act="kp-fx" data-v="rate" aria-expanded="${f.kp === 'rate'}" aria-label="匯率 ${esc(e.rate)}，1 ${e.base} 等於多少 ${e.target}，點一下修改"><span>匯率</span><b>${esc(e.rate) || '—'}</b></button>
       <span class="muted">${icon('M4 8h14l-4-4M20 16H6l4 4', 18, 2)}</span>
-      <label class="primary"><span>${e.isTr ? '轉入 ' + symOf(e.target) : 'NT$'}</span><input inputmode="decimal" aria-label="${e.isTr ? '轉入金額' : '新台幣金額'}" value="${esc(e.out)}" data-in="fxOut"></label>
+      <button class="fxf primary ${f.kp === 'out' ? 'editing' : ''}" data-act="kp-fx" data-v="out" aria-expanded="${f.kp === 'out'}" aria-label="${e.isTr ? '轉入金額' : '新台幣金額'} ${esc(e.out)}，點一下修改"><span>${e.isTr ? '轉入 ' + symOf(e.target) : 'NT$'}</span><b>${esc(e.out) || '—'}</b></button>
     </div>` : '';
 
   const keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', 'del', '+'];
@@ -336,9 +336,9 @@ function viewAdd() {
     ${catsHtml}${trHtml}
     <div class="amt-card">
       <div class="row" style="gap:6px">${acctBtn}${postChip}${curBtn}</div>
-      <button class="amount-main ${f.mode === 'inc' ? 'inc' : ''} ${f.kp ? 'editing' : ''}" data-act="kp-open" aria-expanded="${!!f.kp}" aria-label="金額 ${esc(main)}，點一下${f.kp ? '收起' : '打開'}數字鍵盤">
-        <span class="sub ${f.err ? 'err' : ''}" aria-live="polite">${esc(sub) || (f.kp ? '' : '點金額可以修改')}</span>
-        <span class="line"><span class="sym">${sign}${symOf(e.base)}</span><span class="num" style="font-size:${size}px">${esc(main)}</span>${f.kp ? '<i class="caret" aria-hidden="true"></i>' : ''}</span>
+      <button class="amount-main ${f.mode === 'inc' ? 'inc' : ''} ${f.kp === 'amt' ? 'editing' : ''}" data-act="kp-open" aria-expanded="${f.kp === 'amt'}" aria-label="金額 ${esc(main)}，點一下${f.kp === 'amt' ? '收起' : '打開'}數字鍵盤">
+        <span class="sub ${f.err ? 'err' : ''}" aria-live="polite">${esc(sub) || (f.kp === 'amt' ? '' : '點金額可以修改')}</span>
+        <span class="line"><span class="sym">${sign}${symOf(e.base)}</span><span class="num" style="font-size:${size}px">${esc(main)}</span>${f.kp === 'amt' ? '<i class="caret" aria-hidden="true"></i>' : ''}</span>
       </button>
       ${fx ? `<div class="amt-foot">${fx}</div>` : ''}
     </div>
@@ -350,11 +350,11 @@ function viewAdd() {
       ${f.photo ? `<div class="thumb"><button class="thumb-img" data-act="sheet-photo" aria-label="放大看照片"><img src="${f.photo}" alt="已附加的照片"></button><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : f.photoId ? `<div class="thumb"><a class="iconbtn" href="https://drive.google.com/file/d/${esc(f.photoId)}/view" target="_blank" rel="noopener" aria-label="打開雲端硬碟上的照片">${icon('M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4 4 0 0 1 0 8.5z', 20)}</a><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : ''}
     </div>
     ${chips}
-    ${f.kp ? `<div class="kp-panel" role="group" aria-label="數字鍵盤"><div class="keypad">
-      <div class="keys">${keys.map((k) => `<button class="key ${isOp(k) ? 'op' : ''}" data-act="key" data-k="${k}" aria-label="${aria[k] || k}">${k === 'del' ? icon(I.backspace, 26, 2) : k}</button>`).join('')}</div>
+    ${f.kp ? `<div class="kp-panel" role="group" aria-label="數字鍵盤：${f.kp === 'rate' ? '輸入匯率' : f.kp === 'out' ? '輸入換算後的金額' : '輸入金額'}"><div class="keypad">
+      <div class="keys">${keys.map((k) => `<button class="key ${isOp(k) ? 'op' : ''}" data-act="key" data-k="${k}" aria-label="${aria[k] || k}" ${isOp(k) && f.kp !== 'amt' ? 'disabled' : ''}>${k === 'del' ? icon(I.backspace, 26, 2) : k}</button>`).join('')}</div>
       <div class="side">
         <button class="key clear" data-act="clear" aria-label="全部清除">C</button>
-        ${hasOp ? `<button class="key eq" data-act="eval" aria-label="計算結果">=</button>` : `<button class="key done" data-act="kp-close" aria-label="收起數字鍵盤">確定</button>`}
+        ${hasOp && f.kp === 'amt' ? `<button class="key eq" data-act="eval" aria-label="計算結果">=</button>` : `<button class="key done" data-act="kp-close" aria-label="收起數字鍵盤">確定</button>`}
       </div>
     </div></div>` : ''}
   </main>`;
@@ -1182,6 +1182,20 @@ function render() {
   if (path === '/me' || G.info().connected) G.preload();
 }
 
+// 用自己的數字鍵盤改匯率或換算後的金額（k：數字、.、del、C）。第一下會直接蓋掉原本的數字
+function fxKeyPress(k) {
+  const f = form, which = f.kp, e0 = effective();
+  if (isOp(k)) return;
+  let s = f.fxFresh ? '' : String(which === 'rate' ? e0.rate : e0.out);
+  if (k === 'C') s = '';
+  else if (k === 'del') s = f.fxFresh ? '' : s.slice(0, -1);
+  else if (k === '.') { if (!s.includes('.')) s = (s || '0') + '.'; }
+  else if (s.replace('.', '').length < 12) s = s === '0' ? k : s + k;
+  f.fxFresh = false;
+  if (which === 'rate') { f.fxRate = s; f.fxSrc = 'rate'; } else { f.fxOut = s; f.fxSrc = 'out'; f.fxRate = ''; }
+  f.fxKey = e0.fxKey;
+  render();
+}
 // 數字鍵盤打開時，確保金額那一塊沒有被鍵盤擋住
 function showAmount() {
   const card = document.querySelector('.amt-card'), kp = document.querySelector('.kp-panel');
@@ -1424,11 +1438,18 @@ document.addEventListener('click', (ev) => {
     mode() { f.mode = el.dataset.v; f.err = ''; render(); },
     day() { f.date = addDays(f.date, Number(el.dataset.d)); autoProject(f); render(); },
     cat() { f.cat[f.mode] = el.dataset.id; render(); },
-    key() { f.expr = pressKey(f.expr, el.dataset.k, f.fresh); f.fresh = false; f.err = ''; render(); },
-    clear() { f.expr = '0'; f.fresh = false; f.err = ''; render(); },
+    key() {
+      if (f.kp === 'rate' || f.kp === 'out') return fxKeyPress(el.dataset.k);
+      f.expr = pressKey(f.expr, el.dataset.k, f.fresh); f.fresh = false; f.err = ''; render();
+    },
+    clear() {
+      if (f.kp === 'rate' || f.kp === 'out') return fxKeyPress('C');
+      f.expr = '0'; f.fresh = false; f.err = ''; render();
+    },
+    'kp-fx'() { const v = el.dataset.v; f.kp = f.kp === v ? false : v; f.fxFresh = true; render(); },
     eval() { const r = calc(f.expr); if (r === null) { f.err = '無法除以 0'; } else { f.expr = String(r < 0 ? 0 : r); f.err = r < 0 ? '結果小於 0，已改為 0' : ''; f.fresh = true; } render(); },
     save() { saveForm(); },
-    'kp-open'() { f.kp = !f.kp; render(); },
+    'kp-open'() { f.kp = f.kp === 'amt' ? false : 'amt'; render(); },
     'kp-close'() { f.kp = false; render(); },
     'del-tx'() { if (confirm('確定要刪除這筆紀錄？' + (S.linkedOf(f.id).length ? '連同它的國外交易手續費會一起刪除。' : ''))) { S.deleteTx(f.id); form = null; toast('已刪除'); go('#/'); } },
     swap() { [f.trFrom, f.trTo] = [f.trTo, f.trFrom]; render(); },
@@ -1654,6 +1675,7 @@ document.addEventListener('focusin', (ev) => {
   form.kp = false;
   const panel = document.querySelector('.kp-panel'); if (panel) panel.remove();
   const scr = document.querySelector('.screen.full'); if (scr) scr.classList.remove('kp-open');
+  document.querySelectorAll('.fxf.editing').forEach((x) => x.classList.remove('editing'));
   const am = document.querySelector('.amount-main'); if (am) { am.classList.remove('editing'); am.setAttribute('aria-expanded', 'false'); const c = am.querySelector('.caret'); if (c) c.remove(); }
 });
 document.addEventListener('focusout', (ev) => { if (/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName || '')) settleSoon(); });

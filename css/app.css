@@ -452,3 +452,14 @@ button.amount-main { width: 100%; background: none; border: 0; color: inherit; t
 .card.homecal { background: var(--accent-soft); }
 .homecal .cal button.today i { box-shadow: inset 0 0 0 1px var(--mark); }
 .homecal .cal button.end i { box-shadow: none; }
+
+/* 匯率、換算金額：改成按鈕，點了用 App 自己的數字鍵盤輸入 */
+.fx .fxf { flex: 1 1 0; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: inherit; display: flex; align-items: center; gap: 6px; padding: 0 10px; }
+.fx .fxf.primary { flex-grow: 1.25; border-color: var(--mark); }
+.fx .fxf b { flex: 1; min-width: 0; text-align: right; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.amt-card .fx .fxf { height: 38px; border: 0; background: rgba(255, 255, 255, .07); color: #fff; }
+.amt-card .fx .fxf.primary { background: rgba(255, 255, 255, .07); background: color-mix(in srgb, var(--accent-on-dark) 16%, transparent); }
+.amt-card .fx .fxf.primary span, .amt-card .fx .fxf.primary b { color: var(--accent-on-dark); }
+.amt-card .fx .fxf.editing { box-shadow: inset 0 0 0 2px var(--accent-on-dark); }
+.fx .fxf.editing b::after { content: ''; display: inline-block; width: 2px; height: 16px; margin-left: 2px; vertical-align: -2px; border-radius: 1px; background: currentColor; animation: blink 1s steps(1) infinite; }
+.kp-panel .key:disabled { opacity: .35; }
