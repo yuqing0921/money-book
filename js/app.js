@@ -15,7 +15,7 @@ const ui = {
   showBal: false, // 帳戶頁的金額預設遮起來，每次重開 App 都會再遮回去
   month: todayISO().slice(0, 7),
   day: todayISO(),   // 明細頁日曆選到的那一天；空的＝看整個月
-  calOpen: false,    // 日曆是不是展開成整個月
+  calOpen: true,     // 日曆是不是展開成整個月（預設展開，可以收成一週）
   period: 'm',
   statsRef: todayISO(),
   statsKind: 'exp',
@@ -190,19 +190,13 @@ function viewHome() {
         <button class="iconbtn ghost" data-act="month" data-d="1" aria-label="下個月">${icon('M9 6l6 6-6 6', 20, 2)}</button>
       </div>
     </div>
-    <div class="hero compact">
-      <div><div class="label">本月支出</div><div class="big">NT$ ${fmt(exp)}</div></div>
-      ${budget ? `<div style="display:flex;flex-direction:column;gap:8px">
-        <div class="row label" style="justify-content:space-between"><span>預算 NT$ ${fmt(budget)}</span><span>${exp > budget ? '超過 <b style="color:#F5A97F">NT$ ' + fmt(exp - budget) + '</b>' : '剩 <b style="color:var(--accent-on-dark)">NT$ ' + fmt(budget - exp) + '</b>'}</span></div>
-        <div class="bar ${exp > budget ? 'over' : ''}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="預算使用"><i style="width:${pct}%"></i></div>
-      </div>` : ''}
-      <div class="hero-grid">
-        <div><div class="label">收入</div><div class="v" style="color:var(--accent-on-dark)">+${fmt(inc)}</div></div>
-        <div><div class="label">結餘</div><div class="v">${inc - exp < 0 ? '-' : ''}${fmt(Math.abs(inc - exp))}</div></div>
-      </div>
-    </div></div>
-    ${updateBanner()}${syncBanner()}${billCards(true)}
+    ${budget ? `<section class="card budget" aria-label="本月預算">
+      <div class="row" style="justify-content:space-between;gap:8px"><span><span class="muted">${m} 月預算</span> <b>NT$ ${fmt(budget)}</b></span><span>${exp > budget ? '<span class="muted">超過</span> <b style="color:var(--danger)">NT$ ' + fmt(exp - budget) + '</b>' : '<span class="muted">剩</span> <b style="color:var(--accent-text)">NT$ ' + fmt(budget - exp) + '</b>'}</span></div>
+      <div class="bar lite ${exp > budget ? 'over' : ''}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="已用 ${pct}%，花了 NT$ ${fmt(exp)}"><i style="width:${pct}%"></i></div>
+    </section>` : ''}
     ${homeCalendar()}
+    </div>
+    ${updateBanner()}${syncBanner()}${billCards(true)}
     ${groups || `<div class="empty">${ui.day ? md(ui.day) + ' 沒有紀錄。' : '這個月還沒有紀錄。'}<br>按下面的 ＋ 記一筆吧。</div>`}
   </main>${tabbar('home')}`;
 }
