@@ -287,11 +287,12 @@ function viewAdd() {
   const keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', 'del', '+'];
   const aria = { '÷': '除', '×': '乘', '−': '減', '+': '加', '.': '小數點', del: '刪除' };
   return `<main class="screen full">${head}
+    ${catsHtml}${trHtml}
     <div class="amount-row"><div class="row" style="gap:6px;flex-shrink:0">${acctBtn}${curBtn}</div>
       <div class="amount-main"><div class="line"><span class="sym">${sign}${symOf(e.base)}</span><span class="num" style="font-size:${size}px">${esc(main)}</span></div>
       <div class="sub ${f.err ? 'err' : ''}" aria-live="polite">${esc(sub)}</div></div>
     </div>
-    ${catsHtml}${trHtml}${chips}${fx}
+    ${chips}${fx}
     <div class="row">
       <label for="note" class="sr">備註</label>
       <input id="note" class="field grow" placeholder="備註，例如：午餐便當" value="${esc(f.note)}" data-in="note" maxlength="60">
