@@ -289,3 +289,15 @@ h1, h2, h3, p { margin: 0; }
 .sticky .donut .center span:last-child { font-size: 15px !important; }
 .sticky .donut-card > div:last-child { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px !important; flex: 1; }
 .sticky .donut-card > div:last-child > div:last-child { grid-column: 1 / -1; }
+
+/* 新增記帳：整頁要剛好塞進一個畫面（iPhone 上下有瀏海和橫條會吃掉高度）。
+   數字鍵的高度會自動伸縮：空間夠就 52px，不夠就縮到最小 40px。 */
+.screen.full { padding-bottom: max(20px, calc(6px + var(--safe-b))); }
+.screen.full::before { content: ''; order: 1; flex: 1 1 0; margin-top: -10px; }
+.screen.full > .keypad { order: 2; margin-top: 0; flex: 1000 1 190px; min-height: 190px; max-height: 238px; }
+.screen.full > .keypad .keys { grid-template-rows: repeat(4, minmax(0, 1fr)); }
+.screen.full > .keypad .key { height: auto; min-height: 0; }
+.screen.full > .keypad .key.clear { flex: 0 0 calc((100% - 24px) / 4); }
+.screen.full { gap: 8px; }
+.screen.full .sticky { gap: 8px; }
+.screen.full::before { margin-top: -8px; }
