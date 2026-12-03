@@ -1273,3 +1273,24 @@ render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+
+// iPhone：鍵盤收起來之後畫面常常停在被推上去的位置，不會自己回來。
+// 輸入框失去焦點（或鍵盤收起）時，把畫面捲回正確的位置。
+function settleScroll() {
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; // 還在打字就不要動
+  const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  if (document.querySelector('.screen.full') && route().path === '/add') window.scrollTo(0, 0);
+  else if (window.scrollY > max) window.scrollTo(0, max);
+}
+document.addEventListener('focusout', (ev) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName || '')) setTimeout(settleScroll, 120);
+});
+if (window.visualViewport) {
+  let lastH = window.visualViewport.height;
+  window.visualViewport.addEventListener('resize', () => {
+    const h = window.visualViewport.height;
+    if (h > lastH + 80) setTimeout(settleScroll, 120); // 高度變大很多 = 鍵盤收起來了
+    lastH = h;
+  });
+}
