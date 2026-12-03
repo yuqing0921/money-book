@@ -14,6 +14,8 @@ const MASK = '＊＊＊＊';
 const ui = {
   showBal: false, // 帳戶頁的金額預設遮起來，每次重開 App 都會再遮回去
   month: todayISO().slice(0, 7),
+  day: todayISO(),   // 明細頁日曆選到的那一天；空的＝看整個月
+  calOpen: false,    // 日曆是不是展開成整個月
   period: 'm',
   statsRef: todayISO(),
   statsKind: 'exp',
@@ -99,6 +101,30 @@ function tabbar(active) {
 }
 
 // ---------------- 首頁 ----------------
+// 明細頁的日曆：平常只顯示一週，可以展開成整個月。點某一天＝下面只列那天的紀錄，再點一次＝看整個月
+function homeCalendar() {
+  const today = todayISO();
+  const has = new Set(S.getDb().tx.map((t) => t.date));
+  const cell = (iso, out) => { const d = Number(iso.slice(8)); const sel = iso === ui.day;
+    return `<button class="${[sel ? 'end' : '', iso === today ? 'today' : '', out ? 'out' : '', has.has(iso) ? 'has' : ''].filter(Boolean).join(' ')}" data-act="cal-day" data-v="${iso}" aria-pressed="${sel}" aria-label="${Number(iso.slice(5, 7))} 月 ${d} 日${has.has(iso) ? '，有紀錄' : ''}${iso === today ? '，今天' : ''}"><i>${d}</i></button>`; };
+  let cells = '';
+  if (ui.calOpen) {
+    const [y, m] = ui.month.split('-').map(Number);
+    const lead = new Date(y, m - 1, 1).getDay(), count = new Date(y, m, 0).getDate();
+    cells = '<span></span>'.repeat(lead) + Array.from({ length: count }, (_, i) => cell(ui.month + '-' + String(i + 1).padStart(2, '0'), false)).join('');
+  } else {
+    const anchor = ui.day || (ui.month === today.slice(0, 7) ? today : ui.month + '-01');
+    const start = addDays(anchor, -fromISO(anchor).getDay());
+    cells = Array.from({ length: 7 }, (_, i) => { const iso = addDays(start, i); return cell(iso, iso.slice(0, 7) !== ui.month); }).join('');
+  }
+  const dl = ui.day ? dayLabel(ui.day) : null;
+  return `<section class="card homecal"><div class="row" style="justify-content:space-between;gap:8px">
+      <h2>${dl ? dl.head + '・' + dl.week : '整個月的紀錄'}</h2>
+      <div class="row" style="gap:6px">${ui.day !== today ? `<button class="chipbtn sm" data-act="cal-today">今天</button>` : ''}${ui.day ? `<button class="chipbtn sm" data-act="cal-all">整月</button>` : ''}
+        <button class="chipbtn sm" data-act="cal-toggle" aria-expanded="${ui.calOpen}" aria-label="${ui.calOpen ? '收成一週' : '展開整個月'}"><span style="display:flex;transform:rotate(${ui.calOpen ? 180 : 0}deg)">${icon('M6 9l6 6 6-6', 16, 2)}</span></button></div></div>
+    <div class="cal" role="group" aria-label="選擇日期">${WEEK.map((w) => `<span class="wk">${w}</span>`).join('')}${cells}</div>
+  </section>`;
+}
 function monthTx(ym) { return S.getDb().tx.filter((t) => t.date.slice(0, 7) === ym); }
 
 function txRow(t) {
@@ -145,7 +171,7 @@ function viewHome() {
   const pct = budget ? Math.min(100, Math.round(exp / budget * 100)) : 0;
   const [y, m] = ui.month.split('-').map(Number);
   const days = {};
-  list.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0)).forEach((t) => { (days[t.date] = days[t.date] || []).push(t); });
+  (ui.day ? list.filter((t) => t.date === ui.day) : list).slice().sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0)).forEach((t) => { (days[t.date] = days[t.date] || []).push(t); });
   const groups = Object.keys(days).sort().reverse().map((dt) => {
     const dl = dayLabel(dt);
     const dayExp = days[dt].reduce((s, t) => s + S.txExpenseTwd(t), 0);
@@ -176,7 +202,8 @@ function viewHome() {
       </div>
     </div></div>
     ${updateBanner()}${syncBanner()}${billCards(true)}
-    ${groups || `<div class="empty">這個月還沒有紀錄。<br>按下面的 ＋ 記第一筆吧。</div>`}
+    ${homeCalendar()}
+    ${groups || `<div class="empty">${ui.day ? md(ui.day) + ' 沒有紀錄。' : '這個月還沒有紀錄。'}<br>按下面的 ＋ 記一筆吧。</div>`}
   </main>${tabbar('home')}`;
 }
 
@@ -422,6 +449,7 @@ function saveForm() {
   if (S.upsertTx(t)) {
     toast(f.id ? '已更新' : feeTx ? '已記下，另外記了手續費 NT$ ' + fmt(feeTx.amount) : '已記下');
     ui.month = t.date.slice(0, 7);
+    if (ui.day) ui.day = t.date;   // 記完跳到那一天，馬上看得到剛記的那筆
     form = null;
     go('#/');
   }
@@ -1325,7 +1353,11 @@ document.addEventListener('click', (ev) => {
   const act = el.dataset.act;
   const f = form;
   const A = {
-    month() { const [y, m] = ui.month.split('-').map(Number); const d = new Date(y, m - 1 + Number(el.dataset.d), 1); ui.month = toISO(d).slice(0, 7); render(); },
+    month() { const [y, m] = ui.month.split('-').map(Number); const d = new Date(y, m - 1 + Number(el.dataset.d), 1); ui.month = toISO(d).slice(0, 7); ui.day = ui.month === todayISO().slice(0, 7) ? todayISO() : ''; render(); },
+    'cal-day'() { const v = el.dataset.v; ui.day = ui.day === v ? '' : v; ui.month = v.slice(0, 7); render(); },
+    'cal-all'() { ui.day = ''; render(); },
+    'cal-today'() { ui.day = todayISO(); ui.month = ui.day.slice(0, 7); render(); },
+    'cal-toggle'() { ui.calOpen = !ui.calOpen; render(); },
     edit() { form = null; go('#/add?id=' + el.dataset.id); },
     'toggle-fee'() { f.fee = !f.fee; render(); },
     'swipe-edit'() { form = null; go('#/add?id=' + el.dataset.id); },
