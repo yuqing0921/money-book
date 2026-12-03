@@ -120,20 +120,23 @@ h1, h2, h3, p { margin: 0; }
 .tag-future { font-size: 12px; color: var(--accent); font-weight: 500; }
 
 /* 新增記帳：帳戶、入帳日、幣別、金額、專案、匯率，包在同一個深色區塊 */
-.amt-card { background: var(--ink); color: #fff; border-radius: 20px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; flex-shrink: 0; }
-.amt-card .chipbtn { height: 38px; padding: 0 10px; background: #23262B; border-color: #3A3E45; color: #fff; }
-.amt-card .chipbtn.locked { background: #2E3138; border-color: transparent; color: #E4E6E1; }
-.amt-card .chipbtn.on { background: rgba(143, 224, 184, .16); border-color: var(--accent-on-dark); color: var(--accent-on-dark); }
-.amt-card .muted { color: #B9BDC3; }
-.amt-card .fx label { height: 40px; background: #23262B; border-color: #3A3E45; }
-.amt-card .fx label.primary { border-color: var(--accent-on-dark); }
-.amt-card .fx span { color: #B9BDC3; }
+.amt-card { background: var(--ink); color: #fff; border-radius: 22px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+.amt-card .chipbtn { height: 34px; padding: 0 11px; border-radius: 999px; border: 0; background: rgba(255, 255, 255, .1); color: #fff; }
+.amt-card .chipbtn.tight .ell { max-width: 100px; line-height: 1.2; }
+.amt-card .chipbtn.locked { background: transparent; padding: 0 4px; color: #B9BDC3; }
+.amt-card .chipbtn.on { background: rgba(143, 224, 184, .18); color: var(--accent-on-dark); }
+.amt-card .muted { color: #A9AEB5; }
+.amt-card .amt-foot { display: flex; flex-direction: column; gap: 7px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .1); }
+.amt-card .fx label { height: 38px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .07); }
+.amt-card .fx label.primary { background: rgba(143, 224, 184, .14); }
+.amt-card .fx label.primary span, .amt-card .fx label.primary input { color: var(--accent-on-dark); }
+.amt-card .fx span { color: #A9AEB5; }
 .amt-card .fx input { color: #fff; }
 .amt-card .fx input:focus { outline-color: var(--accent-on-dark); }
 .amount-main { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; min-height: 44px; padding: 0 2px; }
 .amount-main.inc .line { color: var(--accent-on-dark); }
 .amount-main .line { display: flex; align-items: baseline; justify-content: flex-end; gap: 5px; min-width: 0; flex: 1 1 auto; }
-.amount-main .sym { font-size: 15px; font-weight: 500; flex-shrink: 0; }
+.amount-main .sym { font-size: 16px; font-weight: 500; flex-shrink: 0; opacity: .7; }
 .amount-main .num { font-weight: 700; letter-spacing: -0.5px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .amount-main .sub { font-size: 15px; font-weight: 500; color: #B9BDC3; white-space: nowrap; flex-shrink: 0; }
 .amount-main .sub.err { color: #FFA69A; }

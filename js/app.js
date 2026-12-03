@@ -239,7 +239,7 @@ function viewAdd() {
   const hasOp = /[+−×÷]/.test(f.expr.slice(1));
   let main = prettyExpr(f.expr);
   if (main.length > 15) main = '…' + main.slice(-14);
-  const size = main.length > 14 ? 22 : main.length > 10 ? 28 : 36;
+  const size = main.length > 14 ? 24 : main.length > 10 ? 30 : 38;
   const sub = f.err ? f.err : hasOp ? '= ' + (e.result === null ? '—' : fmt(e.result, 2)) : '';
   const curBtn = e.lock
     ? `<button class="chipbtn locked" disabled aria-label="幣別 ${e.base}，${e.isTr ? '跟著轉出帳戶' : '這個帳戶的幣別固定'}"><b>${e.base}</b>${icon('M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z', 14, 2.2)}</button>`
@@ -299,7 +299,7 @@ function viewAdd() {
         <div class="sub ${f.err ? 'err' : ''}" aria-live="polite">${esc(sub)}</div>
         <div class="line"><span class="sym">${sign}${symOf(e.base)}</span><span class="num" style="font-size:${size}px">${esc(main)}</span></div>
       </div>
-      ${chips}${fx}
+      ${chips || fx ? `<div class="amt-foot">${chips}${fx}</div>` : ''}
     </div>
     <div class="row">
       <label for="note" class="sr">備註</label>
