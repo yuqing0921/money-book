@@ -496,8 +496,36 @@ function viewStats() {
         <div><div class="stat-k">${kind === 'inc' ? '最多來自' : '最多花在'}</div><div class="stat-v">${esc(segs[0].name)}</div></div>
       </div></div></div>
     <section class="card" style="padding:8px 16px"><h2 style="font-size:14px;margin:8px 0 4px">${word}分類排行</h2>
-      ${segs.map((s) => `<div class="rank"><div class="row" style="gap:10px"><span class="sw" style="background:${s.color}"></span><span class="grow" style="font-size:14px;font-weight:500">${esc(s.name)}</span><span class="small muted" style="width:40px;text-align:right">${Math.round(s.v / total * 100)}%</span><b style="width:72px;text-align:right;font-size:14px">${fmt(s.v)}</b></div><div class="track"><i style="width:${Math.round(s.v / segs[0].v * 100)}%;background:${s.color}"></i></div></div>`).join('')}
+      ${segs.map((s) => `<button class="rank" data-act="stat-cat" data-id="${esc(s.id)}" aria-label="${esc(s.name)} ${fmt(s.v)}，看明細"><div class="row" style="gap:10px"><span class="sw" style="background:${s.color}"></span><span class="grow" style="font-size:14px;font-weight:500">${esc(s.name)}</span><span class="small muted" style="width:40px;text-align:right">${Math.round(s.v / total * 100)}%</span><b style="width:72px;text-align:right;font-size:14px">${fmt(s.v)}</b><span class="muted" style="display:flex">${icon('M9 6l6 6-6 6', 14, 2)}</span></div><div class="track"><i style="width:${Math.round(s.v / segs[0].v * 100)}%;background:${s.color}"></i></div></button>`).join('')}
     </section>` : `</div><div class="empty">${proj ? '「' + esc(S.project(proj).name) + '」在' : ''}這段期間沒有${word}紀錄。</div>`}
+  </main>${tabbar('stats')}`;
+}
+
+// 把一串紀錄照日期分組，排成跟明細頁一樣的清單
+function dayGroups(list) {
+  const days = {};
+  list.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0)).forEach((t) => { (days[t.date] = days[t.date] || []).push(t); });
+  return Object.keys(days).sort().reverse().map((dt) => { const dl = dayLabel(dt); return `<section><div class="section-head"><h2>${dl.head}・${dl.week}</h2></div><div class="card">${days[dt].map(txRow).join('')}</div></section>`; }).join('');
+}
+
+// ---------------- 統計：某個分類的明細 ----------------
+function viewStatCat(id) {
+  const db = S.getDb();
+  const kind = ui.statsKind;
+  const proj = ui.statsProject && S.project(ui.statsProject) ? ui.statsProject : '';
+  const all = ui.period === 'all';
+  const r = all ? { s: '0000-01-01', e: '9999-12-31', label: '全部期間' } : periodRange(ui.period);
+  const value = (t) => (kind === 'inc' ? S.txIncomeTwd(t) : S.txExpenseTwd(t));
+  const catOf = (t) => (kind === 'inc' ? t.catId : S.txCategoryId(t));
+  const list = db.tx.filter((t) => t.date >= r.s && t.date <= r.e && (!proj || t.projectId === proj) && value(t) && String(catOf(t)) === id);
+  const total = list.reduce((s, t) => s + value(t), 0);
+  const word = kind === 'inc' ? '收入' : '支出';
+  const name = S.category(id)?.name || '未分類';
+  return `<main class="screen">
+    <div class="sticky"><div class="topbar"><a class="iconbtn" href="#/stats" aria-label="返回統計">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1>${esc(name)}</h1><span style="width:44px"></span></div>
+      <div class="card sumline"><div><div class="small muted">${esc(r.label)}${proj ? '・' + esc(S.project(proj).name) : ''}・${word}</div><b>NT$ ${fmt(total)}</b></div><div class="small muted">${list.length} 筆</div></div>
+    </div>
+    ${dayGroups(list) || `<div class="empty">這段期間沒有「${esc(name)}」的${word}紀錄。</div>`}
   </main>${tabbar('stats')}`;
 }
 
@@ -570,6 +598,28 @@ function viewCategories() {
   </main>${tabbar('me')}`;
 }
 
+// ---------------- 帳戶：某個帳戶的進出明細 ----------------
+function viewAccount(id) {
+  const a = S.account(id);
+  if (!a) return viewAccounts();
+  const db = S.getDb(); const bal = S.balances()[a.id] || 0;
+  const list = db.tx.filter((t) => t.acctId === id || t.toAcctId === id);
+  const noBal = a.type === 'stored' && a.storedMode === 'spend';
+  const show = ui.showBal;
+  const eye = show ? 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' : 'M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.5 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2';
+  const meta = [S.ACCOUNT_TYPES[a.type]?.label, S.cur(a.cur).name + ' ' + a.cur, a.type === 'card' && a.closingDay ? a.closingDay + ' 日結帳' : '', a.type === 'card' && a.dueDay ? a.dueDay + ' 日繳款' : ''].filter(Boolean).join('・');
+  return `<main class="screen">
+    <div class="sticky"><div class="topbar"><a class="iconbtn" href="#/accounts" aria-label="返回帳戶">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1 style="flex:1;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.acctLabel(a))}</h1>
+        <div class="row" style="gap:6px"><button class="iconbtn" data-act="sheet-editacct" data-id="${a.id}" aria-label="編輯帳戶" aria-haspopup="dialog">${icon(I.edit, 20, 2)}</button><button class="iconbtn" data-act="swipe-del-acct" data-id="${a.id}" aria-label="刪除帳戶">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button></div></div>
+      <div class="hero compact">
+        <div><div class="row" style="justify-content:space-between"><div class="label">${a.type === 'card' ? '待繳金額' : '目前餘額'}</div>${noBal ? '' : `<button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button>`}</div>
+          <div class="big">${noBal ? '不追蹤餘額' : show ? (bal < 0 ? '-' : '') + money(bal, a.cur) : MASK}</div><div class="label" style="margin-top:2px">${esc(meta)}・${list.length} 筆紀錄</div></div>
+      </div>
+    </div>
+    ${dayGroups(list) || '<div class="empty">這個帳戶還沒有紀錄。</div>'}
+  </main>${tabbar('accounts')}`;
+}
+
 // ---------------- 帳戶 ----------------
 function viewAccounts() {
   const db = S.getDb(); const bal = S.balances();
@@ -577,10 +627,13 @@ function viewAccounts() {
     const list = db.accounts.filter((a) => a.type === type);
     if (!list.length) return '';
     return `<section><div class="section-head"><h2>${meta.label}</h2></div><div class="card" data-sort="accounts">
-      ${list.map((a) => `<div class="sort-row" data-sort-id="${a.id}"><button class="list-item" data-act="sheet-editacct" data-id="${a.id}">${accountTile(a)}
+      ${list.map((a) => `<div class="sort-row" data-sort-id="${a.id}"><div class="swipe acct-sw"><div class="swipe-actions" aria-hidden="true">
+          <button class="sa-edit" data-act="sheet-editacct" data-id="${a.id}" tabindex="-1" aria-label="編輯 ${esc(S.acctLabel(a))}">${icon(I.edit, 20, 2)}</button>
+          <button class="sa-del" data-act="swipe-del-acct" data-id="${a.id}" tabindex="-1" aria-label="刪除 ${esc(S.acctLabel(a))}">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>
+        </div><button class="list-item swipe-main" data-act="open-acct" data-id="${a.id}">${accountTile(a)}
         <span class="grow"><div class="li-title">${esc(S.acctLabel(a))}</div><div class="li-meta">${S.cur(a.cur).name} ${a.cur}${type === 'card' && a.closingDay ? '・' + a.closingDay + ' 日結帳' : ''}${type === 'card' && a.dueDay ? '・' + a.dueDay + ' 日繳款' : ''}${type === 'card' && S.account(a.payAcctId) ? '・扣 ' + esc(S.acctLabel(S.account(a.payAcctId))) : ''}${type === 'stored' ? '・' + ((a.storedMode || 'track') === 'track' ? '逐筆記帳' : '儲值即支出') : ''}</div></span>
         <span style="text-align:right;white-space:nowrap;flex-shrink:0">${type === 'card' ? `<div class="small muted">待繳</div><b>${ui.showBal ? money(bal[a.id], a.cur) : MASK}</b>` : (type === 'stored' && a.storedMode === 'spend') ? '<span class="small muted">不追蹤餘額</span>' : `<b>${ui.showBal ? (bal[a.id] < 0 ? '-' : '') + money(bal[a.id], a.cur) : MASK}</b>`}</span>
-      </button>${list.length > 1 ? dragHandle(S.acctLabel(a)) : ''}</div>`).join('')}</div></section>`;
+      </button></div>${list.length > 1 ? dragHandle(S.acctLabel(a)) : ''}</div>`).join('')}</div></section>`;
   }).join('');
   // 換算成新台幣加總：可用金額 = 現金＋銀行＋儲值卡；負債 = 信用卡待繳
   let avail = 0, debt = 0, foreign = false;
@@ -946,7 +999,7 @@ function render() {
   } else {
     form = null;
     if (path !== '/import') ui.imp = null;
-    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : viewHome();
+    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
   }
   renderSheet();
   if (path === '/me' || G.info().connected) G.preload();
@@ -1169,7 +1222,16 @@ document.addEventListener('click', (ev) => {
     'edit-cur-cat'() { const c = S.category(f.cat[f.mode]); if (c) { ui.sheet = { kind: 'catform', id: c.id, ckind: c.kind, name: c.name, icon: c.icon }; renderSheet(); } },
     'sheet-newcat'() { ui.sheet = { kind: 'catform', id: null, ckind: f.mode === 'inc' ? 'inc' : 'exp', name: '', icon: 'star' }; renderSheet(); },
     'sheet-newacct'() { const back = ui.sheet && ui.sheet.kind === 'acct' ? ui.sheet : null; ui.sheet = { kind: 'acctform', id: null, back, draft: { type: back && back.target === 'tuto' ? 'stored' : 'cash', name: '', cur: 'TWD', init: 0, storedMode: 'track' } }; renderSheet(); },
-    'sheet-editacct'() { const a = S.account(el.dataset.id); const { icon: _i, badge: _b, img: _g, color: _c, ...rest } = a; ui.sheet = { kind: 'acctform', id: a.id, draft: rest }; renderSheet(); },
+    'stat-cat'() { go('#/statcat?id=' + encodeURIComponent(el.dataset.id)); },
+    'open-acct'() { go('#/account?id=' + el.dataset.id); },
+    'swipe-del-acct'() {
+      const id = el.dataset.id;
+      if (S.accountInUse(id)) { closeSwipe(); return toast('這個帳戶有紀錄，不能刪除'); }
+      if (!confirm('確定刪除這個帳戶？')) { closeSwipe(); return; }
+      S.deleteAccount(id); toast('已刪除帳戶');
+      if (route().path === '/account') go('#/accounts'); else render();
+    },
+    'sheet-editacct'() { closeSwipe(); const a = S.account(el.dataset.id); const { icon: _i, badge: _b, img: _g, color: _c, ...rest } = a; ui.sheet = { kind: 'acctform', id: a.id, draft: rest }; renderSheet(); },
     'close-sheet'() { ui.sheet = ui.sheet && ui.sheet.kind === 'range' ? ui.sheet.back : null; renderSheet(); },
     'pick-acct'() {
       const id = el.dataset.id, t = ui.sheet.target;
@@ -1230,7 +1292,7 @@ document.addEventListener('click', (ev) => {
       }
       ui.sheet = null; render(); toast('已新增帳戶');
     },
-    'del-acct'() { if (confirm('確定刪除這個帳戶？')) { S.deleteAccount(ui.sheet.id); ui.sheet = null; render(); } },
+    'del-acct'() { if (confirm('確定刪除這個帳戶？')) { S.deleteAccount(ui.sheet.id); ui.sheet = null; if (route().path === '/account') go('#/accounts'); else render(); } },
     'export-csv'() { exportCSV(); },
     'check-update'() { checkUpdate(false); },
     'do-update'() { doUpdate(); },
