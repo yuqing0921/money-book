@@ -10,7 +10,9 @@ const $sheet = document.getElementById('sheet');
 const I = S.ICONS;
 
 // ---------------- 狀態 ----------------
+const MASK = '＊＊＊＊';
 const ui = {
+  showBal: false, // 帳戶頁的金額預設遮起來，每次重開 App 都會再遮回去
   month: todayISO().slice(0, 7),
   period: 'm',
   statsRef: todayISO(),
@@ -520,7 +522,7 @@ function viewProjects(id) {
       <span class="amt">NT$ ${fmt(total)}</span></a>${dragHandle(pr.name)}</div>`;
   }).join('');
   return `<main class="screen">
-    <div class="topbar"><div class="row"><a class="iconbtn" href="#/me" aria-label="返回">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1 class="title-lg">專案</h1></div><button class="chipbtn" data-act="sheet-newproj">${icon('M12 5v14M5 12h14', 16, 2)}新增專案</button></div>
+    <div class="topbar"><div class="row"><a class="iconbtn" href="#/me" aria-label="返回">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1 class="title-lg">專案</h1></div><button class="iconbtn" data-act="sheet-newproj" aria-label="新增專案" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 20, 2)}</button></div>
     ${rows ? `<div class="card" data-sort="projects">${rows}</div>${db.projects.length > 1 ? '<p class="small muted" style="padding:0 4px">按住右邊的 ≡ 上下拖，可以調整順序。</p>' : ''}` : `<div class="empty">還沒有專案。<br>像旅遊、裝潢這種想單獨算總額的花費，可以建一個專案，記帳時選它。</div>`}
   </main>${tabbar('me')}`;
 }
@@ -534,7 +536,7 @@ function viewAccounts() {
     return `<section><div class="section-head"><h2>${meta.label}</h2></div><div class="card" data-sort="accounts">
       ${list.map((a) => `<div class="sort-row" data-sort-id="${a.id}"><button class="list-item" data-act="sheet-editacct" data-id="${a.id}">${accountTile(a)}
         <span class="grow"><div class="li-title">${esc(S.acctLabel(a))}</div><div class="li-meta">${S.cur(a.cur).name} ${a.cur}${type === 'card' && a.closingDay ? '・' + a.closingDay + ' 日結帳' : ''}${type === 'card' && a.dueDay ? '・' + a.dueDay + ' 日繳款' : ''}${type === 'card' && S.account(a.payAcctId) ? '・扣 ' + esc(S.acctLabel(S.account(a.payAcctId))) : ''}${type === 'stored' ? '・' + ((a.storedMode || 'track') === 'track' ? '逐筆記帳' : '儲值即支出') : ''}</div></span>
-        <span style="text-align:right;white-space:nowrap;flex-shrink:0">${type === 'card' ? `<div class="small muted">待繳</div><b>${money(bal[a.id], a.cur)}</b>` : (type === 'stored' && a.storedMode === 'spend') ? '<span class="small muted">不追蹤餘額</span>' : `<b>${bal[a.id] < 0 ? '-' : ''}${money(bal[a.id], a.cur)}</b>`}</span>
+        <span style="text-align:right;white-space:nowrap;flex-shrink:0">${type === 'card' ? `<div class="small muted">待繳</div><b>${ui.showBal ? money(bal[a.id], a.cur) : MASK}</b>` : (type === 'stored' && a.storedMode === 'spend') ? '<span class="small muted">不追蹤餘額</span>' : `<b>${ui.showBal ? (bal[a.id] < 0 ? '-' : '') + money(bal[a.id], a.cur) : MASK}</b>`}</span>
       </button>${list.length > 1 ? dragHandle(S.acctLabel(a)) : ''}</div>`).join('')}</div></section>`;
   }).join('');
   // 換算成新台幣加總：可用金額 = 現金＋銀行＋儲值卡；負債 = 信用卡待繳
@@ -547,13 +549,16 @@ function viewAccounts() {
   });
   const net = avail - debt;
   const neg = (v) => (v < 0 ? '-' : '');
+  const show = ui.showBal;
+  const amt = (v) => (show ? `${neg(v)}NT$ ${fmt(Math.abs(v))}` : MASK);
+  const eye = show ? 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' : 'M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.5 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2';
   return `<main class="screen">
-    <div class="topbar"><h1 class="title-lg">帳戶</h1><button class="chipbtn" data-act="sheet-newacct">${icon('M12 5v14M5 12h14', 16, 2)}新增帳戶</button></div>
+    <div class="topbar"><h1 class="title-lg">帳戶</h1><button class="iconbtn" data-act="sheet-newacct" aria-label="新增帳戶" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 20, 2)}</button></div>
     <div class="hero">
-      <div><div class="label">目前可用金額</div><div class="big">${neg(avail)}NT$ ${fmt(Math.abs(avail))}</div><div class="label" style="margin-top:2px">現金＋銀行帳戶＋儲值卡</div></div>
+      <div><div class="row" style="justify-content:space-between"><div class="label">目前可用金額</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div><div class="big">${amt(avail)}</div><div class="label" style="margin-top:2px">現金＋銀行帳戶＋儲值卡</div></div>
       <div class="hero-grid">
-        <div><div class="label">信用卡負債</div><div class="v" style="color:${debt > 0 ? '#F5A97F' : '#fff'}">${neg(debt)}NT$ ${fmt(Math.abs(debt))}</div></div>
-        <div><div class="label">扣掉卡債後</div><div class="v" style="color:${net < 0 ? '#F5A97F' : 'var(--accent-on-dark)'}">${neg(net)}NT$ ${fmt(Math.abs(net))}</div></div>
+        <div><div class="label">信用卡負債</div><div class="v" style="color:${show && debt > 0 ? '#F5A97F' : '#fff'}">${amt(debt)}</div></div>
+        <div><div class="label">扣掉卡債後</div><div class="v" style="color:${!show ? '#fff' : net < 0 ? '#F5A97F' : 'var(--accent-on-dark)'}">${amt(net)}</div></div>
       </div>
       ${foreign ? '<div class="label">外幣帳戶用最近一次記帳的匯率換算成新台幣。</div>' : ''}
     </div>
@@ -766,8 +771,8 @@ function doImport() {
 function sheetHtml() {
   const sh = ui.sheet; if (!sh) return '';
   const db = S.getDb();
-  const wrap = (title, body) => `<div class="sheet-wrap"><button class="scrim" data-act="close-sheet" aria-label="關閉"></button>
-    <div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="grab" aria-hidden="true"></div><h2>${esc(title)}</h2>${body}</div></div>`;
+  const wrap = (title, body, action = '') => `<div class="sheet-wrap"><button class="scrim" data-act="close-sheet" aria-label="關閉"></button>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="grab" aria-hidden="true"></div>${action ? `<div class="sheet-head"><h2>${esc(title)}</h2>${action}</div>` : `<h2>${esc(title)}</h2>`}${body}</div></div>`;
   const check = icon('M5 12.5l4.5 4.5L19 7.5', 20, 2.4);
   if (sh.kind === 'acct') {
     const title = { main: '選擇帳戶', trfrom: '選擇轉出帳戶', trto: '選擇轉入帳戶', tufrom: '選擇付款帳戶', tuto: '選擇儲值卡' }[sh.target];
@@ -801,8 +806,7 @@ function sheetHtml() {
     return wrap('分類', `
       <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="分類種類"><button data-act="catmgr-kind" data-v="exp" aria-pressed="${sh.ckind === 'exp'}">支出</button><button data-act="catmgr-kind" data-v="inc" aria-pressed="${sh.ckind === 'inc'}">收入</button></div>
       <p class="small muted" style="padding:0 4px">點一個分類可以改名稱、換圖示；按住右邊的 ≡ 上下拖，可以調整順序。</p>
-      <div data-sort="categories">${list.map((c) => `<div class="sort-row" data-sort-id="${c.id}"><button class="opt" data-act="edit-cat" data-id="${c.id}"><span class="tile">${icon(I[c.icon] || I.other, 18)}</span><span class="grow"><div class="li-title">${esc(c.name)}</div></span><span class="muted">${icon(I.edit, 16, 2)}</span></button>${dragHandle(c.name)}</div>`).join('')}</div>
-      <button class="btn secondary dashed" data-act="new-cat-mgr">＋ 新增分類</button>`);
+      <div data-sort="categories">${list.map((c) => `<div class="sort-row" data-sort-id="${c.id}"><button class="opt" data-act="edit-cat" data-id="${c.id}"><span class="tile">${icon(I[c.icon] || I.other, 18)}</span><span class="grow"><div class="li-title">${esc(c.name)}</div></span><span class="muted">${icon(I.edit, 16, 2)}</span></button>${dragHandle(c.name)}</div>`).join('')}</div>`, `<button class="iconbtn" data-act="new-cat-mgr" aria-label="新增分類">${icon('M12 5v14M5 12h14', 20, 2)}</button>`);
   }
   if (sh.kind === 'paybill') {
     const card = S.account(sh.id);
@@ -824,8 +828,7 @@ function sheetHtml() {
     const list = db.projects || [];
     return wrap('這筆屬於哪個專案', `
       <button class="opt" aria-pressed="${!form.project}" data-act="pick-proj" data-id=""><span class="tile">${icon('M6 6l12 12M18 6L6 18', 18)}</span><span class="grow"><div class="li-title">不指定</div></span>${!form.project ? `<span class="check">${check}</span>` : ''}</button>
-      ${list.map((p) => `<button class="opt" aria-pressed="${form.project === p.id}" data-act="pick-proj" data-id="${p.id}"><span class="tile">${icon(I.tag, 18)}</span><span class="grow"><div class="li-title">${esc(p.name)}</div></span>${form.project === p.id ? `<span class="check">${check}</span>` : ''}</button>`).join('')}
-      <button class="btn secondary dashed" data-act="sheet-newproj">＋ 新增專案</button>`);
+      ${list.map((p) => `<button class="opt" aria-pressed="${form.project === p.id}" data-act="pick-proj" data-id="${p.id}"><span class="tile">${icon(I.tag, 18)}</span><span class="grow"><div class="li-title">${esc(p.name)}</div></span>${form.project === p.id ? `<span class="check">${check}</span>` : ''}</button>`).join('')}`, `<button class="iconbtn" data-act="sheet-newproj" aria-label="新增專案">${icon('M12 5v14M5 12h14', 20, 2)}</button>`);
   }
   if (sh.kind === 'projform') {
     return wrap(sh.id ? '編輯專案' : '新增專案', `
@@ -1042,6 +1045,7 @@ document.addEventListener('click', (ev) => {
     'stats-kind'() { ui.statsKind = el.dataset.v; render(); },
     'sheet-proj'() { ui.sheet = { kind: 'proj' }; renderSheet(); },
     'pick-proj'() { f.project = el.dataset.id || null; ui.sheet = null; render(); },
+    'toggle-bal'() { ui.showBal = !ui.showBal; render(); },
     'sheet-newproj'() { ui.sheet = { kind: 'projform', id: null, name: '', pick: !!(ui.sheet && ui.sheet.kind === 'proj') }; renderSheet(); },
     'edit-proj'() { const p = S.project(el.dataset.id); if (p) { ui.sheet = { kind: 'projform', id: p.id, name: p.name }; renderSheet(); } },
     'save-proj'() {

@@ -205,6 +205,8 @@ h1, h2, h3, p { margin: 0; }
 .sheet { background: #fff; border-radius: 24px 24px 0 0; padding: 12px 16px calc(24px + var(--safe-b)); display: flex; flex-direction: column; gap: 10px; max-height: 85dvh; overflow-y: auto; width: 100%; max-width: 480px; margin: 0 auto; }
 .sheet .grab { width: 40px; height: 4px; border-radius: 2px; background: #D5D8D1; align-self: center; flex-shrink: 0; }
 .sheet h2 { font-size: 16px; font-weight: 700; margin: 0 4px; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hero .eye { width: 44px; height: 44px; margin: -12px -10px -12px 0; border: 0; background: transparent; color: #B9BDC3; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; }
 .sheet h3 { font-size: 12px; font-weight: 500; color: var(--muted); margin: 6px 4px 0; }
 .opt { min-height: 52px; border: 0; border-radius: 14px; background: transparent; display: flex; align-items: center; gap: 12px; padding: 0 12px; text-align: left; width: 100%; flex-shrink: 0; }
 .opt[aria-pressed="true"] { background: var(--chip); }
