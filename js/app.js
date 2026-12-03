@@ -239,17 +239,22 @@ function viewAdd() {
   const hasOp = /[+−×÷]/.test(f.expr.slice(1));
   let main = prettyExpr(f.expr);
   if (main.length > 15) main = '…' + main.slice(-14);
-  const size = main.length > 10 ? 18 : main.length > 7 ? 22 : main.length > 5 ? 28 : 36;
+  const size = main.length > 14 ? 22 : main.length > 10 ? 28 : 36;
   const sub = f.err ? f.err : hasOp ? '= ' + (e.result === null ? '—' : fmt(e.result, 2)) : '';
   const curBtn = e.lock
     ? `<button class="chipbtn locked" disabled aria-label="幣別 ${e.base}，${e.isTr ? '跟著轉出帳戶' : '這個帳戶的幣別固定'}"><b>${e.base}</b>${icon('M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z', 14, 2.2)}</button>`
     : `<button class="chipbtn" data-act="sheet-cur" aria-haspopup="dialog" aria-label="選擇消費幣別，目前 ${e.base}"><b>${e.base}</b>${icon('M6 9l6 6 6-6', 14, 2.2)}</button>`;
 
   const cats = db.categories.filter((c) => c.kind === f.mode);
-  const catsHtml = (f.mode === 'exp' || f.mode === 'inc') ? `<div class="cats" role="radiogroup" aria-label="分類">
-      ${cats.map((c) => `<button class="cat" role="radio" aria-checked="${f.cat[f.mode] === c.id}" data-act="cat" data-id="${c.id}">${icon(I[c.icon] || I.other, 22)}<span>${esc(c.name)}</span></button>`).join('')}
-      <button class="cat add" data-act="sheet-newcat">${icon('M12 5v14M5 12h14', 22)}<span>新增</span></button>
-      <button class="cat add" data-act="sheet-catmgr">${icon(I.edit, 22)}<span>編輯</span></button>
+  const curCat = S.category(f.cat[f.mode]);
+  const catsHtml = (f.mode === 'exp' || f.mode === 'inc') ? `<div class="cat-block">
+      <div class="cats" role="radiogroup" aria-label="分類">
+        ${cats.map((c) => `<button class="cat" role="radio" aria-checked="${f.cat[f.mode] === c.id}" data-act="cat" data-id="${c.id}">${icon(I[c.icon] || I.other, 22)}<span>${esc(c.name)}</span></button>`).join('')}
+      </div>
+      <div class="cat-tools">
+        <button data-act="sheet-newcat" aria-label="新增分類" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 20, 2)}</button>
+        <button data-act="edit-cur-cat" aria-label="編輯或刪除分類${curCat ? '「' + esc(curCat.name) + '」' : ''}" aria-haspopup="dialog" ${curCat ? '' : 'disabled'}>${icon(I.edit, 20, 2)}</button>
+      </div>
     </div>` : '';
 
   let trHtml = '';
@@ -272,9 +277,9 @@ function viewAdd() {
   const proj = f.project ? S.project(f.project) : null;
   const fee = feeInfo(e);
   const feeChip = fee ? `<button class="chipbtn ${f.fee ? 'on' : ''}" role="switch" aria-checked="${f.fee}" data-act="toggle-fee" aria-label="加記國外交易手續費 ${fee.rate}%，NT$ ${fmt(fee.amount)}">${icon(f.fee ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 5v14M5 12h14', 14, 2.4)}<span>手續費 <b class="fee-amt">${fmt(fee.amount)}</b></span></button>` : '';
-  const chips = (f.mode === 'exp' || f.mode === 'inc') ? `<div class="row" style="flex-wrap:wrap">
+  const postChip = showPost ? `<label class="chipbtn"><span class="muted">入帳</span><b>${md(post)}</b><input type="date" class="overlay-input" aria-label="選擇信用卡入帳日" value="${post}" min="${f.date}" data-in="post"></label>` : '';
+  const chips = (f.mode === 'exp' || f.mode === 'inc') ? `<div class="row" style="flex-wrap:wrap;gap:6px">
       <button class="chipbtn ${proj ? 'on' : ''}" data-act="sheet-proj" aria-haspopup="dialog" aria-label="專案，目前${proj ? ' ' + esc(proj.name) : '沒有指定'}">${icon(I.tag, 16, 2)}<span class="ell">${proj ? esc(proj.name) : '專案'}</span></button>
-      ${showPost ? `<label class="chipbtn"><span class="muted">入帳日</span><b>${md(post)}</b><input type="date" class="overlay-input" aria-label="選擇信用卡入帳日" value="${post}" min="${f.date}" data-in="post"></label>` : ''}
       ${feeChip}
     </div>` : '';
 
@@ -288,11 +293,14 @@ function viewAdd() {
   const aria = { '÷': '除', '×': '乘', '−': '減', '+': '加', '.': '小數點', del: '刪除' };
   return `<main class="screen full">${head}
     ${catsHtml}${trHtml}
-    <div class="amount-row"><div class="row" style="gap:6px;flex-shrink:0">${acctBtn}${curBtn}</div>
-      <div class="amount-main"><div class="line"><span class="sym">${sign}${symOf(e.base)}</span><span class="num" style="font-size:${size}px">${esc(main)}</span></div>
-      <div class="sub ${f.err ? 'err' : ''}" aria-live="polite">${esc(sub)}</div></div>
+    <div class="amt-card">
+      <div class="row" style="gap:6px">${acctBtn}${postChip}${curBtn}</div>
+      <div class="amount-main ${f.mode === 'inc' ? 'inc' : ''}">
+        <div class="sub ${f.err ? 'err' : ''}" aria-live="polite">${esc(sub)}</div>
+        <div class="line"><span class="sym">${sign}${symOf(e.base)}</span><span class="num" style="font-size:${size}px">${esc(main)}</span></div>
+      </div>
+      ${chips}${fx}
     </div>
-    ${chips}${fx}
     <div class="row">
       <label for="note" class="sr">備註</label>
       <input id="note" class="field grow" placeholder="備註，例如：午餐便當" value="${esc(f.note)}" data-in="note" maxlength="60">
@@ -1057,7 +1065,7 @@ document.addEventListener('click', (ev) => {
       if (!confirm('確定刪除這個分類？')) return;
       S.deleteCategory(sh.id);
       if (form) { const left = S.getDb().categories.filter((c) => c.kind === sh.ckind); if (form.cat[sh.ckind] === sh.id) form.cat[sh.ckind] = left[0]?.id; }
-      ui.sheet = { kind: 'catmgr', ckind: sh.ckind }; render();
+      ui.sheet = sh.back ? { kind: 'catmgr', ckind: sh.ckind } : null; render(); toast('已刪除分類');
     },
     mode() { f.mode = el.dataset.v; f.err = ''; render(); },
     day() { f.date = addDays(f.date, Number(el.dataset.d)); render(); },
@@ -1079,6 +1087,7 @@ document.addEventListener('click', (ev) => {
     'sheet-tufrom'() { ui.sheet = { kind: 'acct', target: 'tufrom' }; renderSheet(); },
     'sheet-tuto'() { ui.sheet = { kind: 'acct', target: 'tuto' }; renderSheet(); },
     'sheet-cur'() { ui.sheet = { kind: 'cur' }; renderSheet(); },
+    'edit-cur-cat'() { const c = S.category(f.cat[f.mode]); if (c) { ui.sheet = { kind: 'catform', id: c.id, ckind: c.kind, name: c.name, icon: c.icon }; renderSheet(); } },
     'sheet-newcat'() { ui.sheet = { kind: 'catform', id: null, ckind: f.mode === 'inc' ? 'inc' : 'exp', name: '', icon: 'star' }; renderSheet(); },
     'sheet-newacct'() { const back = ui.sheet && ui.sheet.kind === 'acct' ? ui.sheet : null; ui.sheet = { kind: 'acctform', id: null, back, draft: { type: back && back.target === 'tuto' ? 'stored' : 'cash', name: '', cur: 'TWD', init: 0, storedMode: 'track' } }; renderSheet(); },
     'sheet-editacct'() { const a = S.account(el.dataset.id); const { icon: _i, badge: _b, img: _g, color: _c, ...rest } = a; ui.sheet = { kind: 'acctform', id: a.id, draft: rest }; renderSheet(); },
