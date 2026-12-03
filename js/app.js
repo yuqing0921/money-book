@@ -1274,23 +1274,26 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
-// iPhone：鍵盤收起來之後畫面常常停在被推上去的位置，不會自己回來。
-// 輸入框失去焦點（或鍵盤收起）時，把畫面捲回正確的位置。
+// iPhone：打字時鍵盤會把畫面往上推，鍵盤收起來之後常常不會自己回來。
+// 做法：沒有在打字、而且整頁本來就放得下（不需要捲動）的時候，畫面只要不在最上面就拉回去。
+const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
 function settleScroll() {
-  const a = document.activeElement;
-  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; // 還在打字就不要動
-  const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-  if (document.querySelector('.screen.full') && route().path === '/add') window.scrollTo(0, 0);
-  else if (window.scrollY > max) window.scrollTo(0, max);
+  if (typing()) return;
+  const root = document.documentElement;
+  const full = document.querySelector('.screen.full');
+  const fits = full ? full.offsetHeight <= root.clientHeight + 2 : root.scrollHeight <= root.clientHeight + 2;
+  const max = Math.max(0, root.scrollHeight - root.clientHeight);
+  const target = fits ? 0 : Math.min(window.scrollY, max);
+  if (window.scrollY !== target || (window.visualViewport && window.visualViewport.offsetTop > 0)) {
+    window.scrollTo(0, target);
+    root.scrollTop = target; document.body.scrollTop = target;
+  }
 }
-document.addEventListener('focusout', (ev) => {
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName || '')) setTimeout(settleScroll, 120);
-});
+// 鍵盤收起的動畫大約要 0.3 秒，太早拉會被它蓋掉，所以隔一下再多拉幾次
+const settleSoon = () => [0, 120, 300, 600, 1000].forEach((ms) => setTimeout(settleScroll, ms));
+document.addEventListener('focusout', (ev) => { if (/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName || '')) settleSoon(); });
+window.addEventListener('scroll', () => { if (!typing()) setTimeout(settleScroll, 60); }, { passive: true });
 if (window.visualViewport) {
-  let lastH = window.visualViewport.height;
-  window.visualViewport.addEventListener('resize', () => {
-    const h = window.visualViewport.height;
-    if (h > lastH + 80) setTimeout(settleScroll, 120); // 高度變大很多 = 鍵盤收起來了
-    lastH = h;
-  });
+  window.visualViewport.addEventListener('resize', settleSoon);
+  window.visualViewport.addEventListener('scroll', settleSoon);
 }
