@@ -143,15 +143,14 @@ function viewHome() {
     </section>`;
   }).join('');
   return `<main class="screen">
-    <div class="topbar">
+    <div class="sticky"><div class="topbar">
       <div class="row" style="gap:2px">
         <button class="iconbtn ghost" data-act="month" data-d="-1" aria-label="上個月">${icon('M15 6l-6 6 6 6', 20, 2)}</button>
         <h1 class="title-lg">${y} 年 ${m} 月</h1>
         <button class="iconbtn ghost" data-act="month" data-d="1" aria-label="下個月">${icon('M9 6l6 6-6 6', 20, 2)}</button>
       </div>
     </div>
-    ${updateBanner()}${syncBanner()}${billCards(true)}
-    <div class="hero">
+    <div class="hero compact">
       <div><div class="label">本月支出</div><div class="big">NT$ ${fmt(exp)}</div></div>
       ${budget ? `<div style="display:flex;flex-direction:column;gap:8px">
         <div class="row label" style="justify-content:space-between"><span>預算 NT$ ${fmt(budget)}</span><span>${exp > budget ? '超過 <b style="color:#F5A97F">NT$ ' + fmt(exp - budget) + '</b>' : '剩 <b style="color:var(--accent-on-dark)">NT$ ' + fmt(budget - exp) + '</b>'}</span></div>
@@ -161,7 +160,8 @@ function viewHome() {
         <div><div class="label">收入</div><div class="v" style="color:var(--accent-on-dark)">+${fmt(inc)}</div></div>
         <div><div class="label">結餘</div><div class="v">${inc - exp < 0 ? '-' : ''}${fmt(Math.abs(inc - exp))}</div></div>
       </div>
-    </div>
+    </div></div>
+    ${updateBanner()}${syncBanner()}${billCards(true)}
     ${groups || `<div class="empty">這個月還沒有紀錄。<br>按下面的 ＋ 記第一筆吧。</div>`}
   </main>${tabbar('home')}`;
 }
@@ -221,7 +221,7 @@ function viewAdd() {
   const db = S.getDb();
   const dl = dayLabel(f.date);
   const modes = [['exp', '支出'], ['inc', '收入'], ['tr', '轉帳'], ['topup', '儲值']];
-  const head = `<div class="topbar">
+  const head = `<div class="sticky"><div class="topbar">
       <a class="iconbtn" href="#/" aria-label="關閉">${icon('M6 6l12 12M18 6L6 18', 20, 2)}</a>
       <h1>${f.id ? '編輯紀錄' : '新增記帳'}</h1>
       ${f.id ? `<button class="iconbtn" data-act="del-tx" aria-label="刪除這筆">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>` : '<span style="width:44px"></span>'}
@@ -234,7 +234,7 @@ function viewAdd() {
       <label>${icon('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', 16, 2)}<b>${dl.head}</b><span class="muted">${dl.week}</span>${dl.future ? '<span class="tag-future">預計</span>' : ''}
         <input type="date" class="overlay-input" aria-label="選擇日期" value="${f.date}" data-in="date"></label>
       <button data-act="day" data-d="1" aria-label="後一天">${icon('M9 6l6 6-6 6', 18, 2)}</button>
-    </div>`;
+    </div></div>`;
   if (f.mode === 'topup') return `<main class="screen full">${head}${topupBody()}</main>`;
 
   const sign = f.mode === 'exp' ? '-' : f.mode === 'inc' ? '+' : '';
@@ -457,7 +457,7 @@ function viewStats() {
       <span class="row" style="gap:6px;min-width:0">${icon(I.tag, 16, 2)}<span class="ell" style="max-width:none">${proj ? '專案：' + esc(S.project(proj).name) : '全部（不分專案）'}</span></span>${icon('M6 9l6 6 6-6', 14, 2.2)}
       <select class="overlay-input" aria-label="選擇要看的專案" data-in="stats-proj"><option value="">全部（不分專案）</option>${projects.map((p) => `<option value="${p.id}" ${p.id === proj ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : '';
   return `<main class="screen">
-    <div class="topbar"><h1 class="title-lg">統計</h1>${isNow ? '' : `<button class="chipbtn" data-act="stats-today">回到現在</button>`}</div>
+    <div class="sticky tight"><div class="topbar"><h1 class="title-lg">統計</h1>${isNow ? '' : `<button class="chipbtn" data-act="stats-today">回到現在</button>`}</div>
     <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="收入或支出">
       <button data-act="stats-kind" data-v="exp" aria-pressed="${kind === 'exp'}">支出</button><button data-act="stats-kind" data-v="inc" aria-pressed="${kind === 'inc'}">收入</button>
     </div>
@@ -477,10 +477,10 @@ function viewStats() {
         <div><div class="stat-k">${all ? '筆數' : '日均'}</div><div class="stat-v">${all ? count : fmt(total / daysSoFar)}</div></div>
         <div><div class="stat-k">${all ? (dates.length ? md(dates[0]) + '–' + md(dates[dates.length - 1]) : '期間') : '比上期'}</div><div class="stat-v">${all ? '日均 ' + fmt(total / daysSoFar) : change === null ? '—' : (change > 0 ? '+' : '') + change + '%'}</div></div>
         <div><div class="stat-k">${kind === 'inc' ? '最多來自' : '最多花在'}</div><div class="stat-v">${esc(segs[0].name)}</div></div>
-      </div></div>
+      </div></div></div>
     <section class="card" style="padding:8px 16px"><h2 style="font-size:14px;margin:8px 0 4px">${word}分類排行</h2>
       ${segs.map((s) => `<div class="rank"><div class="row" style="gap:10px"><span class="sw" style="background:${s.color}"></span><span class="grow" style="font-size:14px;font-weight:500">${esc(s.name)}</span><span class="small muted" style="width:40px;text-align:right">${Math.round(s.v / total * 100)}%</span><b style="width:72px;text-align:right;font-size:14px">${fmt(s.v)}</b></div><div class="track"><i style="width:${Math.round(s.v / segs[0].v * 100)}%;background:${s.color}"></i></div></div>`).join('')}
-    </section>` : `<div class="empty">${proj ? '「' + esc(S.project(proj).name) + '」在' : ''}這段期間沒有${word}紀錄。</div>`}
+    </section>` : `</div><div class="empty">${proj ? '「' + esc(S.project(proj).name) + '」在' : ''}這段期間沒有${word}紀錄。</div>`}
   </main>${tabbar('stats')}`;
 }
 
@@ -528,6 +528,18 @@ function viewProjects(id) {
   </main>${tabbar('me')}`;
 }
 
+// ---------------- 分類 ----------------
+function viewCategories() {
+  const kind = ui.catKind || 'exp';
+  const list = S.getDb().categories.filter((c) => c.kind === kind);
+  return `<main class="screen">
+    <div class="sticky"><div class="topbar"><div class="row"><a class="iconbtn" href="#/me" aria-label="返回">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1 class="title-lg">分類</h1></div><button class="iconbtn" data-act="new-cat-mgr" aria-label="新增分類" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 20, 2)}</button></div>
+    <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="分類種類"><button data-act="catmgr-kind" data-v="exp" aria-pressed="${kind === 'exp'}">支出</button><button data-act="catmgr-kind" data-v="inc" aria-pressed="${kind === 'inc'}">收入</button></div></div>
+    <div class="card" data-sort="categories">${list.map((c) => `<div class="sort-row" data-sort-id="${c.id}"><button class="list-item" data-act="edit-cat" data-id="${c.id}"><span class="tile">${icon(I[c.icon] || I.other)}</span><span class="grow"><div class="li-title">${esc(c.name)}</div></span><span class="muted">${icon(I.edit, 16, 2)}</span></button>${list.length > 1 ? dragHandle(c.name) : ''}</div>`).join('')}</div>
+    <p class="small muted" style="padding:0 4px">點一個分類可以改名稱、換圖示或刪除${list.length > 1 ? '；按住右邊的 ≡ 上下拖，可以調整順序' : ''}。</p>
+  </main>${tabbar('me')}`;
+}
+
 // ---------------- 帳戶 ----------------
 function viewAccounts() {
   const db = S.getDb(); const bal = S.balances();
@@ -554,15 +566,15 @@ function viewAccounts() {
   const amt = (v) => (show ? `${neg(v)}NT$ ${fmt(Math.abs(v))}` : MASK);
   const eye = show ? 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' : 'M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.5 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2';
   return `<main class="screen">
-    <div class="topbar"><h1 class="title-lg">帳戶</h1><button class="iconbtn" data-act="sheet-newacct" aria-label="新增帳戶" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 20, 2)}</button></div>
-    <div class="hero">
+    <div class="sticky"><div class="topbar"><h1 class="title-lg">帳戶</h1><button class="iconbtn" data-act="sheet-newacct" aria-label="新增帳戶" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 20, 2)}</button></div>
+    <div class="hero compact">
       <div><div class="row" style="justify-content:space-between"><div class="label">目前可用金額</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div><div class="big">${amt(avail)}</div><div class="label" style="margin-top:2px">現金＋銀行帳戶＋儲值卡</div></div>
       <div class="hero-grid">
         <div><div class="label">信用卡負債</div><div class="v" style="color:${show && debt > 0 ? '#F5A97F' : '#fff'}">${amt(debt)}</div></div>
         <div><div class="label">扣掉卡債後</div><div class="v" style="color:${!show ? '#fff' : net < 0 ? '#F5A97F' : 'var(--accent-on-dark)'}">${amt(net)}</div></div>
       </div>
       ${foreign ? '<div class="label">外幣帳戶用最近一次記帳的匯率換算成新台幣。</div>' : ''}
-    </div>
+    </div></div>
     ${billCards(false)}
     ${groups}
     <p class="small muted" style="padding:0 4px;line-height:1.6">餘額 = 期初金額 + 這裡記過的收支和轉帳。點帳戶可以改名稱、期初金額和設定；按住右邊的 ≡ 上下拖，可以調整順序。</p>
@@ -647,7 +659,7 @@ function viewMe() {
     ${syncSection()}
     <section><div class="section-head"><h2>管理</h2></div><div class="card">
       <a class="list-item" href="#/projects" style="text-decoration:none;color:inherit"><span class="tile">${icon(I.tag)}</span><span class="grow"><div class="li-title">專案</div><div class="li-meta">旅遊、裝潢這類花費，集中在一起看</div></span>${icon('M9 6l6 6-6 6', 16, 2)}</a>
-      <button class="list-item" data-act="sheet-catmgr" data-v="exp"><span class="tile">${icon(I.edit)}</span><span class="grow"><div class="li-title">分類</div><div class="li-meta">改名稱、換圖示、新增或刪除</div></span>${icon('M9 6l6 6-6 6', 16, 2)}</button>
+      <a class="list-item" href="#/categories" style="text-decoration:none;color:inherit"><span class="tile">${icon(I.edit)}</span><span class="grow"><div class="li-title">分類</div><div class="li-meta">改名稱、換圖示、新增或刪除</div></span>${icon('M9 6l6 6-6 6', 16, 2)}</a>
     </div></section>
     <section><div class="section-head"><h2>資料</h2></div><div class="card">
       <a class="list-item" href="#/import" style="text-decoration:none;color:inherit"><span class="tile">${icon('M6 3h9l4 4v14H6zM14 3v5h5M12 11v6M9 14l3 3 3-3')}</span><span class="grow"><div class="li-title">匯入信用卡帳單</div><div class="li-meta">讀 CSV 帳單，已記過的不會重複</div></span>${icon('M9 6l6 6-6 6', 16, 2)}</a>
@@ -799,15 +811,8 @@ function sheetHtml() {
     return wrap((sh.id ? '編輯' : '新增') + (sh.ckind === 'inc' ? '收入' : '支出') + '分類', `
       <div><label for="catname" class="form-label">分類名稱</label><input id="catname" class="field" maxlength="6" placeholder="例如：寵物、咖啡" value="${esc(sh.name || '')}" data-in="sheet-name"></div>
       <div><span class="form-label">圖示</span><div class="icon-grid" role="radiogroup" aria-label="圖示">${S.CATEGORY_ICON_CHOICES.map((k) => `<button role="radio" aria-checked="${(sh.icon || 'star') === k}" aria-label="圖示 ${k}" data-act="pick-icon" data-v="${k}">${icon(I[k], 22)}</button>`).join('')}</div></div>
-      <div class="btn-row"><button class="btn secondary" data-act="${sh.back ? 'sheet-catmgr' : 'close-sheet'}" data-v="${sh.ckind}">取消</button><button class="btn" data-act="save-cat">${sh.id ? '儲存' : '新增'}</button></div>
+      <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-cat">${sh.id ? '儲存' : '新增'}</button></div>
       ${sh.id ? (used ? `<p class="small muted" style="padding:0 4px">有 ${used} 筆紀錄用到這個分類，所以不能刪除，但可以改名稱和圖示。</p>` : siblings <= 1 ? '<p class="small muted" style="padding:0 4px">至少要留一個分類。</p>' : '<button class="btn danger" data-act="del-cat">刪除這個分類</button>') : ''}`);
-  }
-  if (sh.kind === 'catmgr') {
-    const list = db.categories.filter((c) => c.kind === sh.ckind);
-    return wrap('分類', `
-      <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="分類種類"><button data-act="catmgr-kind" data-v="exp" aria-pressed="${sh.ckind === 'exp'}">支出</button><button data-act="catmgr-kind" data-v="inc" aria-pressed="${sh.ckind === 'inc'}">收入</button></div>
-      <p class="small muted" style="padding:0 4px">點一個分類可以改名稱、換圖示；按住右邊的 ≡ 上下拖，可以調整順序。</p>
-      <div data-sort="categories">${list.map((c) => `<div class="sort-row" data-sort-id="${c.id}"><button class="opt" data-act="edit-cat" data-id="${c.id}"><span class="tile">${icon(I[c.icon] || I.other, 18)}</span><span class="grow"><div class="li-title">${esc(c.name)}</div></span><span class="muted">${icon(I.edit, 16, 2)}</span></button>${dragHandle(c.name)}</div>`).join('')}</div>`, `<button class="iconbtn" data-act="new-cat-mgr" aria-label="新增分類">${icon('M12 5v14M5 12h14', 20, 2)}</button>`);
   }
   if (sh.kind === 'paybill') {
     const card = S.account(sh.id);
@@ -885,7 +890,7 @@ function render() {
   } else {
     form = null;
     if (path !== '/import') ui.imp = null;
-    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : viewHome();
+    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : viewHome();
   }
   renderSheet();
   if (path === '/me' || G.info().connected) G.preload();
@@ -1061,16 +1066,15 @@ document.addEventListener('click', (ev) => {
       if (!confirm('刪除這個專案？裡面的紀錄會保留，只是不再標示這個專案。')) return;
       S.deleteProject(id); ui.sheet = null; go('#/projects'); render();
     },
-    'sheet-catmgr'() { ui.sheet = { kind: 'catmgr', ckind: el.dataset.v || (form && form.mode === 'inc' ? 'inc' : 'exp') }; renderSheet(); },
-    'catmgr-kind'() { ui.sheet.ckind = el.dataset.v; renderSheet(); },
+    'catmgr-kind'() { ui.catKind = el.dataset.v; render(); },
     'edit-cat'() { const c = S.category(el.dataset.id); if (c) { ui.sheet = { kind: 'catform', id: c.id, ckind: c.kind, name: c.name, icon: c.icon, back: true }; renderSheet(); } },
-    'new-cat-mgr'() { ui.sheet = { kind: 'catform', id: null, ckind: ui.sheet.ckind, name: '', icon: 'star', back: true }; renderSheet(); },
+    'new-cat-mgr'() { ui.sheet = { kind: 'catform', id: null, ckind: ui.catKind || 'exp', name: '', icon: 'star', back: true }; renderSheet(); },
     'del-cat'() {
       const sh = ui.sheet;
       if (!confirm('確定刪除這個分類？')) return;
       S.deleteCategory(sh.id);
       if (form) { const left = S.getDb().categories.filter((c) => c.kind === sh.ckind); if (form.cat[sh.ckind] === sh.id) form.cat[sh.ckind] = left[0]?.id; }
-      ui.sheet = sh.back ? { kind: 'catmgr', ckind: sh.ckind } : null; render(); toast('已刪除分類');
+      ui.sheet = null; render(); toast('已刪除分類');
     },
     mode() { f.mode = el.dataset.v; f.err = ''; render(); },
     day() { f.date = addDays(f.date, Number(el.dataset.d)); render(); },
@@ -1113,7 +1117,7 @@ document.addEventListener('click', (ev) => {
       if (!name) return toast('請輸入分類名稱');
       if (sh.id) S.updateCategory(sh.id, { name, icon: sh.icon || 'other' });
       else { const c = S.addCategory({ kind: sh.ckind, name, icon: sh.icon || 'star' }); if (form && !sh.back) form.cat[c.kind] = c.id; }
-      ui.sheet = sh.back ? { kind: 'catmgr', ckind: sh.ckind } : null; render();
+      ui.sheet = null; render();
     },
     'draft-type'() { ui.sheet.draft.type = el.dataset.v; renderSheet(); },
     'draft-mode'() { ui.sheet.draft.storedMode = el.dataset.v; renderSheet(); },
