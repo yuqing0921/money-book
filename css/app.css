@@ -467,3 +467,19 @@ button.amount-main { width: 100%; background: none; border: 0; color: inherit; t
 /* 日期還沒到的「預計」紀錄 */
 .tag-plan { display: inline-block; font-size: 11px; font-weight: 700; color: var(--warn); background: var(--warn-soft); border-radius: 6px; padding: 0 5px; margin-right: 6px; line-height: 16px; }
 .amt.plan { opacity: .5; }
+
+/* 新增記帳：再記一筆、還沒選帳戶的提示 */
+.chipbtn.again { height: 44px; border-radius: 14px; border-color: var(--mark); color: var(--accent-text); font-weight: 700; padding: 0 12px; }
+.amt-card .chipbtn.need { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent-on-dark); color: var(--accent-on-dark); }
+.amt-card .chipbtn.need .ell { font-weight: 700; }
+/* 明細頁日曆：黑底白字（跟新增記帳的金額區塊同一種黑） */
+.card.homecal { background: var(--hero); color: #fff; }
+.card.homecal h2 { color: #fff; }
+.homecal .cal .wk { color: #A9AEB5; }
+.homecal .cal button { color: #fff; }
+.homecal .cal button.out { color: #A9AEB5; opacity: .6; }
+.homecal .cal button.has::after { background: var(--accent-on-dark); }
+.homecal .cal button.end.has::after { background: #fff; }
+.homecal .cal button.today i { box-shadow: inset 0 0 0 1.5px var(--accent-on-dark); }
+.homecal .cal button.end i { box-shadow: none; }
+.homecal .chipbtn.sm { background: rgba(255, 255, 255, .12); border-color: transparent; color: #fff; }
