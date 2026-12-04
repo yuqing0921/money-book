@@ -17,7 +17,8 @@ export const ACCOUNT_TYPES = {
   cash: { label: '現金' },
   card: { label: '信用卡' },
   bank: { label: '銀行帳戶' },
-  stored: { label: '儲值卡' }
+  stored: { label: '儲值卡' },
+  invest: { label: '證券帳戶' }   // 股票：餘額＝持股市值（股價由 Google 試算表的 GOOGLEFINANCE 更新）
 };
 
 export const CATEGORY_ICON_CHOICES = ['food', 'bus', 'shop', 'daily', 'fun', 'home', 'med', 'wallet', 'gift', 'chart', 'percent', 'star', 'cup', 'paw', 'book', 'plane', 'shirt', 'heart', 'phone', 'car', 'baby', 'other'];
@@ -31,6 +32,7 @@ export const ICONS = {
   med: 'M5 4h14v16H5zM12 8v8M8 12h8',
   other: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   wallet: 'M4 7h14a2 2 0 0 1 2 2v9H4zM4 7l11-3v3M16 13h2',
+  invest: 'M4 19h16M5 15l4-5 4 3 6-7M15 6h4v4',
   gift: 'M4 9h16v4H4zM5 13h14v7H5zM12 9v11M12 9c-2-4-6-4-6-1.5S10 9 12 9c2 0 6 0 6-1.5S14 5 12 9',
   chart: 'M4 20h16M7 16v-4M12 16V8M17 16v-7',
   star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
@@ -255,6 +257,8 @@ export function balances(until = today()) {
     const own = from && t.cur !== from.cur && from.cur === 'TWD' ? t.twd : t.amount;
     if (t.type === 'exp') add(t.acctId, -own * sign);
     else if (t.type === 'inc') add(t.acctId, own * sign);
+    else if (t.type === 'buy') add(t.acctId, -t.amount * sign);        // 買股票：從交割帳戶扣錢
+    else if (t.type === 'sell') add(t.toAcctId, t.amount);              // 賣股票：錢進交割帳戶
     else if (t.type === 'tr' || t.type === 'topup') {
       add(t.acctId, -t.amount * sign);
       const to = account(t.toAcctId);
@@ -263,10 +267,59 @@ export function balances(until = today()) {
       if (!(t.type === 'topup' && to && to.storedMode === 'spend')) add(t.toAcctId, inAmt * s2);
     }
   });
+  db.accounts.forEach((a) => { if (a.type === 'invest') bal[a.id] = investValue(a.id, until); });
   return bal;
 }
 
 // 這個日期落在哪個專案的期間內（要有開始日；沒填結束日＝還在進行）。照專案清單的順序，取第一個符合的。
 export function projectForDate(date) {
   return (db.projects || []).find((p) => p.start && p.start <= date && (!p.end || date <= p.end)) || null;
+}
+
+// ---------------- 股票 ----------------
+// 買進 {type:'buy', acctId: 交割帳戶, toAcctId: 證券帳戶, sym, sname, shares, price, fee, amount=成交金額+手續費}
+// 賣出 {type:'sell', acctId: 證券帳戶, toAcctId: 交割帳戶, sym, sname, shares, price, fee, tax, amount=成交金額-手續費-交易稅}
+export const isTrade = (t) => t.type === 'buy' || t.type === 'sell';
+export const tradeInvest = (t) => (t.type === 'buy' ? t.toAcctId : t.acctId);
+export const tradeCash = (t) => (t.type === 'buy' ? t.acctId : t.toAcctId);
+// 一些常見代號的中文名稱（帳單、試算表抓不到中文名稱時用）
+export const STOCK_NAMES = { '0050': '元大台灣50', '0056': '元大高股息', '006208': '富邦台50', '00692': '富邦公司治理', '00713': '元大台灣高息低波', '2330': '台積電', '2002': '中鋼', '2324': '仁寶' };
+export function stockName(sym) {
+  const p = (db.prices || {})[sym];
+  const last = db.tx.filter((t) => isTrade(t) && t.sym === sym && t.sname).pop();
+  return (last && last.sname) || STOCK_NAMES[sym] || (p && p.name) || '';
+}
+// 持股（照日期順序重算）：每一檔的股數、成本（含手續費）、已實現損益
+export function holdings(investId, until = today(), excludeId = null) {
+  const out = {};
+  db.tx.filter((t) => isTrade(t) && tradeInvest(t) === investId && t.date <= until && t.id !== excludeId)
+    .slice().sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || 0) - (b.createdAt || 0))
+    .forEach((t) => {
+      const h = out[t.sym] = out[t.sym] || { sym: t.sym, shares: 0, cost: 0, realized: 0, dividends: 0 };
+      if (t.type === 'buy') { h.shares += t.shares; h.cost += t.amount; }
+      else {
+        const avg = h.shares > 0 ? h.cost / h.shares : 0;
+        const n = Math.min(t.shares, h.shares);
+        h.realized += t.amount - avg * n;
+        h.cost -= avg * n; h.shares -= n;
+        if (h.shares <= 0) { h.shares = 0; h.cost = 0; }
+      }
+    });
+  return out;
+}
+export const priceOf = (sym) => (db.prices || {})[sym] || null;
+export function setPrices(map, at = Date.now()) {
+  db.prices = db.prices || {};
+  Object.entries(map).forEach(([sym, v]) => { db.prices[sym] = { ...(db.prices[sym] || {}), ...v, at: v.at || at }; });
+  save({ silent: true });
+}
+// 市值：有股價用股價，抓不到股價的先用成本算，總資產才不會突然少一塊
+export function investValue(investId, until = today()) {
+  return Object.values(holdings(investId, until)).reduce((s, h) => { const p = priceOf(h.sym); return s + (p && p.price > 0 ? h.shares * p.price : h.cost); }, 0);
+}
+// 目前所有證券帳戶持有的代號（更新股價用）
+export function heldSymbols() {
+  const set = new Set();
+  db.accounts.filter((a) => a.type === 'invest').forEach((a) => Object.values(holdings(a.id)).forEach((h) => { if (h.shares > 0) set.add(h.sym); }));
+  return [...set];
 }

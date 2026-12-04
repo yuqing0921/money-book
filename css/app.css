@@ -27,6 +27,8 @@
   --warn-soft: #FDEFD8;
   --danger: #B42318;
   --danger-line: #F1C7C2;
+  --up: #C62828;      /* 台股習慣：漲紅 */
+  --down: #1B7F4B;    /* 台股習慣：跌綠 */
   --late-bg: #FFF8F7;
   --disabled: #A9AEA6;
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -58,6 +60,8 @@
   --warn-soft: #3A2D14;
   --danger: #F2766B;
   --danger-line: #5C2C28;
+  --up: #FF7B72;
+  --down: #5ED39A;
   --late-bg: #2B1D1C;
   --disabled: #555B62;
   color-scheme: dark;
@@ -501,3 +505,10 @@ button.amount-main { width: 100%; background: none; border: 0; color: inherit; t
 /* 備註的高度會伸縮：畫面有空位就長到大約五行，擠的時候（刷外幣多一排匯率）縮到兩行，整頁還是剛好一個畫面 */
 .note-wrap { flex: 1000 1 68px; min-height: 68px; max-height: 140px; display: flex; }
 textarea.note-area { height: auto; flex: 1; min-height: 0; padding: 10px 14px; line-height: 1.5; resize: none; display: block; font-family: inherit; }
+
+/* 股票 */
+.seg.acct-types { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.seg.acct-types button { font-size: 13px; padding: 0 2px; }
+.hero .hero-grid .v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile.sym-tile { font-size: 10px; font-weight: 700; letter-spacing: -.3px; }
+.hero .v[style*='--up'], .hero .v[style*='--down'] { filter: brightness(1.35); }

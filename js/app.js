@@ -147,6 +147,12 @@ function txRow(t) {
     meta = S.acctLabel(a) + ' → ' + S.acctLabel(b);
     d = I.transfer; tileCls = 'tr'; amtCls = 'tr';
     amtText = money(t.amount, t.cur).replace(/^NT\$ /, '');
+  } else if (S.isTrade(t)) {
+    const nm = t.sname || S.stockName(t.sym);
+    title = t.title || (t.type === 'buy' ? '買進 ' : '賣出 ') + (nm || t.sym);
+    meta = `${t.sym}・${fmt(t.shares)} 股 × ${fmt(t.price, 2)}・${S.acctLabel(a)} → ${S.acctLabel(b)}`;
+    d = I.invest; tileCls = 'tr'; amtCls = 'tr';
+    amtText = (t.type === 'buy' ? '-' : '+') + fmt(t.amount);
   } else {
     title = t.title || t.note || ('儲值 ' + S.acctLabel(b));
     meta = S.acctLabel(a) + ' → ' + S.acctLabel(b) + (t.auto ? '・自動加值' : '');
@@ -793,10 +799,129 @@ function netWorthCard() {
   </section>`;
 }
 
+// ---------------- 股票 ----------------
+// 台股習慣：漲紅、跌綠
+const plColor = (v) => (v > 0 ? 'var(--up)' : v < 0 ? 'var(--down)' : 'inherit');
+const plText = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(Math.round(v)));
+const plPct = (v, base) => (base ? (v / base * 100).toFixed(1) + '%' : '');
+function investStats(a) {
+  const hs = Object.values(S.holdings(a.id));
+  let value = 0, cost = 0, realized = 0, missing = 0;
+  hs.forEach((h) => {
+    realized += h.realized;
+    if (h.shares <= 0) return;
+    const p = S.priceOf(h.sym);
+    cost += h.cost;
+    if (p && p.price > 0) value += h.shares * p.price; else { value += h.cost; missing++; }
+  });
+  return { hs, value, cost, realized, unreal: value - cost, missing };
+}
+// 帳戶頁那一列右邊：市值，下面小字是未實現損益
+function investRight(a) {
+  if (!ui.showBal) return `<b>${MASK}</b>`;
+  const st = investStats(a);
+  return `<b>${money(st.value)}</b>${st.cost ? `<div class="small" style="color:${plColor(st.unreal)}">${plText(st.unreal)}（${plPct(st.unreal, st.cost)}）</div>` : ''}`;
+}
+function priceAge() {
+  const at = G.pricesAt();
+  if (!at) return '還沒抓過股價';
+  const d = new Date(at);
+  return '股價更新：' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+function viewInvest(a) {
+  const db = S.getDb();
+  const show = ui.showBal;
+  const st = investStats(a);
+  const list = db.tx.filter((t) => S.isTrade(t) && S.tradeInvest(t) === a.id);
+  const eye = show ? 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' : 'M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.5 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2';
+  const m = (v) => (show ? money(v) : MASK);
+  const held = st.hs.filter((h) => h.shares > 0).sort((x, y) => x.sym.localeCompare(y.sym));
+  const rows = held.map((h) => {
+    const p = S.priceOf(h.sym); const ok = p && p.price > 0;
+    const value = ok ? h.shares * p.price : h.cost, pl = value - h.cost;
+    const nm = S.stockName(h.sym);
+    return `<button class="list-item" data-act="sheet-price" data-v="${esc(h.sym)}" data-id="${a.id}" aria-haspopup="dialog">
+      <span class="tile tr sym-tile">${esc(h.sym)}</span>
+      <span class="grow"><div class="li-title">${esc(nm || h.sym)}</div>
+        <div class="li-meta">${fmt(h.shares)} 股・均價 ${fmt(h.cost / h.shares, 2)}</div>
+        <div class="li-meta">${ok ? '現價 ' + fmt(p.price, 2) + (p.src === 'manual' ? '（手動填的）' : '') : '<span style="color:var(--warn)">查不到股價，點這裡填</span>'}</div></span>
+      <span style="text-align:right;white-space:nowrap;flex-shrink:0"><b>${m(value)}</b>${ok && show ? `<div class="small" style="color:${plColor(pl)}">${plText(pl)}（${plPct(pl, h.cost)}）</div>` : ''}</span></button>`;
+  }).join('');
+  return `<main class="screen">
+    <div class="sticky"><div class="topbar"><a class="iconbtn" href="#/accounts" aria-label="返回帳戶">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1 style="flex:1;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.acctLabel(a))}</h1>
+        <div class="row" style="gap:6px"><button class="iconbtn" data-act="sheet-editacct" data-id="${a.id}" aria-label="編輯帳戶" aria-haspopup="dialog">${icon(I.edit, 20, 2)}</button><button class="iconbtn" data-act="swipe-del-acct" data-id="${a.id}" aria-label="刪除帳戶">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button></div></div>
+      <div class="hero compact">
+        <div><div class="row" style="justify-content:space-between"><div class="label">股票市值</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div>
+          <div class="big">${m(st.value)}</div><div class="label" style="margin-top:2px">${esc(priceAge())}${st.missing ? `・${st.missing} 檔查不到股價，先用成本算` : ''}</div></div>
+        <div class="hero-grid">
+          <div><div class="label">未實現損益${show && st.cost ? '　' + (st.unreal > 0 ? '+' : '') + plPct(st.unreal, st.cost) : ''}</div><div class="v" style="color:${show ? plColor(st.unreal) : '#fff'}">${show ? plText(st.unreal) : MASK}</div></div>
+          <div><div class="label">已實現損益</div><div class="v" style="color:${show ? plColor(st.realized) : '#fff'}">${show ? plText(st.realized) : MASK}</div></div>
+        </div>
+      </div>
+      <div class="row" style="gap:8px"><button class="btn" style="flex:1;height:44px" data-act="trade-new" data-v="buy" data-id="${a.id}">買進</button><button class="btn secondary" style="flex:1;height:44px" data-act="trade-new" data-v="sell" data-id="${a.id}" ${held.length ? '' : 'disabled'}>賣出</button>
+        <button class="iconbtn" data-act="prices-refresh" aria-label="更新股價">${icon('M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5', 20, 2)}</button></div>
+    </div>
+    ${held.length ? `<section><div class="section-head"><h2>持股</h2><span class="small muted">${held.length} 檔・成本 ${show ? fmt(Math.round(st.cost)) : MASK}</span></div><div class="card">${rows}</div></section>` : ''}
+    ${list.length ? '<div class="section-head" style="margin:4px 4px -8px"><h2>買賣紀錄</h2></div>' + dayGroups(list) : `<div class="empty">還沒有股票紀錄。<br>按上面的「買進」記第一筆，股數和成本之後都會自動算。</div>`}
+  </main>${tabbar('accounts')}`;
+}
+// 買賣股票的表單內容。t：要編輯的那筆
+function tradeDraft(type, investId, t) {
+  const db = S.getDb(); const inv = S.account(investId);
+  const d = { kind: 'trade', id: null, type, invest: investId, cash: (inv && inv.payAcctId) || (db.accounts.find((x) => x.type === 'bank') || {}).id || '', date: todayISO(), sym: '', sname: '', shares: '', price: '', fee: '', tax: '', feeTouched: false, taxTouched: false, note: '' };
+  if (t) Object.assign(d, { id: t.id, type: t.type, invest: S.tradeInvest(t), cash: S.tradeCash(t), date: t.date, sym: t.sym, sname: t.sname || '', shares: String(t.shares), price: String(t.price), fee: String(t.fee || 0), tax: String(t.tax || 0), feeTouched: true, taxTouched: true, note: t.note || '' });
+  return d;
+}
+function openTradeFor(id, copy = false) {
+  const t = S.getDb().tx.find((x) => x.id === id);
+  if (!t || !S.isTrade(t)) return false;
+  closeSwipe();
+  ui.sheet = tradeDraft(t.type, S.tradeInvest(t), t);
+  if (copy) { ui.sheet.id = null; ui.sheet.date = todayISO(); }
+  renderSheet();
+  return true;
+}
+// 手續費＝成交金額×費率，無條件捨去，不到最低手續費就收最低；交易稅：00 開頭（ETF）0.1%，其他股票 0.3%，賣出才收
+function tradeCalc(sh) {
+  const inv = S.account(sh.invest) || {};
+  const shares = Number(String(sh.shares).replace(/,/g, '')) || 0, price = Number(String(sh.price).replace(/,/g, '')) || 0, gross = shares * price;
+  const rate = (inv.brokerRate ?? 0.1425) / 100, min = inv.minFee ?? 20;
+  const autoFee = gross > 0 ? Math.max(min, Math.floor(gross * rate + 1e-6)) : 0;   // +1e-6：避免 80000×0.001425 算成 113.9999
+  const autoTax = sh.type === 'sell' && gross > 0 ? Math.floor(gross * (/^00/.test(sh.sym) ? 0.001 : 0.003) + 1e-6) : 0;
+  const fee = sh.feeTouched ? Number(sh.fee) || 0 : autoFee;
+  const tax = sh.type === 'sell' ? (sh.taxTouched ? Number(sh.tax) || 0 : autoTax) : 0;
+  const total = sh.type === 'buy' ? gross + fee : gross - fee - tax;
+  return { shares, price, gross, fee, tax, total };
+}
+function tradeTotalText(sh) { const c = tradeCalc(sh); return c.gross ? `成交 ${fmt(c.gross, 2)}　${sh.type === 'buy' ? '共付' : '實收'} NT$ ${fmt(Math.round(c.total))}` : '填股數和成交價後會自動算手續費和總金額'; }
+function saveTrade() {
+  const sh = ui.sheet; const c = tradeCalc(sh);
+  const sym = String(sh.sym || '').trim().toUpperCase();
+  if (!sym) return toast('請填股票代號');
+  if (!(c.shares > 0)) return toast('請填股數');
+  if (sh.price === '' || !(c.price >= 0)) return toast('請填成交價');
+  if (!S.account(sh.cash)) return toast('請選交割帳戶');
+  if (sh.type === 'sell') {
+    const h = S.holdings(sh.invest, sh.date, sh.id)[sym];
+    if (!h || h.shares < c.shares) return toast(`${md(sh.date)} 那天只持有 ${fmt(h ? h.shares : 0)} 股 ${sym}，不夠賣`);
+  }
+  const old = sh.id && S.getDb().tx.find((x) => x.id === sh.id);
+  const t = { id: sh.id || S.newId(), type: sh.type, date: sh.date, sym, sname: (sh.sname || '').trim() || S.stockName(sym) || '', shares: c.shares, price: c.price, fee: c.fee, tax: c.tax,
+    amount: Math.round(c.total), twd: Math.round(c.total), cur: 'TWD', note: (sh.note || '').trim(), createdAt: old ? old.createdAt : Date.now(), source: 'manual',
+    acctId: sh.type === 'buy' ? sh.cash : sh.invest, toAcctId: sh.type === 'buy' ? sh.invest : sh.cash };
+  if (S.upsertTx(t)) {
+    const known = S.priceOf(sym) && S.priceOf(sym).price > 0;
+    ui.sheet = null; render();
+    toast((sh.id ? '已更新' : sh.type === 'buy' ? '已記下買進' : '已記下賣出') + (known || !G.info().connected ? '' : '，正在抓股價'));
+    G.autoPrices(() => render(), true);
+  }
+}
+
 // ---------------- 帳戶：某個帳戶的進出明細 ----------------
 function viewAccount(id) {
   const a = S.account(id);
   if (!a) return viewAccounts();
+  if (a.type === 'invest') return viewInvest(a);
   const db = S.getDb(); const bal = S.balances()[a.id] || 0;
   const list = db.tx.filter((t) => t.acctId === id || t.toAcctId === id);
   const noBal = a.type === 'stored' && a.storedMode === 'spend';
@@ -818,8 +943,8 @@ function viewAccount(id) {
 // ---------------- 帳戶 ----------------
 function viewAccounts() {
   const db = S.getDb(); const bal = S.balances();
-  // 顯示順序：現金 → 銀行帳戶 → 信用卡 → 儲值卡
-  const groups = ['cash', 'bank', 'card', 'stored'].map((type) => [type, S.ACCOUNT_TYPES[type]]).map(([type, meta]) => {
+  // 顯示順序：現金 → 銀行帳戶 → 證券帳戶 → 信用卡 → 儲值卡
+  const groups = ['cash', 'bank', 'invest', 'card', 'stored'].map((type) => [type, S.ACCOUNT_TYPES[type]]).map(([type, meta]) => {
     const list = db.accounts.filter((a) => a.type === type);
     if (!list.length) return '';
     return `<section><div class="section-head"><h2>${meta.label}</h2></div><div class="card" data-sort="accounts">
@@ -828,13 +953,15 @@ function viewAccounts() {
           <button class="sa-del" data-act="swipe-del-acct" data-id="${a.id}" tabindex="-1" aria-label="刪除 ${esc(S.acctLabel(a))}">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>
         </div><button class="list-item swipe-main" data-act="open-acct" data-id="${a.id}">${accountTile(a)}
         <span class="grow"><div class="li-title">${esc(S.acctLabel(a))}</div><div class="li-meta">${S.cur(a.cur).name} ${a.cur}${type === 'card' && a.closingDay ? '・' + a.closingDay + ' 日結帳' : ''}${type === 'card' && a.dueDay ? '・' + a.dueDay + ' 日繳款' : ''}${type === 'card' && S.account(a.payAcctId) ? '・扣 ' + esc(S.acctLabel(S.account(a.payAcctId))) : ''}${type === 'stored' ? '・' + ((a.storedMode || 'track') === 'track' ? '逐筆記帳' : '儲值即支出') : ''}</div></span>
-        <span style="text-align:right;white-space:nowrap;flex-shrink:0">${type === 'card' ? `<div class="small muted">待繳</div><b>${ui.showBal ? money(bal[a.id], a.cur) : MASK}</b>` : (type === 'stored' && a.storedMode === 'spend') ? '<span class="small muted">不追蹤餘額</span>' : `<b>${ui.showBal ? (bal[a.id] < 0 ? '-' : '') + money(bal[a.id], a.cur) : MASK}</b>`}</span>
+        <span style="text-align:right;white-space:nowrap;flex-shrink:0">${type === 'invest' ? investRight(a) : type === 'card' ? `<div class="small muted">待繳</div><b>${ui.showBal ? money(bal[a.id], a.cur) : MASK}</b>` : (type === 'stored' && a.storedMode === 'spend') ? '<span class="small muted">不追蹤餘額</span>' : `<b>${ui.showBal ? (bal[a.id] < 0 ? '-' : '') + money(bal[a.id], a.cur) : MASK}</b>`}</span>
       </button></div>${list.length > 1 ? dragHandle(S.acctLabel(a)) : ''}</div>`).join('')}</div></section>`;
   }).join('');
   // 換算成新台幣加總：可用金額 = 現金＋銀行＋儲值卡；負債 = 信用卡待繳
-  let avail = 0, debt = 0, foreign = false;
+  let avail = 0, debt = 0, foreign = false, invest = 0;
+  const hasInvest = db.accounts.some((a) => a.type === 'invest');
   db.accounts.forEach((a) => {
     if (a.type === 'stored' && a.storedMode === 'spend') return;
+    if (a.type === 'invest') { invest += bal[a.id] || 0; return; }   // 股票另外算，不算「可用金額」
     if (a.cur !== 'TWD') foreign = true;
     const twd = (bal[a.id] || 0) * (a.cur === 'TWD' ? 1 : S.rateFor(a.cur, 'TWD'));
     if (a.type === 'card') debt += twd; else avail += twd;
@@ -851,6 +978,8 @@ function viewAccounts() {
       <div class="hero-grid">
         <div><div class="label">信用卡負債</div><div class="v" style="color:${show && debt > 0 ? '#F5A97F' : '#fff'}">${amt(debt)}</div></div>
         <div><div class="label">扣掉卡債後</div><div class="v" style="color:${!show ? '#fff' : net < 0 ? '#F5A97F' : 'var(--accent-on-dark)'}">${amt(net)}</div></div>
+        ${hasInvest ? `<div><div class="label">股票市值</div><div class="v">${amt(invest)}</div></div>
+        <div><div class="label">淨資產（含股票）</div><div class="v" style="color:${!show ? '#fff' : net + invest < 0 ? '#F5A97F' : 'var(--accent-on-dark)'}">${amt(net + invest)}</div></div>` : ''}
       </div>
       ${foreign ? '<div class="label">外幣帳戶用最近一次記帳的匯率換算成新台幣。</div>' : ''}
     </div></div>
@@ -1112,7 +1241,7 @@ function sheetHtml() {
   if (sh.kind === 'acct') {
     const title = { main: '選擇帳戶', trfrom: '選擇轉出帳戶', trto: '選擇轉入帳戶', tufrom: '選擇付款帳戶', tuto: '選擇儲值卡' }[sh.target];
     const sel = { main: form.acct, trfrom: form.trFrom, trto: form.trTo, tufrom: form.tuFrom, tuto: form.tuTo }[sh.target];
-    let types = Object.keys(S.ACCOUNT_TYPES);
+    let types = Object.keys(S.ACCOUNT_TYPES).filter((x) => x !== 'invest');   // 證券帳戶只用在買賣股票
     if (sh.target === 'tuto') types = ['stored'];
     if (sh.target === 'tufrom') types = ['card', 'bank', 'cash'];
     const body = types.map((type) => {
@@ -1147,6 +1276,35 @@ function sheetHtml() {
       ${from && from.cur !== card.cur ? `<p class="small muted" style="padding:0 4px;line-height:1.5">這個帳戶是 ${from.cur}，會用最近的匯率換算扣款金額，記下後可以再進去改。</p>` : ''}
       <p class="small muted" style="padding:0 4px;line-height:1.5">會記成一筆「轉帳」，不算支出。金額或日期跟實際不一樣的話，在這裡先改好。</p>
       <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-paybill">記下</button></div>`);
+  }
+  if (sh.kind === 'trade') {
+    const invs = db.accounts.filter((x) => x.type === 'invest');
+    const cashes = db.accounts.filter((x) => x.type === 'bank' || x.type === 'cash');
+    const c = tradeCalc(sh);
+    return wrap(sh.id ? '編輯股票紀錄' : sh.type === 'buy' ? '買進股票' : '賣出股票', `
+      ${sh.id ? '' : `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="買進或賣出"><button data-act="trade-type" data-v="buy" aria-pressed="${sh.type === 'buy'}">買進</button><button data-act="trade-type" data-v="sell" aria-pressed="${sh.type === 'sell'}">賣出</button></div>`}
+      <div class="btn-row"><div><label for="tsym" class="form-label">股票代號</label><input id="tsym" class="field" placeholder="例如 0050" autocapitalize="characters" autocomplete="off" value="${esc(sh.sym)}" data-in="trade-sym" maxlength="8"></div>
+        <div><label for="tdate" class="form-label">成交日</label><input id="tdate" class="field" type="date" value="${sh.date}" data-in="trade-date"></div></div>
+      <div><label for="tname" class="form-label">名稱（可不填）</label><input id="tname" class="field" placeholder="例如 元大台灣50" value="${esc(sh.sname)}" data-in="trade-sname" maxlength="20"></div>
+      <div class="btn-row"><div><label for="tshares" class="form-label">股數</label><input id="tshares" class="field" inputmode="numeric" placeholder="一張＝1000 股" value="${esc(sh.shares)}" data-in="trade-shares"></div>
+        <div><label for="tprice" class="form-label">成交價</label><input id="tprice" class="field" inputmode="decimal" placeholder="例如 150.5" value="${esc(sh.price)}" data-in="trade-price"></div></div>
+      <div class="btn-row"><div><label for="tfee" class="form-label">手續費</label><input id="tfee" class="field" inputmode="numeric" value="${sh.feeTouched ? esc(sh.fee) : c.fee || ''}" data-in="trade-fee"></div>
+        ${sh.type === 'sell' ? `<div><label for="ttax" class="form-label">交易稅</label><input id="ttax" class="field" inputmode="numeric" value="${sh.taxTouched ? esc(sh.tax) : c.tax || ''}" data-in="trade-tax"></div>` : '<div></div>'}</div>
+      <div><label for="tcash" class="form-label">${sh.type === 'buy' ? '從哪個帳戶扣款' : '錢進哪個帳戶'}</label><select id="tcash" class="field" data-in="trade-cash">${cashes.map((x) => `<option value="${x.id}" ${sh.cash === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}</option>`).join('')}</select></div>
+      ${invs.length > 1 ? `<div><label for="tinv" class="form-label">證券帳戶</label><select id="tinv" class="field" data-in="trade-invest">${invs.map((x) => `<option value="${x.id}" ${sh.invest === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}</option>`).join('')}</select></div>` : ''}
+      <p class="small" style="margin:0;padding:0 4px" aria-live="polite"><b class="trade-total">${tradeTotalText(sh)}</b></p>
+      <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-trade">${sh.id ? '儲存' : '記下'}</button></div>
+      ${sh.id ? '<button class="btn danger" data-act="del-trade">刪除這筆</button>' : ''}`);
+  }
+  if (sh.kind === 'price') {
+    const p = S.priceOf(sh.sym);
+    const nm = S.stockName(sh.sym);
+    const ok = p && p.price > 0;
+    return wrap(`${sh.sym}${nm ? ' ' + nm : ''}`, `
+      <p class="small muted" style="margin:0;padding:0 4px;line-height:1.6">${ok && !p.missing ? `目前股價 ${fmt(p.price, 2)}（${p.src === 'manual' ? '手動填的' : '從 Google 抓的'}）。` : 'Google 查不到這一檔的股價。'}有開 Google 同步的話，打開帳戶頁時每 20 分鐘會自動更新一次。查不到的可以在下面自己填，之後抓到會改用抓到的。</p>
+      <div><label for="pman" class="form-label">手動填股價</label><input id="pman" class="field" inputmode="decimal" placeholder="例如 25.3" value="${esc(sh.val ?? (ok ? p.price : ''))}" data-in="price-val"></div>
+      <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-price">儲存股價</button></div>
+      <div class="btn-row"><button class="btn secondary" data-act="trade-new" data-v="buy" data-id="${esc(sh.invest || '')}" data-sym="${esc(sh.sym)}">買進這一檔</button><button class="btn secondary" data-act="trade-new" data-v="sell" data-id="${esc(sh.invest || '')}" data-sym="${esc(sh.sym)}">賣出這一檔</button></div>`);
   }
   if (sh.kind === 'photosrc') {
     const opt = (label, hint, d, capture) => `<label class="opt" style="position:relative;overflow:hidden"><span class="tile">${icon(d, 20)}</span><span class="grow"><div class="li-title">${label}</div><div class="li-meta">${hint}</div></span>
@@ -1202,15 +1360,19 @@ function sheetHtml() {
     const v = sh.draft;
     const inUse = a && S.accountInUse(a.id);
     return wrap(a ? '編輯帳戶' : '新增帳戶', `
-      ${a ? '' : `<div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))" role="radiogroup" aria-label="帳戶類別">${Object.entries(S.ACCOUNT_TYPES).map(([k, m]) => `<button role="radio" aria-checked="${v.type === k}" data-act="draft-type" data-v="${k}">${m.label}</button>`).join('')}</div>`}
-      <div><label for="aname" class="form-label">帳戶名稱</label><input id="aname" class="field" maxlength="12" placeholder="${{ cash: '例如：零錢包', card: '例如：○○銀行 回饋卡', bank: '例如：○○銀行 活存', stored: '例如：悠遊卡、LINE Pay Money' }[v.type]}" value="${esc(v.name)}" data-in="draft-name"></div>
-      <div><label for="acur" class="form-label">幣別</label><select id="acur" class="field" data-in="draft-cur" ${inUse ? 'disabled' : ''}>${S.CURRENCIES.map((c) => `<option value="${c.code}" ${v.cur === c.code ? 'selected' : ''}>${c.name} ${c.code}</option>`).join('')}</select></div>
+      ${a ? '' : `<div class="seg acct-types" role="radiogroup" aria-label="帳戶類別">${Object.entries(S.ACCOUNT_TYPES).map(([k, m]) => `<button role="radio" aria-checked="${v.type === k}" data-act="draft-type" data-v="${k}">${m.label}</button>`).join('')}</div>`}
+      <div><label for="aname" class="form-label">帳戶名稱</label><input id="aname" class="field" maxlength="12" placeholder="${{ cash: '例如：零錢包', card: '例如：○○銀行 回饋卡', bank: '例如：○○銀行 活存', stored: '例如：悠遊卡、LINE Pay Money', invest: '例如：元大證券' }[v.type]}" value="${esc(v.name)}" data-in="draft-name"></div>
+      ${v.type === 'invest' ? `<div><label for="apay2" class="form-label">交割帳戶（買股票扣款、賣股票入帳的帳戶）</label><select id="apay2" class="field" data-in="draft-pay">${db.accounts.filter((x) => x.type === 'bank' || x.type === 'cash').map((x) => `<option value="${x.id}" ${v.payAcctId === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}</option>`).join('')}</select></div>
+        <div class="btn-row"><div><label for="arate" class="form-label">手續費率（%）</label><input id="arate" class="field" inputmode="decimal" placeholder="0.1425" value="${esc(v.brokerRate ?? 0.1425)}" data-in="draft-brate"></div>
+          <div><label for="amin" class="form-label">最低手續費</label><input id="amin" class="field" inputmode="numeric" placeholder="20" value="${esc(v.minFee ?? 20)}" data-in="draft-minfee"></div></div>
+        <p class="small muted" style="padding:0 4px;margin:-4px 0 0;line-height:1.5">有手續費折扣的話，例如 6 折就填 0.0855。股價會從你的 Google 試算表自動更新，要先在設定開 Google 同步。</p>` : `
+      <div><label for="acur" class="form-label">幣別</label><select id="acur" class="field" data-in="draft-cur" ${inUse ? 'disabled' : ''}>${S.CURRENCIES.map((c) => `<option value="${c.code}" ${v.cur === c.code ? 'selected' : ''}>${c.name} ${c.code}</option>`).join('')}</select></div>`}
       ${v.type === 'card' ? `<div class="btn-row"><div><label for="aclose" class="form-label">每月結帳日</label><input id="aclose" class="field" inputmode="numeric" placeholder="例如 15" value="${esc(v.closingDay || '')}" data-in="draft-close"></div>
           <div><label for="adue" class="form-label">每月繳款日</label><input id="adue" class="field" inputmode="numeric" placeholder="例如 3" value="${esc(v.dueDay || '')}" data-in="draft-due"></div></div>
-        <div><label for="apay" class="form-label">扣款帳戶</label><select id="apay" class="field" data-in="draft-pay"><option value="">不指定</option>${db.accounts.filter((x) => x.type !== 'card' && x.type !== 'stored' && x.id !== sh.id).map((x) => `<option value="${x.id}" ${v.payAcctId === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}（${x.cur}）</option>`).join('')}</select></div>
+        <div><label for="apay" class="form-label">扣款帳戶</label><select id="apay" class="field" data-in="draft-pay"><option value="">不指定</option>${db.accounts.filter((x) => x.type !== 'card' && x.type !== 'stored' && x.type !== 'invest' && x.id !== sh.id).map((x) => `<option value="${x.id}" ${v.payAcctId === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}（${x.cur}）</option>`).join('')}</select></div>
         <button class="switch" role="switch" aria-checked="${!!v.autoPay}" data-act="draft-autopay"><span class="grow"><b style="font-size:14px;font-weight:500">自動扣款</b><div class="small muted">繳款日會從上面的帳戶自動扣；遇假日順延，實際日期在確認時可以改</div></span><span class="knob"></span></button>
         <div><label for="afee" class="form-label">國外交易手續費（%）</label><input id="afee" class="field" inputmode="decimal" placeholder="1.5" value="${esc(v.feeRate ?? 1.5)}" data-in="draft-fee"><p class="small muted" style="padding:4px 4px 0;line-height:1.5">刷外幣時會自動多記一筆手續費。卡片免手續費就填 0。</p></div>`
-        : `<div><label for="ainit" class="form-label">期初餘額</label><input id="ainit" class="field" inputmode="decimal" value="${esc(v.init || 0)}" data-in="draft-init"></div>`}
+        : v.type === 'invest' ? '' : `<div><label for="ainit" class="form-label">期初餘額</label><input id="ainit" class="field" inputmode="decimal" value="${esc(v.init || 0)}" data-in="draft-init"></div>`}
       ${v.type === 'stored' ? `<div><span class="form-label">花費怎麼記</span><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="radiogroup"><button role="radio" aria-checked="${(v.storedMode || 'track') === 'track'}" data-act="draft-mode" data-v="track">逐筆記帳</button><button role="radio" aria-checked="${v.storedMode === 'spend'}" data-act="draft-mode" data-v="spend">儲值即支出</button></div></div>` : ''}
       <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-acct">${a ? '儲存' : '新增'}</button></div>
       ${a ? (inUse ? '<p class="small muted" style="padding:0 4px">這個帳戶有紀錄，不能刪除，也不能改幣別。</p>' : '<button class="btn danger" data-act="del-acct">刪除這個帳戶</button>') : ''}`);
@@ -1254,6 +1416,7 @@ function render() {
     $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
   }
   if (path !== '/add') lastPath = path;
+  if (path === '/accounts' || path === '/account') G.autoPrices(() => { const p = route().path; if ((p === '/accounts' || p === '/account') && !ui.sheet) render(); });
   renderSheet();
   if (path === '/me' || G.info().connected) G.preload();
 }
@@ -1446,10 +1609,10 @@ document.addEventListener('click', (ev) => {
     'day-nav'() { if (!ui.day) return; ui.day = addDays(ui.day, Number(el.dataset.d)); ui.month = ui.day.slice(0, 7); window.scrollTo(0, 0); render(); },
     'cal-today'() { ui.day = todayISO(); ui.month = ui.day.slice(0, 7); render(); },
     'cal-toggle'() { ui.calOpen = !ui.calOpen; render(); },
-    edit() { form = null; go('#/add?id=' + el.dataset.id); },
+    edit() { if (openTradeFor(el.dataset.id)) return; form = null; go('#/add?id=' + el.dataset.id); },
     'toggle-fee'() { f.fee = !f.fee; render(); },
-    'swipe-edit'() { form = null; go('#/add?id=' + el.dataset.id); },
-    'swipe-copy'() { form = null; go('#/add?copy=' + el.dataset.id); },
+    'swipe-edit'() { if (openTradeFor(el.dataset.id)) return; form = null; go('#/add?id=' + el.dataset.id); },
+    'swipe-copy'() { if (openTradeFor(el.dataset.id, true)) return; form = null; go('#/add?copy=' + el.dataset.id); },
     'copy-tx'() { const id = f.id; form = null; go('#/add?copy=' + id); },
     'swipe-del'() {
       const linked = S.linkedOf(el.dataset.id).length;
@@ -1550,6 +1713,33 @@ document.addEventListener('click', (ev) => {
     'sheet-newacct'() { const back = ui.sheet && ui.sheet.kind === 'acct' ? ui.sheet : null; ui.sheet = { kind: 'acctform', id: null, back, draft: { type: back && back.target === 'tuto' ? 'stored' : 'cash', name: '', cur: 'TWD', init: 0, storedMode: 'track' } }; renderSheet(); },
     'stat-cat'() { go('#/statcat?id=' + encodeURIComponent(el.dataset.id)); },
     'open-acct'() { go('#/account?id=' + el.dataset.id); },
+    'trade-new'() {
+      const invId = el.dataset.id || (S.getDb().accounts.find((x) => x.type === 'invest') || {}).id;
+      if (!invId) return toast('先到帳戶新增一個「證券帳戶」');
+      ui.sheet = tradeDraft(el.dataset.v || 'buy', invId);
+      if (el.dataset.sym) { ui.sheet.sym = el.dataset.sym; ui.sheet.sname = S.stockName(el.dataset.sym); }
+      renderSheet();
+    },
+    'trade-type'() { ui.sheet.type = el.dataset.v; ui.sheet.taxTouched = false; renderSheet(); },
+    'save-trade'() { saveTrade(); },
+    'del-trade'() { if (!confirm('確定刪除這筆股票紀錄？')) return; S.deleteTx(ui.sheet.id); ui.sheet = null; render(); toast('已刪除'); },
+    'sheet-price'() { ui.sheet = { kind: 'price', sym: el.dataset.v, invest: el.dataset.id }; renderSheet(); },
+    'save-price'() {
+      const v = parseFloat(String(ui.sheet.val ?? '').replace(/,/g, ''));
+      if (!(v > 0)) return toast('請填股價');
+      S.setPrices({ [ui.sheet.sym]: { price: v, src: 'manual', missing: false } }); ui.sheet = null; render(); toast('已更新股價');
+    },
+    async 'prices-refresh'() {
+      if (!G.info().connected) return toast('自動抓股價要先在「設定」開 Google 同步。也可以點持股自己填股價');
+      if (!S.heldSymbols().length) return toast('還沒有持股');
+      toast('正在從 Google 試算表抓股價…');
+      try {
+        const r = await G.refreshPrices();
+        const miss = Object.values(r || {}).filter((x) => x.missing).length;
+        render(); toast(miss ? `已更新，有 ${miss} 檔查不到股價` : '股價已更新');
+      } catch (e) { toast('抓股價失敗：' + (e.message || e)); }
+    },
+
     'swipe-del-acct'() {
       const id = el.dataset.id;
       if (S.accountInUse(id)) { closeSwipe(); return toast('這個帳戶有紀錄，不能刪除'); }
@@ -1610,6 +1800,12 @@ document.addEventListener('click', (ev) => {
         data.autoPay = !!v.autoPay;
       }
       if (v.type === 'stored') data.storedMode = v.storedMode || 'track';
+      if (v.type === 'invest') {
+        data.cur = 'TWD'; data.init = 0;
+        data.payAcctId = v.payAcctId && S.account(v.payAcctId) ? v.payAcctId : (S.getDb().accounts.find((x) => x.type === 'bank') || {}).id || '';
+        const br = parseFloat(v.brokerRate); data.brokerRate = br >= 0 && br <= 1 ? br : 0.1425;
+        const mf = parseFloat(v.minFee); data.minFee = mf >= 0 ? mf : 20;
+      }
       if (sh.id) { S.updateAccount(sh.id, data); ui.sheet = null; render(); toast('已儲存'); return; }
       const a = S.addAccount(data);
       if (form && sh.back) {
@@ -1680,6 +1876,26 @@ document.addEventListener('input', (ev) => {
   else if (k === 'draft-close') ui.sheet.draft.closingDay = el.value;
   else if (k === 'draft-due') ui.sheet.draft.dueDay = el.value;
   else if (k === 'draft-fee') ui.sheet.draft.feeRate = el.value;
+  else if (k === 'draft-brate') ui.sheet.draft.brokerRate = el.value;
+  else if (k === 'price-val') ui.sheet.val = el.value;
+  else if (k.startsWith('trade-')) {
+    const sh = ui.sheet, key = k.slice(6);
+    if (key === 'sym') {
+      const wasAuto = !sh.sname || sh.sname === S.stockName(String(sh.sym || '').trim().toUpperCase());
+      sh.sym = el.value.trim().toUpperCase();
+      if (wasAuto) { sh.sname = S.stockName(sh.sym); const n = $sheet.querySelector('#tname'); if (n) n.value = sh.sname; }
+    } else if (key === 'fee') { sh.fee = el.value; sh.feeTouched = el.value !== ''; }
+    else if (key === 'tax') { sh.tax = el.value; sh.taxTouched = el.value !== ''; }
+    else sh[key] = el.value;
+    if (key === 'invest') { renderSheet(); return; }
+    // 只更新算出來的那幾格，不重畫整個表單（重畫會讓正在打字的格子跳掉）
+    const c = tradeCalc(sh);
+    const fe = $sheet.querySelector('#tfee'); if (fe && !sh.feeTouched && document.activeElement !== fe) fe.value = c.fee || '';
+    const tx = $sheet.querySelector('#ttax'); if (tx && !sh.taxTouched && document.activeElement !== tx) tx.value = c.tax || '';
+    const tt = $sheet.querySelector('.trade-total'); if (tt) tt.textContent = tradeTotalText(sh);
+  }
+
+  else if (k === 'draft-minfee') ui.sheet.draft.minFee = el.value;
   else if (k === 'pay-amt') ui.sheet.amount = el.value;
   else if (k === 'g-clientid') { G.setClientId(el.value); const b = document.querySelector('[data-act="g-connect"]'); if (b) b.disabled = !el.value.trim(); }
   else if (k === 'budget') { S.getDb().settings.budget = Number(el.value.replace(/[^\d]/g, '')) || 0; S.save(); }

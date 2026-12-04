@@ -15,10 +15,12 @@ const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 
-const TYPE_NAME = { exp: '支出', inc: '收入', tr: '轉帳', topup: '儲值' };
-const TYPE_ID = { 支出: 'exp', 收入: 'inc', 轉帳: 'tr', 儲值: 'topup' };
-const ACCT_NAME = { cash: '現金', card: '信用卡', bank: '銀行帳戶', stored: '儲值卡' };
-const ACCT_ID = { 現金: 'cash', 信用卡: 'card', 銀行帳戶: 'bank', 儲值卡: 'stored' };
+const TYPE_NAME = { exp: '支出', inc: '收入', tr: '轉帳', topup: '儲值', buy: '買股', sell: '賣股' };
+const TYPE_ID = { 支出: 'exp', 收入: 'inc', 轉帳: 'tr', 儲值: 'topup', 買股: 'buy', 賣股: 'sell' };
+const ACCT_NAME = { cash: '現金', card: '信用卡', bank: '銀行帳戶', stored: '儲值卡', invest: '證券帳戶' };
+const ACCT_ID = { 現金: 'cash', 信用卡: 'card', 銀行帳戶: 'bank', 儲值卡: 'stored', 證券帳戶: 'invest' };
+// 股價分頁：每次更新股價時由 App 寫入代號和 GOOGLEFINANCE 公式，再把算出來的股價讀回來（不在整份覆蓋的範圍裡）
+const PRICE_TAB = '股價';
 
 let st = load();
 // status: off（沒連線）/ idle（已同步）/ pending（有變更等同步）/ syncing / need-login / conflict / error
@@ -177,9 +179,9 @@ async function uploadPhotos() {
 }
 
 // ---------------- 資料 ↔ 表格 ----------------
-const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號', '連動編號', '項目'];
+const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號', '連動編號', '項目', '股票代號', '股票名稱', '股數', '成交價', '手續費', '交易稅'];
 const HEAD_PROJ = ['名稱', '支出合計', '筆數', '編號', '建立時間', '開始日', '結束日', '預算', '目標'];
-const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號', '繳款日', '扣款帳戶', '自動扣款', '扣款帳戶編號', '國外手續費%'];
+const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號', '繳款日', '扣款帳戶', '自動扣款', '扣款帳戶編號', '國外手續費%', '券商手續費%', '最低手續費'];
 const HEAD_CAT = ['名稱', '種類', '圖示', '編號'];
 
 function buildTables() {
@@ -193,7 +195,8 @@ function buildTables() {
     t.cur || 'TWD', n(t.amount), n(t.twd), n(t.toAmount), n(S.txExpenseTwd(t)),
     t.note || '', t.projectId ? (S.project(t.projectId)?.name || '') : '', t.photoId ? 'https://drive.google.com/file/d/' + t.photoId + '/view' : '',
     t.source === 'import' ? '帳單匯入' : '手動', t.auto ? '是' : '',
-    t.id, t.catId || '', t.acctId || '', t.toAcctId || '', t.photoId || '', n(t.createdAt), t.projectId || '', t.linkedTo || '', t.title || ''
+    t.id, t.catId || '', t.acctId || '', t.toAcctId || '', t.photoId || '', n(t.createdAt), t.projectId || '', t.linkedTo || '', t.title || '',
+    t.sym || '', t.sname || '', n(t.shares), n(t.price), n(t.fee), n(t.tax)
   ]);
   const projs = (db.projects || []).map((p) => {
     const list = db.tx.filter((t) => t.projectId === p.id);
@@ -202,7 +205,8 @@ function buildTables() {
   const accts = db.accounts.map((a) => [
     a.name, ACCT_NAME[a.type] || a.type, a.cur, n(a.init || 0), n(bal[a.id] || 0), n(a.closingDay),
     a.type === 'stored' ? ((a.storedMode || 'track') === 'track' ? '逐筆記帳' : '儲值即支出') : '', a.id,
-    n(a.dueDay), a.payAcctId && S.account(a.payAcctId) ? S.acctLabel(S.account(a.payAcctId)) : '', a.autoPay ? '是' : '', a.payAcctId || '', a.type === 'card' ? n(a.feeRate) : ''
+    n(a.dueDay), a.payAcctId && S.account(a.payAcctId) ? S.acctLabel(S.account(a.payAcctId)) : '', a.autoPay ? '是' : '', a.payAcctId || '', a.type === 'card' ? n(a.feeRate) : '',
+    a.type === 'invest' ? n(a.brokerRate) : '', a.type === 'invest' ? n(a.minFee) : ''
   ]);
   const cats = db.categories.map((c) => [c.name, c.kind === 'inc' ? '收入' : '支出', c.icon || '', c.id]);
 
@@ -289,6 +293,11 @@ async function pull() {
       if (a['自動扣款'] === '是') acc.autoPay = true;
     }
     if (type === 'stored') acc.storedMode = a['儲值卡記法'] === '儲值即支出' ? 'spend' : 'track';
+    if (type === 'invest') {
+      if (a['扣款帳戶編號']) acc.payAcctId = String(a['扣款帳戶編號']);
+      if (a['券商手續費%'] !== '' && !isNaN(Number(a['券商手續費%']))) acc.brokerRate = Number(a['券商手續費%']);
+      if (a['最低手續費'] !== '' && !isNaN(Number(a['最低手續費']))) acc.minFee = Number(a['最低手續費']);
+    }
     return acc;
   });
   if (!accounts.length) throw new Error('試算表裡沒有帳戶資料，沒辦法還原');
@@ -306,6 +315,11 @@ async function pull() {
     if (t['專案編號']) o.projectId = String(t['專案編號']);
     if (t['連動編號']) o.linkedTo = String(t['連動編號']);
     if (t['項目'] !== undefined && String(t['項目']) !== '') o.title = String(t['項目']);
+    if (type === 'buy' || type === 'sell') {
+      o.sym = String(t['股票代號'] ?? ''); if (/^\d{1,5}$/.test(o.sym) && o.sym.length < 4) o.sym = o.sym.padStart(4, '0');   // 試算表可能把 0050 存成 50
+      if (t['股票名稱']) o.sname = String(t['股票名稱']);
+      o.shares = Number(t['股數']) || 0; o.price = Number(t['成交價']) || 0; o.fee = Number(t['手續費']) || 0; o.tax = Number(t['交易稅']) || 0;
+    }
     return o;
   });
   const set = {}; (vSet || []).forEach(([k, v]) => { set[k] = v; });
@@ -319,6 +333,66 @@ async function pull() {
   S.replaceDb({ version: 1, accounts, categories: categories.length ? categories : S.getDb().categories, projects, tx, settings: { budget: Number(set['每月預算']) || 0, rates } }, { silent: true });
   st.lastSync = Date.now(); st.pending = false; persist();
   return tx.length;
+}
+
+// ---------------- 股價 ----------------
+// 在「股價」分頁寫入：代號｜名稱｜股數｜現價（=GOOGLEFINANCE）｜市值｜名稱（Google）｜更新時間，等 Google 算好再讀回來
+async function ensurePriceTab() {
+  const r = await api(`${SHEETS}/${st.sheetId}?fields=sheets.properties.title`);
+  if ((r.sheets || []).some((x) => x.properties.title === PRICE_TAB)) return;
+  await api(`${SHEETS}/${st.sheetId}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: [{ addSheet: { properties: { title: PRICE_TAB, gridProperties: { frozenRowCount: 1 } } } }] }) });
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function fetchPricesJob(symbols) {
+  if (!symbols.length) return {};
+  await ensureSpreadsheet();
+  await ensurePriceTab();
+  const shares = {}; S.getDb().accounts.filter((a) => a.type === 'invest').forEach((a) => Object.values(S.holdings(a.id)).forEach((h) => { shares[h.sym] = (shares[h.sym] || 0) + h.shares; }));
+  const rows = [['代號', '名稱', '股數', '現價', '市值', 'Google 名稱', '更新時間（台北）']];
+  symbols.forEach((sym, i) => {
+    const r = i + 2, q = `"TPE:${sym}"`;
+    rows.push(["'" + sym, S.stockName(sym), shares[sym] || 0, `=IFERROR(GOOGLEFINANCE(${q},"price"),"")`, `=IF(D${r}="","",C${r}*D${r})`, `=IFERROR(GOOGLEFINANCE(${q},"name"),"")`, '=NOW()']);
+  });
+  const range = encodeURIComponent(`${PRICE_TAB}!A1:G${rows.length + 200}`);
+  await api(`${SHEETS}/${st.sheetId}/values/${range}:clear`, { method: 'POST' });
+  // USER_ENTERED：讓公式真的變成公式（明細那些表是用 RAW 寫的，不會被當成公式）
+  await api(`${SHEETS}/${st.sheetId}/values/${encodeURIComponent(PRICE_TAB + '!A1')}?valueInputOption=USER_ENTERED`, { method: 'PUT', body: JSON.stringify({ values: rows }) });
+  // GOOGLEFINANCE 要一點時間才算得出來（中間會顯示 Loading...），最多等大約 12 秒
+  let vals = [];
+  for (let i = 0; i < 8; i++) {
+    await sleep(i === 0 ? 900 : 1500);
+    const r = await api(`${SHEETS}/${st.sheetId}/values/${encodeURIComponent(`${PRICE_TAB}!A2:F${rows.length}`)}?valueRenderOption=UNFORMATTED_VALUE`);
+    vals = r.values || [];
+    if (!vals.some((v) => /loading/i.test(String(v[3] ?? '')))) break;
+  }
+  const out = {}, now = Date.now();
+  symbols.forEach((sym, i) => {
+    const v = vals[i] || [];
+    const price = Number(v[3]);
+    out[sym] = price > 0 ? { price, gname: String(v[5] || ''), at: now, src: 'google' } : { missing: true, at: now };
+  });
+  const keep = {};
+  Object.entries(out).forEach(([sym, v]) => {
+    const old = S.priceOf(sym);
+    // 抓不到的：保留舊的股價（例如手動填的），只標記這次沒抓到
+    keep[sym] = v.missing ? { ...(old || {}), missing: true, checkedAt: now } : { price: v.price, name: v.gname || (old && old.name) || '', missing: false, src: 'google', at: now };
+  });
+  S.setPrices(keep);
+  st.pricesAt = now; persist();
+  return out;
+}
+// 使用者按「更新股價」：需要時會跳出 Google 登入
+export const refreshPrices = () => run(() => fetchPricesJob(S.heldSymbols()), { interactive: true });
+export const pricesAt = () => st.pricesAt || 0;
+// 背景自動更新：已登入、有持股、距離上次超過 20 分鐘才抓
+let priceBusy = false;
+export async function autoPrices(onDone, newOnly = false) {
+  if (!st.sheetId || !tokenValid() || priceBusy || busy) return;
+  const syms = S.heldSymbols(); if (!syms.length) return;
+  const unknown = syms.some((x) => !S.priceOf(x));
+  if (Date.now() - (st.pricesAt || 0) < 20 * 60 * 1000 && !(newOnly && unknown)) return;   // newOnly：剛買了一檔還沒有股價的，就馬上抓
+  priceBusy = true;
+  try { await fetchPricesJob(syms); if (onDone) onDone(); } catch (e) { /* 背景更新失敗就算了，下次再試 */ } finally { priceBusy = false; }
 }
 
 // ---------------- 對外動作 ----------------
