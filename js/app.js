@@ -175,7 +175,7 @@ function viewHome() {
   const [y, m] = ui.month.split('-').map(Number);
   const days = {};
   (ui.day ? list.filter((t) => t.date === ui.day) : list).slice().sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0)).forEach((t) => { (days[t.date] = days[t.date] || []).push(t); });
-  const headOf = (dt, rows) => {
+  const headOf = (dt, rows, nav) => {
     const dl = dayLabel(dt);
     const dayExp = rows.reduce((s, t) => s + S.txExpenseTwd(t), 0);
     const dayInc = rows.reduce((s, t) => s + S.txIncomeTwd(t), 0);
@@ -184,10 +184,14 @@ function viewHome() {
       const pe = rows.reduce((s, t) => s + S.txExpenseRaw(t), 0), pi = rows.reduce((s, t) => s + S.txIncomeRaw(t), 0);
       dayTotals = [pe ? '預計支出 ' + fmt(pe) : '', pi ? '預計收入 ' + fmt(pi) : ''].filter(Boolean).join('　');
     }
-    return `<div class="section-head"><h2>${dl.head}・${dl.week}</h2><span class="small muted">${dayTotals || (rows.length ? '' : '沒有紀錄')}</span></div>`;
+    // nav：選了某一天時，標題左右各有一個箭頭，可以切到前一天／後一天（上面的日曆會跟著動）
+    const title = nav
+      ? `<div class="daynav"><button class="iconbtn ghost" data-act="day-nav" data-d="-1" aria-label="前一天">${icon('M15 6l-6 6 6 6', 18, 2)}</button><h2 aria-live="polite">${dl.head}・${dl.week}</h2><button class="iconbtn ghost" data-act="day-nav" data-d="1" aria-label="後一天">${icon('M9 6l6 6-6 6', 18, 2)}</button></div>`
+      : `<h2>${dl.head}・${dl.week}</h2>`;
+    return `<div class="section-head ${nav ? 'has-nav' : ''}">${title}<span class="small muted">${dayTotals || (rows.length ? '' : '沒有紀錄')}</span></div>`;
   };
   // 選了某一天：那天的標題固定在日曆下面，清單只放那天的紀錄；看整個月：每天各自一個標題，跟著捲
-  const dayHead = ui.day ? headOf(ui.day, days[ui.day] || []) : '';
+  const dayHead = ui.day ? headOf(ui.day, days[ui.day] || [], true) : '';
   const groups = ui.day
     ? (days[ui.day] ? `<div class="card">${days[ui.day].map(txRow).join('')}</div>` : '')
     : Object.keys(days).sort().reverse().map((dt) => `<section>${headOf(dt, days[dt])}<div class="card">${days[dt].map(txRow).join('')}</div></section>`).join('');
@@ -1383,6 +1387,7 @@ document.addEventListener('click', (ev) => {
     month() { const [y, m] = ui.month.split('-').map(Number); const d = new Date(y, m - 1 + Number(el.dataset.d), 1); ui.month = toISO(d).slice(0, 7); ui.day = ui.month === todayISO().slice(0, 7) ? todayISO() : ''; render(); },
     'cal-day'() { const v = el.dataset.v; ui.day = ui.day === v ? '' : v; ui.month = v.slice(0, 7); render(); },
     'cal-all'() { ui.day = ''; render(); },
+    'day-nav'() { if (!ui.day) return; ui.day = addDays(ui.day, Number(el.dataset.d)); ui.month = ui.day.slice(0, 7); window.scrollTo(0, 0); render(); },
     'cal-today'() { ui.day = todayISO(); ui.month = ui.day.slice(0, 7); render(); },
     'cal-toggle'() { ui.calOpen = !ui.calOpen; render(); },
     edit() { form = null; go('#/add?id=' + el.dataset.id); },

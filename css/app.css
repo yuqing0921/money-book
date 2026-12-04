@@ -483,3 +483,9 @@ button.amount-main { width: 100%; background: none; border: 0; color: inherit; t
 .homecal .cal button.today i { box-shadow: inset 0 0 0 1.5px var(--accent-on-dark); }
 .homecal .cal button.end i { box-shadow: none; }
 .homecal .chipbtn.sm { background: rgba(255, 255, 255, .12); border-color: transparent; color: #fff; }
+
+/* 明細頁：選了某一天時，日期標題左右的前一天／後一天箭頭 */
+.section-head.has-nav { align-items: center; padding: 0; margin-left: -6px; }
+.daynav { display: flex; align-items: center; gap: 0; min-width: 0; }
+.daynav .iconbtn { width: 40px; height: 40px; }
+.daynav h2 { min-width: 96px; text-align: center; }
