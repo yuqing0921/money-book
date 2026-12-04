@@ -529,3 +529,8 @@ a.list-item { text-decoration: none; color: inherit; }
 input[type="date"].field { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; line-height: 42px; }
 input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .btn-row input[type="date"].field { padding: 0 10px; font-size: 15px; }
+
+/* 新增記帳頁裡的股票表單 */
+.stock-form { display: flex; flex-direction: column; gap: 10px; padding-bottom: calc(24px + var(--safe-b)); }
+.stock-form > * { min-width: 0; max-width: 100%; }
+.screen.full.stock-add { height: auto; min-height: 100dvh; overflow: visible; }
