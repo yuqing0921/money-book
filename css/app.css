@@ -470,7 +470,7 @@ button.amount-main { width: 100%; background: none; border: 0; color: inherit; t
 .amt.plan { opacity: .5; }
 
 /* 新增記帳：再記一筆、還沒選帳戶的提示 */
-.chipbtn.again { height: 44px; border-radius: 14px; border-color: var(--mark); color: var(--accent-text); font-weight: 700; padding: 0 12px; }
+.iconbtn.again { border-color: var(--mark); color: var(--accent-text); }
 .amt-card .chipbtn.need { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent-on-dark); color: var(--accent-on-dark); }
 .amt-card .chipbtn.need .ell { font-weight: 700; }
 /* 明細頁日曆：黑底白字（跟新增記帳的金額區塊同一種黑） */

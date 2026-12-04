@@ -278,7 +278,7 @@ function viewAdd() {
       <h1 class="grow" style="text-align:left;padding-left:4px">${f.id ? '編輯紀錄' : '新增記帳'}</h1>
       ${f.id ? `<button class="iconbtn" data-act="copy-tx" aria-label="複製這筆，記成新的一筆">${icon(COPY_ICON, 20, 2)}</button>` : ''}
       ${f.id ? `<button class="iconbtn" data-act="del-tx" aria-label="刪除這筆">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>` : ''}
-      ${f.id ? '' : `<button class="chipbtn again" data-act="save-again" aria-label="存這一筆，然後再記一筆同一天的">再記一筆</button>`}
+      ${f.id ? '' : `<button class="iconbtn again" data-act="save-again" aria-label="再記一筆：存這一筆，然後開一張同一天的空白單">${icon(COPY_ICON, 20, 2)}</button>`}
       <button class="iconbtn save-top" data-act="save" aria-label="${f.id ? '儲存' : '完成，記下這筆'}">${icon('M5 12.5l4.5 4.5L19 7.5', 22, 2.4)}</button>
     </div>
     <div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))" role="group" aria-label="類型">
