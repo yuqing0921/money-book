@@ -128,6 +128,7 @@ function homeCalendar() {
 }
 function monthTx(ym) { return S.getDb().tx.filter((t) => t.date.slice(0, 7) === ym); }
 
+const COPY_ICON = 'M9 9h11v11H9zM5 15H4V4h11v1';
 function txRow(t) {
   const a = S.account(t.acctId), b = S.account(t.toAcctId);
   let title, meta, tileCls = '', amtCls = '', amtText, d;
@@ -154,6 +155,7 @@ function txRow(t) {
   }
   const planned = S.isFuture(t);   // 日期還沒到：標「預計」，金額調淡，不算進合計
   return `<div class="swipe"><div class="swipe-actions" aria-hidden="true">
+      <button class="sa-copy" data-act="swipe-copy" data-id="${t.id}" tabindex="-1" aria-label="複製 ${esc(title)}，記成新的一筆">${icon(COPY_ICON, 20, 2)}</button>
       <button class="sa-edit" data-act="swipe-edit" data-id="${t.id}" tabindex="-1" aria-label="編輯 ${esc(title)}">${icon(I.edit, 20, 2)}</button>
       <button class="sa-del" data-act="swipe-del" data-id="${t.id}" tabindex="-1" aria-label="刪除 ${esc(title)}">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>
     </div><button class="list-item swipe-main" data-act="edit" data-id="${t.id}">
@@ -274,6 +276,7 @@ function viewAdd() {
   const head = `<div class="sticky"><div class="topbar">
       <a class="iconbtn" href="#/" aria-label="關閉">${icon('M6 6l12 12M18 6L6 18', 20, 2)}</a>
       <h1 class="grow" style="text-align:left;padding-left:4px">${f.id ? '編輯紀錄' : '新增記帳'}</h1>
+      ${f.id ? `<button class="iconbtn" data-act="copy-tx" aria-label="複製這筆，記成新的一筆">${icon(COPY_ICON, 20, 2)}</button>` : ''}
       ${f.id ? `<button class="iconbtn" data-act="del-tx" aria-label="刪除這筆">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>` : ''}
       ${f.id ? '' : `<button class="chipbtn again" data-act="save-again" aria-label="存這一筆，然後再記一筆同一天的">再記一筆</button>`}
       <button class="iconbtn save-top" data-act="save" aria-label="${f.id ? '儲存' : '完成，記下這筆'}">${icon('M5 12.5l4.5 4.5L19 7.5', 22, 2.4)}</button>
@@ -1185,9 +1188,14 @@ function render() {
   const { path, params } = route();
   if (path === '/add') {
     if (!form) {
-      const id = params.get('id');
+      const id = params.get('id'), copyId = params.get('copy');
       const t = id && S.getDb().tx.find((x) => x.id === id);
-      form = t ? formFromTx(t) : blankForm(lastPath === '/' && ui.day ? ui.day : todayISO());
+      const src = copyId && S.getDb().tx.find((x) => x.id === copyId);
+      if (src) {
+        // 複製：內容照抄（分類、帳戶、金額、幣別、備註、專案），變成一筆新的；日期改成今天，照片不帶
+        form = formFromTx(src); form.id = null; form.date = todayISO(); form.photo = null; form.photoId = null;
+        toast('已複製成新的一筆，日期是今天。確認後按右上角的勾');
+      } else form = t ? formFromTx(t) : blankForm(lastPath === '/' && ui.day ? ui.day : todayISO());
     }
     $app.innerHTML = viewAdd();
     fitAmount();
@@ -1327,7 +1335,7 @@ document.addEventListener('keydown', (ev) => {
 });
 
 // ---------------- 明細往左滑：露出編輯／刪除 ----------------
-const SWIPE_W = 116;
+const swipeW = (wrap) => { const a = wrap && wrap.querySelector('.swipe-actions'); return (a && a.offsetWidth) || 116; };   // 滑開的寬度＝後面那排按鈕的寬度
 let swOpen = null;      // 目前滑開的那一列
 let drag = null;        // 正在拖的那一列
 let suppressClick = false;
@@ -1335,7 +1343,7 @@ function setSwipe(wrap, x, anim) {
   const main = wrap.querySelector('.swipe-main');
   main.style.transition = anim ? 'transform .18s ease-out' : 'none';
   main.style.transform = x ? `translateX(${x}px)` : '';
-  const open = x <= -SWIPE_W;
+  const open = x <= -swipeW(wrap);
   const acts = wrap.querySelector('.swipe-actions');
   acts.setAttribute('aria-hidden', open ? 'false' : 'true');
   acts.querySelectorAll('button').forEach((b) => { b.tabIndex = open ? 0 : -1; });
@@ -1346,7 +1354,7 @@ document.addEventListener('pointerdown', (ev) => {
   if (!main || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
   const wrap = main.parentElement;
   if (swOpen && swOpen !== wrap) closeSwipe();
-  drag = { wrap, x0: ev.clientX, y0: ev.clientY, base: wrap === swOpen ? -SWIPE_W : 0, on: false, x: 0 };
+  drag = { wrap, x0: ev.clientX, y0: ev.clientY, base: wrap === swOpen ? -swipeW(wrap) : 0, on: false, x: 0 };
 });
 document.addEventListener('pointermove', (ev) => {
   if (!drag) return;
@@ -1356,15 +1364,15 @@ document.addEventListener('pointermove', (ev) => {
     if (Math.abs(dx) < 8) return;
     drag.on = true;
   }
-  drag.x = Math.max(-SWIPE_W, Math.min(0, drag.base + dx));
+  drag.x = Math.max(-swipeW(drag.wrap), Math.min(0, drag.base + dx));
   setSwipe(drag.wrap, drag.x, false);
 });
 function endDrag() {
   if (!drag) return;
   const d = drag; drag = null;
   if (!d.on) return;
-  const open = d.x < -SWIPE_W / 2;
-  setSwipe(d.wrap, open ? -SWIPE_W : 0, true);
+  const open = d.x < -swipeW(d.wrap) / 2;
+  setSwipe(d.wrap, open ? -swipeW(d.wrap) : 0, true);
   swOpen = open ? d.wrap : null;
   suppressClick = true; setTimeout(() => { suppressClick = false; }, 350);  // 滑完放開時不要當成點擊
 }
@@ -1393,6 +1401,8 @@ document.addEventListener('click', (ev) => {
     edit() { form = null; go('#/add?id=' + el.dataset.id); },
     'toggle-fee'() { f.fee = !f.fee; render(); },
     'swipe-edit'() { form = null; go('#/add?id=' + el.dataset.id); },
+    'swipe-copy'() { form = null; go('#/add?copy=' + el.dataset.id); },
+    'copy-tx'() { const id = f.id; form = null; go('#/add?copy=' + id); },
     'swipe-del'() {
       const linked = S.linkedOf(el.dataset.id).length;
       if (!confirm('確定要刪除這筆紀錄？' + (linked ? '連同它的國外交易手續費會一起刪除。' : ''))) { closeSwipe(); return; }
