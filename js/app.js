@@ -984,6 +984,15 @@ function tradeDraft(type, investId, t) {
   if (t && t.opening) d.cash = (inv && inv.payAcctId) || d.cash;
   return d;
 }
+// 選證券帳戶；交割帳戶是綁在證券帳戶上的，直接顯示就好。只有證券帳戶沒設交割帳戶（或被刪了）才要自己選
+function investPick(sh, invs, cashes, pre, hint) {
+  const cash = S.account(sh.cash);
+  const pick = invs.length > 1 ? `<div><label for="${pre}inv" class="form-label">證券帳戶</label><select id="${pre}inv" class="field" data-in="${pre}-invest">${invs.map((x) => `<option value="${x.id}" ${sh.invest === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}</option>`).join('')}</select></div>` : '';
+  if (!hint) return pick;
+  const line = cash ? `<p class="small muted pay-line" style="margin:${pick ? '-4px' : '0'} 0 0;padding:0 4px">交割帳戶：<b style="color:var(--ink)">${esc(S.acctLabel(cash))}</b>（${hint}）</p>`
+    : `<div><label for="${pre}cash" class="form-label">交割帳戶（${hint}）</label>${cashes.length ? '<p class="small" style="color:var(--warn);margin:0 0 6px">這個證券帳戶還沒設定交割帳戶，先在這裡選一個。</p>' : '<p class="small" style="color:var(--warn);margin:0 0 6px">還沒有同幣別的銀行帳戶，先到帳戶新增一個。</p>'}<select id="${pre}cash" class="field" data-in="${pre === 'div' ? 'div-cash-acct' : 'trade-cash'}"><option value="">請選擇</option>${cashes.map((x) => `<option value="${x.id}">${esc(S.acctLabel(x))}</option>`).join('')}</select></div>`;
+  return pick + line;
+}
 function goInvest(id) { form = null; go(S.getDb().accounts.filter((x) => x.type === 'invest').length === 1 ? '#/stocks' : '#/account?id=' + id); }
 function divDraft(investId, t) {
   const db = S.getDb(); const inv = S.account(investId);
@@ -1441,6 +1450,7 @@ function sheetHtml() {
     const c = tradeCalc(sh);
     return wrap(sh.id ? '編輯股票紀錄' : sh.type === 'buy' ? '買進股票' : '賣出股票', `
       ${sh.id ? '' : `<div class="seg" style="grid-template-columns:repeat(${sh.fromAdd ? 3 : 2},minmax(0,1fr))" role="group" aria-label="買進或賣出"><button data-act="trade-type" data-v="buy" aria-pressed="${sh.type === 'buy'}">買進</button><button data-act="trade-type" data-v="sell" aria-pressed="${sh.type === 'sell'}">賣出</button>${sh.fromAdd ? '<button data-act="trade-to-div" aria-pressed="false">配息配股</button>' : ''}</div>`}
+      ${investPick(sh, invs, cashes, 'trade', sh.type === 'buy' ? (sh.opening ? '' : '買進從這裡扣款') : '賣出的錢進這裡')}
       ${sh.type === 'buy' ? `<button class="switch" role="switch" aria-checked="${!!sh.opening}" data-act="trade-opening"><span class="grow"><b style="font-size:14px;font-weight:500">這是原本就有的持股</b><div class="small muted">開始記帳前就買的，不會從銀行扣錢。成交日填當初買的那天，不記得就填今天</div></span><span class="knob" aria-hidden="true"></span></button>` : ''}
       ${sh.type === 'buy' && !sh.opening ? `<button class="switch" role="switch" aria-checked="${!!sh.dca}" data-act="trade-dca"><span class="grow"><b style="font-size:14px;font-weight:500">定期定額</b><div class="small muted">用帳戶設定裡「定期定額」的手續費算。之前用定期定額買過的代號會自動打開</div></span><span class="knob" aria-hidden="true"></span></button>` : ''}
       <div class="btn-row"><div><label for="tsym" class="form-label">股票代號</label><input id="tsym" class="field" placeholder="例如 0050" autocapitalize="characters" autocomplete="off" value="${esc(sh.sym)}" data-in="trade-sym" maxlength="8"></div>
@@ -1450,8 +1460,6 @@ function sheetHtml() {
         <div><label for="tprice" class="form-label">成交價（${c.cur}）</label><input id="tprice" class="field" inputmode="decimal" placeholder="例如 150.5" value="${esc(sh.price)}" data-in="trade-price"></div></div>
       <div class="btn-row"><div><label for="tfee" class="form-label">手續費（${c.cur}）</label><input id="tfee" class="field" inputmode="decimal" value="${sh.feeTouched ? esc(sh.fee) : c.fee || ''}" data-in="trade-fee"></div>
         ${sh.type === 'sell' && c.cur === 'TWD' ? `<div><label for="ttax" class="form-label">交易稅</label><input id="ttax" class="field" inputmode="numeric" value="${sh.taxTouched ? esc(sh.tax) : c.tax || ''}" data-in="trade-tax"></div>` : '<div></div>'}</div>
-      ${sh.type === 'buy' && sh.opening ? '' : `<div><label for="tcash" class="form-label">${sh.type === 'buy' ? '從哪個帳戶扣款' : '錢進哪個帳戶'}</label>${cashes.length ? '' : `<p class="small" style="color:var(--warn);margin:0 0 6px">還沒有 ${esc(c.cur)} 的銀行帳戶，先到帳戶新增一個。</p>`}<select id="tcash" class="field" data-in="trade-cash">${cashes.map((x) => `<option value="${x.id}" ${sh.cash === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}</option>`).join('')}</select></div>`}
-      ${invs.length > 1 ? `<div><label for="tinv" class="form-label">證券帳戶</label><select id="tinv" class="field" data-in="trade-invest">${invs.map((x) => `<option value="${x.id}" ${sh.invest === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}</option>`).join('')}</select></div>` : ''}
       <p class="small" style="margin:0;padding:0 4px" aria-live="polite"><b class="trade-total">${tradeTotalText(sh)}</b></p>
       <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-trade">${sh.id ? '儲存' : '記下'}</button></div>
       ${sh.id ? '<button class="btn danger" data-act="del-trade">刪除這筆</button>' : ''}`);
@@ -1464,6 +1472,7 @@ function sheetHtml() {
     const held = Object.values(S.holdings(sh.invest)).filter((h) => h.shares > 0).map((h) => h.sym).sort();
     return wrap(sh.id ? '編輯配息配股' : '配息配股', `
       ${sh.fromAdd && !sh.id ? '<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))" role="group" aria-label="買進、賣出或配息配股"><button data-act="div-to-trade" data-v="buy" aria-pressed="false">買進</button><button data-act="div-to-trade" data-v="sell" aria-pressed="false">賣出</button><button aria-pressed="true">配息配股</button></div>' : ''}
+      ${investPick(sh, invs, cashes, 'div', '股利進這裡')}
       <div class="btn-row"><div><label for="dsym" class="form-label">股票代號</label><input id="dsym" class="field" placeholder="例如 0056" autocapitalize="characters" autocomplete="off" list="dsyms" value="${esc(sh.sym)}" data-in="div-sym" maxlength="8"><datalist id="dsyms">${held.map((x) => `<option value="${esc(x)}">${esc(S.stockName(x))}</option>`).join('')}</datalist></div>
         <div><label for="ddate" class="form-label">入帳日</label><input id="ddate" class="field" type="date" value="${sh.date}" data-in="div-date"></div></div>
       <div><label for="dname" class="form-label">名稱（可不填）</label><input id="dname" class="field" placeholder="例如 元大高股息" value="${esc(sh.sname)}" data-in="div-sname" maxlength="20"></div>
@@ -1473,8 +1482,6 @@ function sheetHtml() {
       <div class="btn-row"><div><label for="dfee" class="form-label">扣掉的費用</label><input id="dfee" class="field" inputmode="decimal" placeholder="0" value="${sh.feeTouched ? esc(sh.fee) : c.fee || ''}" data-in="div-fee"></div>
         <div><label for="dstock" class="form-label">配股（股數）</label><input id="dstock" class="field" inputmode="${c.cur === 'TWD' ? 'numeric' : 'decimal'}" placeholder="沒有就不填" value="${esc(sh.stock)}" data-in="div-stock"></div></div>
       <p class="small muted" style="margin:-4px 0 0;padding:0 4px;line-height:1.5">${c.cur === 'TWD' ? '單筆 2 萬元以上會自動扣 2.11% 二代健保補充保費；有扣匯費（通常 10 元）就自己加進去。' : '有扣稅或手續費就填在「扣掉的費用」。'}配股只增加股數，不算成本。</p>
-      ${`<div><label for="dacct" class="form-label">股利進哪個帳戶</label>${cashes.length ? '' : `<p class="small" style="color:var(--warn);margin:0 0 6px">還沒有 ${esc(c.cur)} 的銀行帳戶，先到帳戶新增一個。</p>`}<select id="dacct" class="field" data-in="div-cash-acct">${cashes.map((x) => `<option value="${x.id}" ${sh.cash === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}</option>`).join('')}</select></div>`}
-      ${invs.length > 1 ? `<div><label for="dinv" class="form-label">證券帳戶</label><select id="dinv" class="field" data-in="div-invest">${invs.map((x) => `<option value="${x.id}" ${sh.invest === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}</option>`).join('')}</select></div>` : ''}
       <div><label for="dnote" class="form-label">備註（可不填）</label><input id="dnote" class="field" value="${esc(sh.note)}" data-in="div-note" maxlength="60"></div>
       <p class="small" style="margin:0;padding:0 4px" aria-live="polite"><b class="div-total">${divTotalText(sh)}</b></p>
       <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-div">${sh.id ? '儲存' : '記下'}</button></div>
@@ -2100,7 +2107,7 @@ document.addEventListener('input', (ev) => {
     } else if (key === 'cash') { sh.cashAmt = el.value; sh.cashTouched = el.value !== ''; }
     else if (key === 'fee') { sh.fee = el.value; sh.feeTouched = el.value !== ''; }
     else if (key === 'cash-acct') sh.cash = el.value;
-    else if (key === 'invest') { sh.invest = el.value; const inv = S.account(el.value); if (inv && inv.payAcctId) sh.cash = inv.payAcctId; renderSheet(); return; }
+    else if (key === 'invest') { sh.invest = el.value; const inv = S.account(el.value); sh.cash = inv && S.account(inv.payAcctId) ? inv.payAcctId : ''; renderSheet(); return; }
     else sh[key] = el.value;
     // 只更新算出來的那幾格
     const c = divCalc(sh);
@@ -2123,7 +2130,7 @@ document.addEventListener('input', (ev) => {
     } else if (key === 'fee') { sh.fee = el.value; sh.feeTouched = el.value !== ''; }
     else if (key === 'tax') { sh.tax = el.value; sh.taxTouched = el.value !== ''; }
     else sh[key] = el.value;
-    if (key === 'invest') { renderSheet(); return; }
+    if (key === 'invest') { const inv = S.account(sh.invest); sh.cash = inv && S.account(inv.payAcctId) ? inv.payAcctId : ''; renderSheet(); return; }
     // 只更新算出來的那幾格，不重畫整個表單（重畫會讓正在打字的格子跳掉）
     const c = tradeCalc(sh);
     const fe = $sheet.querySelector('#tfee'); if (fe && !sh.feeTouched && document.activeElement !== fe) fe.value = c.fee || '';
