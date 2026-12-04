@@ -94,9 +94,9 @@ export function normalizeRows(rows) {
 }
 
 const CAT_RULES = [
-  [/國外交易手續費|海外交易手續費|國外手續費|跨國交易手續費|海外手續費|foreign transaction fee/i, 'fee'],
+  [/國外交易手續費|國外交易服務費|結匯手續費|海外交易手續費|海外交易服務費|國外手續費|跨國交易手續費|海外手續費|foreign transaction fee/i, 'fee'],
   [/加值|儲值|悠遊|一卡通|icash|愛金卡/i, 'topup'],
-  [/繳款|自動扣繳|轉帳繳款|payment/i, 'payment'],
+  [/繳款|自動扣繳|自扣|扣繳|已入帳.{0,2}謝謝|payment/i, 'payment'],
   [/星巴克|麥當勞|肯德基|摩斯|咖啡|餐|飲|食|麵|飯|鍋|uber ?eats|foodpanda|全家|7-?11|統一超商|萊爾富|ok超商/i, 'food'],
   [/大車隊|計程車|uber(?! ?eats)|高鐵|台鐵|臺鐵|捷運|加油|石化|中油|停車|etag|遠通/i, 'bus'],
   [/全聯|家樂福|好市多|costco|大潤發|屈臣氏|康是美|寶雅/i, 'daily'],

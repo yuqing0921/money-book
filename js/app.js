@@ -985,14 +985,17 @@ function viewImport() {
       </section>
       <section><h2 class="small muted" style="margin:0 4px 8px;font-weight:500">帳單檔案</h2>
         <div class="src-grid">
-          <label class="src">${icon('M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6', 24)}CSV 帳單<input type="file" accept=".csv,text/csv,text/plain" class="overlay-input" data-in="imp-file" aria-label="選擇 CSV 帳單"></label>
+          <label class="src">${icon('M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6', 24)}CSV 或 PDF 帳單<input type="file" accept=".csv,.pdf,text/csv,text/plain,application/pdf" class="overlay-input" data-in="imp-file" aria-label="選擇 CSV 或 PDF 帳單"></label>
           <button class="src" data-act="imp-sample">${icon('M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z', 24)}用範例帳單試試</button>
         </div>
         ${st.fileName ? `<div class="notice" style="margin-top:8px">${icon('M5 12.5l4.5 4.5L19 7.5', 16, 2.2)}<span>${esc(st.fileName)}</span></div>` : ''}
+        ${st.busy ? `<div class="notice info" style="margin-top:8px" aria-live="polite">正在讀 PDF…第一次會比較久</div>` : ''}
+        ${st.info ? `<div class="notice info" style="margin-top:8px">${esc(st.info)}</div>` : ''}
         ${st.error ? `<div class="notice warn" style="margin-top:8px">${esc(st.error)}</div>` : ''}
+        ${st.error && st.pdfText ? `<button class="btn secondary" style="margin-top:8px" data-act="imp-copytext">複製讀到的文字（給開發的人看版面）</button><p class="small muted" style="padding:4px 4px 0;line-height:1.5">複製出來的文字會包含帳單上的姓名、卡號和消費內容，貼給別人前請先自己看過。</p>` : ''}
       </section>
-      <div class="notice info">CSV 需要有「日期」和「金額」欄位，有「消費明細」「入帳日」「幣別」「外幣金額」會更準。網銀的 Excel 帳單可以先用 Excel「另存為 CSV」。PDF 帳單目前還不能直接讀。</div>
-      <button class="btn" style="margin-top:auto" data-act="imp-parse" ${st.raw && st.card ? '' : 'disabled'}>開始解析</button>
+      <div class="notice info">CSV 需要有「日期」和「金額」欄位，有「消費明細」「入帳日」「幣別」「外幣金額」會更準。網銀的 Excel 帳單可以先用 Excel「另存為 CSV」。PDF 可以直接讀銀行寄的電子帳單（有密碼的會請你輸入），目前照永豐、台新、富邦、聯邦、玉山的版面做；掃描的圖片檔不行。檔案只在這支手機上處理，不會上傳。</div>
+      <button class="btn" style="margin-top:auto" data-act="imp-parse" ${(st.raw || st.items) && st.card && !st.busy ? '' : 'disabled'}>開始解析</button>
     </main>`;
   }
   if (st.step === 2) {
@@ -1591,10 +1594,11 @@ document.addEventListener('click', (ev) => {
     },
     'g-disconnect'() { if (confirm('中斷後不會再同步，試算表和手機上的資料都會留著。確定嗎？')) { G.disconnect(); render(); } },
     'imp-card'() { ui.imp.card = el.dataset.id; render(); },
-    'imp-sample'() { ui.imp.raw = sampleCSV(); ui.imp.fileName = '範例帳單.csv'; ui.imp.error = ''; render(); },
+    'imp-sample'() { ui.imp.raw = sampleCSV(); ui.imp.items = null; ui.imp.info = ''; ui.imp.pdfText = ''; ui.imp.fileName = '範例帳單.csv'; ui.imp.error = ''; render(); },
+    'imp-copytext'() { const t = ui.imp.pdfText || ''; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('已複製讀到的文字')).catch(() => toast('複製失敗，這個瀏覽器不允許')); },
     'imp-parse'() {
       const st = ui.imp;
-      const { items, error } = normalizeRows(parseCSV(st.raw || ''));
+      const { items, error } = st.items ? { items: st.items, error: '' } : normalizeRows(parseCSV(st.raw || ''));
       if (error) { st.error = error; render(); return; }
       st.rows = classify(items, st.card); st.step = 2; render();
     },
@@ -1655,6 +1659,23 @@ document.addEventListener('change', async (ev) => {
     const file = el.files && el.files[0]; el.value = '';
     if (!file) return;
     const buf = await file.arrayBuffer();
+    const st = ui.imp;
+    st.items = null; st.pdfText = ''; st.info = '';
+    const head = new TextDecoder('latin1').decode(new Uint8Array(buf.slice(0, 5)));
+    if (head === '%PDF-' || /\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+      // PDF 帳單：在這台裝置上把文字讀出來，再找消費明細那張表
+      st.raw = ''; st.fileName = file.name; st.error = ''; st.busy = true; render();
+      try {
+        const { readPdfBill } = await import('./pdfbill.js');
+        const r = await readPdfBill(buf, (wrong) => prompt(wrong ? '密碼不對，請再輸入一次：' : '這份帳單有密碼（通常是身分證字號或生日），請輸入：'));
+        st.pdfText = r.text;
+        if (r.items.length) { st.items = r.items; st.info = `讀到 ${r.items.length} 筆明細（共 ${r.pages} 頁）`; } else st.error = r.error;
+      } catch (e) {
+        st.error = e && e.message === 'cancel' ? '沒有輸入密碼，沒辦法打開這份帳單。' : '這個 PDF 打不開：' + ((e && e.message) || e);
+      }
+      if (ui.imp === st) { st.busy = false; render(); }
+      return;
+    }
     let text = new TextDecoder('utf-8').decode(buf);
     if (text.includes('�')) { try { text = new TextDecoder('big5').decode(buf); } catch (e) { /* 留著 utf-8 */ } }
     ui.imp.raw = text; ui.imp.fileName = file.name; ui.imp.error = ''; render();
