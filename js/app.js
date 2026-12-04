@@ -1079,6 +1079,11 @@ const stockRoot = () => (ui.sheet ? $sheet : $app);
 const stockRender = () => (ui.sheet ? renderSheet() : render());
 const stockSet = (d) => { if (ui.sheet) ui.sheet = d; else form.stock = d; };
 function stockDone(sh) { const back = form && form.stockBack; ui.sheet = null; if (back) { form = null; go(back); } else if (sh.fromAdd) goInvest(sh.invest); else render(); }
+// 日期欄位：固定顯示成 yyyy/MM/dd（手機內建的日期欄位會照系統語言顯示，格式不一定）。實際點的還是內建的日期選擇器，蓋在上面
+const ymd = (iso) => (iso ? iso.replace(/-/g, '/') : '');
+function dateField(id, value, dataIn, empty) {
+  return `<div class="field date-fake"><span class="date-text${value ? '' : ' muted'}" data-empty="${esc(empty)}">${value ? ymd(value) : esc(empty)}</span>${icon('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', 16, 2)}<input id="${id}" type="date" class="overlay-input" value="${esc(value || '')}" data-in="${dataIn}"></div>`;
+}
 // 表單下面那行說明：第一次是哪一天、之後怎麼記
 function recurHint(sh) {
   const day = Math.min(31, Math.max(1, parseInt(sh.day, 10) || 0));
@@ -1595,8 +1600,8 @@ function sheetHtml() {
       <div><label for="racct" class="form-label">${sh.rkind === 'inc' ? '進哪個帳戶' : '從哪個帳戶付'}</label><select id="racct" class="field" data-in="recur-acctId"><option value="">請選擇</option>${accts.map((a) => `<option value="${a.id}" ${sh.acctId === a.id ? 'selected' : ''}>${esc(S.acctLabel(a))}</option>`).join('')}</select></div>
       <div class="btn-row"><div><span class="form-label" id="rper-l">多久一次</span><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-labelledby="rper-l"><button data-act="recur-period" data-v="month" aria-pressed="${sh.period === 'month'}">每月</button><button data-act="recur-period" data-v="quarter" aria-pressed="${sh.period === 'quarter'}">每季</button></div></div>
         <div><label for="rday" class="form-label">幾號</label><input id="rday" class="field" inputmode="numeric" placeholder="1–31" value="${esc(sh.day)}" data-in="recur-day" maxlength="2"></div></div>
-      <div class="btn-row"><div><label for="rstart" class="form-label">開始日</label><input id="rstart" class="field" type="date" value="${esc(sh.start)}" data-in="recur-start"></div>
-        <div><label for="rend" class="form-label">結束日（可不填）</label><input id="rend" class="field" type="date" value="${esc(sh.end)}" data-in="recur-end"></div></div>
+      <div class="btn-row"><div><label for="rstart" class="form-label">開始日</label>${dateField('rstart', sh.start, 'recur-start', '請選擇')}</div>
+        <div><label for="rend" class="form-label">結束日（可不填）</label>${dateField('rend', sh.end, 'recur-end', '不填')}</div></div>
       <p class="small muted recur-hint" style="margin:-4px 0 0;padding:0 4px;line-height:1.5">${recurHint(sh)}</p>
       <div><label for="rnote" class="form-label">備註（可不填）</label><input id="rnote" class="field" value="${esc(sh.note)}" data-in="recur-note" maxlength="60"></div>
       <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-recur">儲存</button></div>
@@ -2249,6 +2254,7 @@ document.addEventListener('input', (ev) => {
   else if (k.startsWith('recur-')) {
     const sh = ui.sheet, key = k.slice(6);
     sh[key] = el.value;
+    if (key === 'start' || key === 'end') { const tx = el.parentElement.querySelector('.date-text'); if (tx) { tx.textContent = el.value ? ymd(el.value) : tx.dataset.empty; tx.classList.toggle('muted', !el.value); } }
     if (key === 'day') sh.dayTouched = el.value !== '';
     if (key === 'start' && !sh.dayTouched && el.value) { sh.day = String(Number(el.value.slice(8))); const d = $sheet.querySelector('#rday'); if (d) d.value = sh.day; }   // 還沒自己填幾號：跟著開始日
     if (key === 'acctId') { renderSheet(); return; }

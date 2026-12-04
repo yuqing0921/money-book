@@ -537,3 +537,7 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 
 .hero-grid > [data-act="toggle-div"] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .hero-grid > [data-act="toggle-div"]:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.field.date-fake { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow: hidden; }
+.field.date-fake .date-text { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.field.date-fake:focus-within { outline: 2px solid var(--mark); outline-offset: 1px; }
