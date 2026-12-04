@@ -493,3 +493,11 @@ button.amount-main { width: 100%; background: none; border: 0; color: inherit; t
 /* 新增記帳：項目名稱是這筆的主角，白底、字比其他輸入框大一號 */
 #title.field { height: 48px; font-size: 18px; font-weight: 600; }
 #title.field::placeholder { font-weight: 400; font-size: 16px; }
+
+/* 新增記帳：照片一排、備註是可以打好幾行的大格子 */
+.extras .chipbtn.photo { border-style: dashed; border-color: var(--dash); }
+.extras .thumb, .extras .thumb img, .extras .thumb .thumb-img, .extras .thumb .iconbtn { width: 36px; height: 36px; }
+.extras .thumb { margin-left: 2px; }
+/* 備註的高度會伸縮：畫面有空位就長到大約五行，擠的時候（刷外幣多一排匯率）縮到兩行，整頁還是剛好一個畫面 */
+.note-wrap { flex: 1000 1 68px; min-height: 68px; max-height: 140px; display: flex; }
+textarea.note-area { height: auto; flex: 1; min-height: 0; padding: 10px 14px; line-height: 1.5; resize: none; display: block; font-family: inherit; }
