@@ -93,10 +93,12 @@ const go = (hash) => { location.hash = hash; };
 function tabbar(active) {
   const t = (href, key, label, d) => `<a href="${href}" ${active === key ? 'aria-current="page"' : ''}>${icon(d, 22, 2)}${label}</a>`;
   return `<nav class="tabbar" aria-label="主選單">
+    ${t('#/assets', 'assets', '資產', 'M4 20V10M10 20V4M16 20v-7M21 20H3')}
     ${t('#/', 'home', '明細', 'M5 6h14M5 12h14M5 18h9')}
-    ${t('#/stats', 'stats', '統計', 'M12 3a9 9 0 1 0 9 9h-9zM15 3.5A9 9 0 0 1 20.5 9H15z')}
-    <a href="#/add" aria-label="新增記帳"><span class="plus">${icon('M12 5v14M5 12h14', 24, 2.4)}</span></a>
     ${t('#/accounts', 'accounts', '帳戶', I.wallet)}
+    <a href="#/add" aria-label="新增記帳"><span class="plus">${icon('M12 5v14M5 12h14', 24, 2.4)}</span></a>
+    ${t('#/stocks', 'stocks', '股票', 'M4 19h16M5 15l4-5 4 3 6-8M15 5h4v4')}
+    ${t('#/stats', 'stats', '統計', 'M12 3a9 9 0 1 0 9 9h-9zM15 3.5A9 9 0 0 1 20.5 9H15z')}
     ${t('#/me', 'me', '設定', 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4')}
   </nav>`;
 }
@@ -740,6 +742,59 @@ function viewCategories() {
   </main>${tabbar('me')}`;
 }
 
+// ---------------- 資產總覽 ----------------
+function viewAssets() {
+  const db = S.getDb(); const bal = S.balances();
+  const show = ui.showBal;
+  const eye = show ? 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' : 'M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.5 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2';
+  const twdOf = (a) => (bal[a.id] || 0) * (a.cur === 'TWD' ? 1 : S.rateFor(a.cur, 'TWD'));
+  const groups = { cash: { label: '現金', href: '#/accounts', v: 0, n: 0 }, bank: { label: '銀行存款', href: '#/accounts', v: 0, n: 0 }, invest: { label: '股票', href: '#/stocks', v: 0, n: 0 }, stored: { label: '儲值卡', href: '#/accounts', v: 0, n: 0 } };
+  const cards = []; let debt = 0, foreign = false;
+  db.accounts.forEach((a) => {
+    if (a.type === 'stored' && a.storedMode === 'spend') return;
+    if (a.cur !== 'TWD') foreign = true;
+    const v = twdOf(a);
+    if (a.type === 'card') { if (v > 0) { debt += v; cards.push({ a, v }); } else if (v < 0) { groups.bank.v += -v; } return; }   // 卡片溢繳算資產
+    if (v < 0) { debt += -v; cards.push({ a, v: -v }); return; }                                                                // 透支的帳戶算負債
+    const g = groups[a.type]; if (g) { g.v += v; g.n++; }
+  });
+  const list = Object.entries(groups).map(([id, g]) => ({ id, ...g })).filter((g) => g.v > 0 || g.n > 0).sort((x, y) => y.v - x.v);
+  const assets = list.reduce((s2, g) => s2 + g.v, 0);
+  const net = assets - debt;
+  const amt = (v) => (show ? (v < 0 ? '-' : '') + 'NT$ ' + fmt(Math.abs(Math.round(v))) : MASK);
+  const num = (v) => (show ? (v < 0 ? '-' : '') + fmt(Math.abs(Math.round(v))) : MASK);   // 小格子放不下 NT$，只顯示數字
+  const pct = (v) => (assets > 0 ? (v / assets * 100).toFixed(v / assets < 0.1 ? 1 : 0) + '%' : '0%');
+  list.forEach((g, i) => { g.color = PALETTE[Math.min(i, PALETTE.length - 1)]; });
+  // 跟上個月底比
+  const today = todayISO(); const t = fromISO(today);
+  const prevEnd = toISO(new Date(t.getFullYear(), t.getMonth(), 0));
+  const hasPrev = db.tx.some((x) => x.date <= prevEnd);
+  const diff = hasPrev ? Math.round(netWorthAt(today) - netWorthAt(prevEnd)) : 0;
+  // 這個月的收支
+  const ym = today.slice(0, 7); let inc = 0, exp = 0;
+  db.tx.forEach((x) => { if (x.date.slice(0, 7) === ym) { inc += S.txIncomeTwd(x); exp += S.txExpenseTwd(x); } });
+  const bar = assets > 0 ? `<div class="as-bar" role="img" aria-label="資產組成：${list.map((g) => g.label + ' ' + pct(g.v)).join('、')}">${list.filter((g) => g.v > 0).map((g) => `<i style="flex:${g.v};background:${g.color}"></i>`).join('')}</div>` : '';
+  return `<main class="screen">
+    <div class="sticky"><div class="topbar"><h1 class="title-lg">資產總覽</h1><span style="width:44px"></span></div>
+      <div class="hero compact">
+        <div><div class="row" style="justify-content:space-between"><div class="label">淨資產</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div>
+          <div class="big">${amt(net)}</div>
+          <div class="label" style="margin-top:2px">${hasPrev && show ? `比上個月底 ${diff > 0 ? '+' : diff < 0 ? '−' : ''}${fmt(Math.abs(diff))}` : '全部資產減掉全部負債'}</div></div>
+        <div class="hero-grid">
+          <div><div class="label">總資產</div><div class="v">${num(assets)}</div></div>
+          <div><div class="label">總負債</div><div class="v" style="color:${show && debt > 0 ? '#F5A97F' : '#fff'}">${num(debt)}</div></div>
+        </div>
+        ${foreign ? '<div class="label">外幣用最近一次記帳的匯率換算成新台幣。</div>' : ''}
+      </div></div>
+    <section><div class="section-head"><h2>資產組成</h2></div><div class="card" style="padding-top:14px">${bar}
+      ${list.map((g) => `<a class="list-item" href="${g.href}"><i class="as-dot" style="background:${g.color}"></i><span class="grow"><div class="li-title">${g.label}</div><div class="li-meta">${g.id === 'invest' ? g.n + ' 個證券帳戶' : g.n + ' 個帳戶'}・佔 ${pct(g.v)}</div></span><b style="white-space:nowrap">${amt(g.v)}</b></a>`).join('') || '<div class="empty">還沒有帳戶。</div>'}</div></section>
+    ${cards.length ? `<section><div class="section-head"><h2>負債</h2></div><div class="card">${cards.sort((x, y) => y.v - x.v).map(({ a, v }) => `<button class="list-item" data-act="open-acct" data-id="${a.id}">${accountTile(a)}<span class="grow"><div class="li-title">${esc(S.acctLabel(a))}</div><div class="li-meta">${a.type === 'card' ? '信用卡待繳' + (a.dueDay ? '・' + a.dueDay + ' 日繳款' : '') : '餘額是負的'}</div></span><b style="white-space:nowrap;color:var(--danger)">${amt(v)}</b></button>`).join('')}</div></section>` : ''}
+    <section><div class="section-head"><h2>${t.getMonth() + 1} 月收支</h2><a class="small" href="#/stats" style="color:var(--accent-text)">看統計</a></div>
+      <div class="card as-month"><div><div class="stat-k">收入</div><div class="stat-v">${num(inc)}</div></div><div><div class="stat-k">支出</div><div class="stat-v">${num(exp)}</div></div><div><div class="stat-k">結餘</div><div class="stat-v" style="color:${show && inc - exp < 0 ? 'var(--danger)' : 'inherit'}">${num(inc - exp)}</div></div></div></section>
+    ${netWorthCard('always')}
+  </main>${tabbar('assets')}`;
+}
+
 // ---------------- 帳戶：淨資產趨勢 ----------------
 // 淨資產 = 現金＋銀行＋儲值卡 − 信用卡待繳，全部換算成新台幣。until = 算到哪一天為止
 function netWorthAt(until) {
@@ -750,11 +805,11 @@ function netWorthAt(until) {
     return sum + (a.type === 'card' ? -twd : twd);
   }, 0);
 }
-function netWorthCard() {
+function netWorthCard(open = ui.nwOpen) {
   const db = S.getDb();
   if (!db.tx.length) return '';
-  const head = `<button class="nw-head" data-act="nw-toggle" aria-expanded="${ui.nwOpen}"><h2>淨資產趨勢</h2><span class="muted" style="display:flex;transform:rotate(${ui.nwOpen ? 180 : 0}deg)">${icon('M6 9l6 6 6-6', 18, 2)}</span></button>`;
-  if (!ui.nwOpen) return `<section class="card nw closed">${head}</section>`;
+  const head = open === 'always' ? '<div class="nw-head"><h2>淨資產趨勢</h2></div>' : `<button class="nw-head" data-act="nw-toggle" aria-expanded="${ui.nwOpen}"><h2>淨資產趨勢</h2><span class="muted" style="display:flex;transform:rotate(${ui.nwOpen ? 180 : 0}deg)">${icon('M6 9l6 6 6-6', 18, 2)}</span></button>`;
+  if (!open) return `<section class="card nw closed">${head}</section>`;
   const today = todayISO();
   const first = db.tx.reduce((m, t) => (t.date < m ? t.date : m), today);
   const range = ui.nwRange;
@@ -801,7 +856,7 @@ function netWorthCard() {
       <div class="nw-hit">${pts.map((p, i) => `<button data-act="nw-pick" data-v="${i}" aria-pressed="${i === sel}" aria-label="${esc(p.name)} ${signed(p.v)}"></button>`).join('')}</div>
     </div>
     <div class="nw-x" aria-hidden="true">${pts.map((p) => `<span>${p.label}</span>`).join('')}</div>
-    <p class="small muted" style="margin:6px 0 4px;line-height:1.5">淨資產＝現金＋銀行＋儲值卡−信用卡待繳。點圖上任一處可以看那個時間點的金額。</p>
+    <p class="small muted" style="margin:6px 0 4px;line-height:1.5">淨資產＝現金＋銀行＋儲值卡＋股票−信用卡待繳。以前的股票是用現在的股價回推的。點圖上任一處可以看那個時間點的金額。</p>
   </section>`;
 }
 
@@ -836,7 +891,7 @@ function priceAge() {
   const d = new Date(at);
   return '股價更新：' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
-function viewInvest(a) {
+function viewInvest(a, root = false) {
   const db = S.getDb();
   const show = ui.showBal;
   const st = investStats(a);
@@ -856,7 +911,7 @@ function viewInvest(a) {
       <span style="text-align:right;white-space:nowrap;flex-shrink:0"><b>${m(value)}</b>${ok && show ? `<div class="small" style="color:${plColor(pl)}">${plText(pl, a.cur)}（${plPct(pl, h.cost)}）</div>` : ''}</span></button>`;
   }).join('');
   return `<main class="screen">
-    <div class="sticky"><div class="topbar"><a class="iconbtn" href="#/accounts" aria-label="返回帳戶">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1 style="flex:1;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.acctLabel(a))}</h1>
+    <div class="sticky"><div class="topbar">${root ? '<span style="width:44px"></span>' : `<a class="iconbtn" href="#/stocks" aria-label="返回股票">${icon('M15 6l-6 6 6 6', 20, 2)}</a>`}<h1 style="flex:1;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.acctLabel(a))}</h1>
         <div class="row" style="gap:6px"><button class="iconbtn" data-act="sheet-editacct" data-id="${a.id}" aria-label="編輯帳戶" aria-haspopup="dialog">${icon(I.edit, 20, 2)}</button><button class="iconbtn" data-act="swipe-del-acct" data-id="${a.id}" aria-label="刪除帳戶">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button></div></div>
       <div class="hero compact">
         <div><div class="row" style="justify-content:space-between"><div class="label">股票市值</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div>
@@ -873,7 +928,43 @@ function viewInvest(a) {
     </div>
     ${held.length ? `<section><div class="section-head"><h2>持股</h2><span class="small muted">${held.length} 檔・成本 ${show ? money(st.cost, a.cur) : MASK}</span></div><div class="card">${rows}</div></section>` : ''}
     ${list.length ? '<div class="section-head" style="margin:4px 4px -8px"><h2>買賣和股利紀錄</h2></div>' + dayGroups(list) : `<div class="empty">還沒有股票紀錄。<br>按上面的「買進」記第一筆，股數和成本之後都會自動算。</div>`}
-  </main>${tabbar('accounts')}`;
+  </main>${tabbar('stocks')}`;
+}
+// 股票分頁：只有一個證券帳戶就直接顯示它；有好幾個就先列總覽
+function viewStocks() {
+  const db = S.getDb();
+  const invs = db.accounts.filter((a) => a.type === 'invest');
+  if (invs.length === 1) return viewInvest(invs[0], true);
+  if (!invs.length) return `<main class="screen"><div class="sticky"><div class="topbar"><span style="width:44px"></span><h1 style="flex:1;text-align:center">股票</h1><span style="width:44px"></span></div></div>
+    <div class="empty">還沒有證券帳戶。<br>先新增一個，之後就可以在這裡記買賣、配息配股，持股和損益會自動算。</div>
+    <button class="btn" data-act="sheet-newacct" data-v="invest" aria-haspopup="dialog">新增證券帳戶</button>
+  </main>${tabbar('stocks')}`;
+  const show = ui.showBal;
+  const eye = show ? 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' : 'M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.5 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2';
+  let value = 0, cost = 0, divs = 0, total = 0, foreign = false;
+  const rows = invs.map((a) => {
+    const st = investStats(a); const r = a.cur === 'TWD' ? 1 : S.rateFor(a.cur, 'TWD');
+    if (a.cur !== 'TWD') foreign = true;
+    value += st.value * r; cost += st.cost * r; divs += st.divs * r; total += st.total * r;
+    const n = st.hs.filter((h) => h.shares > 0).length;
+    return `<button class="list-item" data-act="open-acct" data-id="${a.id}">${accountTile(a)}<span class="grow"><div class="li-title">${esc(S.acctLabel(a))}</div><div class="li-meta">${S.cur(a.cur).name} ${a.cur}・${n} 檔持股</div></span><span style="text-align:right;white-space:nowrap;flex-shrink:0">${investRight(a)}</span></button>`;
+  }).join('');
+  const unreal = value - cost;
+  const m = (v) => (show ? 'NT$ ' + fmt(Math.round(v)) : MASK);
+  return `<main class="screen">
+    <div class="sticky"><div class="topbar"><span style="width:44px"></span><h1 style="flex:1;text-align:center">股票</h1><button class="iconbtn" data-act="prices-refresh" aria-label="更新股價">${icon('M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5', 20, 2)}</button></div>
+      <div class="hero compact">
+        <div><div class="row" style="justify-content:space-between"><div class="label">股票總市值${foreign ? '（外幣換算成新台幣）' : ''}</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div>
+          <div class="big">${m(value)}</div><div class="label" style="margin-top:2px">${esc(priceAge())}</div></div>
+        <div class="hero-grid">
+          <div><div class="label">未實現損益${show && cost ? '　' + (unreal > 0 ? '+' : '') + plPct(unreal, cost) : ''}</div><div class="v" style="color:${show ? plColor(unreal) : '#fff'}">${show ? plText(Math.round(unreal)) : MASK}</div></div>
+          <div><div class="label">含息總報酬</div><div class="v" style="color:${show ? plColor(total) : '#fff'}">${show ? plText(Math.round(total)) : MASK}</div></div>
+        </div>
+      </div>
+    </div>
+    <section><div class="section-head"><h2>證券帳戶</h2><span class="small muted">點進去記買賣、配息配股</span></div><div class="card">${rows}</div></section>
+    <button class="btn secondary" data-act="sheet-newacct" data-v="invest" aria-haspopup="dialog">新增證券帳戶</button>
+  </main>${tabbar('stocks')}`;
 }
 // 買賣股票的表單內容。t：要編輯的那筆
 // 證券帳戶的預設手續費：台股 0.1425%、最低 20 元；外幣（複委託）先給 0.25%、最低 0，請照自己券商的改
@@ -1044,19 +1135,8 @@ function viewAccounts() {
   const amt = (v) => (show ? `${neg(v)}NT$ ${fmt(Math.abs(v))}` : MASK);
   const eye = show ? 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' : 'M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.5 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2';
   return `<main class="screen">
-    <div class="sticky"><div class="topbar"><h1 class="title-lg">帳戶</h1><button class="iconbtn" data-act="sheet-newacct" aria-label="新增帳戶" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 20, 2)}</button></div>
-    <div class="hero compact">
-      <div><div class="row" style="justify-content:space-between"><div class="label">目前可用金額</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div><div class="big">${amt(avail)}</div><div class="label" style="margin-top:2px">現金＋銀行帳戶＋儲值卡</div></div>
-      <div class="hero-grid">
-        <div><div class="label">信用卡負債</div><div class="v" style="color:${show && debt > 0 ? '#F5A97F' : '#fff'}">${amt(debt)}</div></div>
-        <div><div class="label">扣掉卡債後</div><div class="v" style="color:${!show ? '#fff' : net < 0 ? '#F5A97F' : 'var(--accent-on-dark)'}">${amt(net)}</div></div>
-        ${hasInvest ? `<div><div class="label">股票市值</div><div class="v">${amt(invest)}</div></div>
-        <div><div class="label">淨資產（含股票）</div><div class="v" style="color:${!show ? '#fff' : net + invest < 0 ? '#F5A97F' : 'var(--accent-on-dark)'}">${amt(net + invest)}</div></div>` : ''}
-      </div>
-      ${foreign ? '<div class="label">外幣帳戶用最近一次記帳的匯率換算成新台幣。</div>' : ''}
-    </div></div>
+    <div class="sticky"><div class="topbar"><h1 class="title-lg">帳戶</h1><div class="row" style="gap:6px"><button class="iconbtn" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button><button class="iconbtn" data-act="sheet-newacct" aria-label="新增帳戶" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 20, 2)}</button></div></div></div>
     ${billCards(false)}
-    ${netWorthCard()}
     ${groups}
     <p class="small muted" style="padding:0 4px;line-height:1.6">餘額 = 期初金額 + 這裡記過的收支和轉帳。點帳戶可以改名稱、期初金額和設定；按住右邊的 ≡ 上下拖，可以調整順序。</p>
   </main>${tabbar('accounts')}`;
@@ -1514,10 +1594,10 @@ function render() {
   } else {
     form = null;
     if (path !== '/import') ui.imp = null;
-    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
+    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/stocks' ? viewStocks() : path === '/assets' ? viewAssets() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
   }
   if (path !== '/add') lastPath = path;
-  if (path === '/accounts' || path === '/account') G.autoPrices(() => { const p = route().path; if ((p === '/accounts' || p === '/account') && !ui.sheet) render(); });
+  if (path === '/accounts' || path === '/account' || path === '/stocks' || path === '/assets') G.autoPrices(() => { const p = route().path; if ((p === '/accounts' || p === '/account' || p === '/stocks' || p === '/assets') && !ui.sheet) render(); });
   renderSheet();
   if (path === '/me' || G.info().connected) G.preload();
 }
@@ -1811,9 +1891,9 @@ document.addEventListener('click', (ev) => {
     'sheet-cur'() { ui.sheet = { kind: 'cur' }; renderSheet(); },
     'edit-cur-cat'() { const c = S.category(f.cat[f.mode]); if (c) { ui.sheet = { kind: 'catform', id: c.id, ckind: c.kind, name: c.name, icon: c.icon }; renderSheet(); } },
     'sheet-newcat'() { ui.sheet = { kind: 'catform', id: null, ckind: f.mode === 'inc' ? 'inc' : 'exp', name: '', icon: 'star' }; renderSheet(); },
-    'sheet-newacct'() { const back = ui.sheet && ui.sheet.kind === 'acct' ? ui.sheet : null; ui.sheet = { kind: 'acctform', id: null, back, draft: { type: back && back.target === 'tuto' ? 'stored' : 'cash', name: '', cur: 'TWD', init: 0, storedMode: 'track' } }; renderSheet(); },
+    'sheet-newacct'() { const back = ui.sheet && ui.sheet.kind === 'acct' ? ui.sheet : null; ui.sheet = { kind: 'acctform', id: null, back, draft: { type: el.dataset.v || (back && back.target === 'tuto' ? 'stored' : 'cash'), name: '', cur: 'TWD', init: 0, storedMode: 'track' } }; renderSheet(); },
     'stat-cat'() { go('#/statcat?id=' + encodeURIComponent(el.dataset.id)); },
-    'open-acct'() { go('#/account?id=' + el.dataset.id); },
+    'open-acct'() { const a = S.account(el.dataset.id); const one = a && a.type === 'invest' && S.getDb().accounts.filter((x) => x.type === 'invest').length === 1; go(one ? '#/stocks' : '#/account?id=' + el.dataset.id); },
     'trade-new'() {
       const invId = el.dataset.id || (S.getDb().accounts.find((x) => x.type === 'invest') || {}).id;
       if (!invId) return toast('先到帳戶新增一個「證券帳戶」');
