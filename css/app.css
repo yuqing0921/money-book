@@ -490,3 +490,6 @@ button.amount-main { width: 100%; background: none; border: 0; color: inherit; t
 .daynav { display: flex; align-items: center; gap: 0; min-width: 0; }
 .daynav .iconbtn { width: 40px; height: 40px; }
 .daynav h2 { min-width: 96px; text-align: center; }
+/* 新增記帳：項目名稱是這筆的主角，白底、字比其他輸入框大一號 */
+#title.field { height: 48px; font-size: 18px; font-weight: 600; }
+#title.field::placeholder { font-weight: 400; font-size: 16px; }

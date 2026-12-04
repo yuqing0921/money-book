@@ -114,10 +114,13 @@ export function guessCategory(text) {
 export function classify(items, cardId) {
   const db = getDb();
   const used = new Set();
-  const candidates = db.tx.filter((t) => t.acctId === cardId && (t.type === 'exp' || t.type === 'topup' || t.type === 'tr'));
+  // 一份帳單可能有好幾張卡：每一筆可以自己帶 cardId（沒有就用 cardId 這個預設的卡）
+  const all = db.tx.filter((t) => t.type === 'exp' || t.type === 'topup' || t.type === 'tr');
   const stored = db.accounts.find((a) => a.type === 'stored');
   return items.map((it, i) => {
     const guess = guessCategory(it.merchant);
+    const rowCard = it.cardId || cardId;
+    const candidates = all.filter((t) => t.acctId === rowCard);
     let status = 'new', note = '', match = null;
     if (it.twd < 0) {
       status = guess === 'payment' ? 'payment' : 'refund';
@@ -137,13 +140,13 @@ export function classify(items, cardId) {
         used.add(best.id);
         match = best;
         status = bestGap === 0 ? 'dup' : 'maybe';
-        const label = best.note || (best.type === 'topup' ? '儲值' : '一筆紀錄');
+        const label = best.title || best.note || (best.type === 'topup' ? '儲值' : '一筆紀錄');
         note = status === 'dup'
           ? `已有紀錄：${best.date.slice(5).replace('-', '/')} ${label} NT$${it.twd.toLocaleString('en-US')}`
           : `你在 ${best.date.slice(5).replace('-', '/')} 記過 ${label} NT$${it.twd.toLocaleString('en-US')}，日期差 ${bestGap} 天。是同一筆就不要勾。`;
       } else if (guess === 'topup') {
         status = 'topup';
-        note = stored ? `偵測到儲值：會記成「${account(cardId)?.name || '信用卡'} → ${stored.name}」，不算支出。` : '偵測到儲值，但你還沒有儲值卡帳戶，會先當成支出。';
+        note = stored ? `偵測到儲值：會記成「${account(rowCard)?.name || '信用卡'} → ${stored.name}」，不算支出。` : '偵測到儲值，但你還沒有儲值卡帳戶，會先當成支出。';
         if (!stored) status = 'new';
       }
     }
@@ -151,7 +154,7 @@ export function classify(items, cardId) {
       note = (note ? note + ' ' : '') + `原幣 ${it.fcur} ${Math.abs(it.famt).toLocaleString('en-US')}，入帳 NT$${Math.abs(it.twd).toLocaleString('en-US')}。`;
     }
     const catId = guess === 'topup' || guess === 'payment' ? 'other' : guess;
-    return { key: i, ...it, status, note, match, catId, on: status === 'new' || status === 'topup' || status === 'refund' };
+    return { key: it.uid ?? i, ...it, cardId: rowCard, status, note, match, catId, on: status === 'new' || status === 'topup' || status === 'refund' };
   });
 }
 

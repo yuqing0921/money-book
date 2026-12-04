@@ -177,7 +177,7 @@ async function uploadPhotos() {
 }
 
 // ---------------- 資料 ↔ 表格 ----------------
-const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號', '連動編號'];
+const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號', '連動編號', '項目'];
 const HEAD_PROJ = ['名稱', '支出合計', '筆數', '編號', '建立時間', '開始日', '結束日', '預算', '目標'];
 const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號', '繳款日', '扣款帳戶', '自動扣款', '扣款帳戶編號', '國外手續費%'];
 const HEAD_CAT = ['名稱', '種類', '圖示', '編號'];
@@ -193,7 +193,7 @@ function buildTables() {
     t.cur || 'TWD', n(t.amount), n(t.twd), n(t.toAmount), n(S.txExpenseTwd(t)),
     t.note || '', t.projectId ? (S.project(t.projectId)?.name || '') : '', t.photoId ? 'https://drive.google.com/file/d/' + t.photoId + '/view' : '',
     t.source === 'import' ? '帳單匯入' : '手動', t.auto ? '是' : '',
-    t.id, t.catId || '', t.acctId || '', t.toAcctId || '', t.photoId || '', n(t.createdAt), t.projectId || '', t.linkedTo || ''
+    t.id, t.catId || '', t.acctId || '', t.toAcctId || '', t.photoId || '', n(t.createdAt), t.projectId || '', t.linkedTo || '', t.title || ''
   ]);
   const projs = (db.projects || []).map((p) => {
     const list = db.tx.filter((t) => t.projectId === p.id);
@@ -305,6 +305,7 @@ async function pull() {
     if (t['照片編號']) o.photoId = String(t['照片編號']);
     if (t['專案編號']) o.projectId = String(t['專案編號']);
     if (t['連動編號']) o.linkedTo = String(t['連動編號']);
+    if (t['項目'] !== undefined && String(t['項目']) !== '') o.title = String(t['項目']);
     return o;
   });
   const set = {}; (vSet || []).forEach(([k, v]) => { set[k] = v; });

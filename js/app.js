@@ -46,10 +46,10 @@ function blankForm(date = todayISO()) {
   const firstOf = (type) => (db.accounts.find((a) => a.type === type) || {}).id;
   const twdAccts = db.accounts.filter((a) => a.cur === 'TWD' && a.type !== 'stored');
   return {
-    id: null, mode: 'exp', expr: '0', fresh: false, err: '', kp: false,  // kp：數字鍵盤有沒有打開（預設收著，點金額才出現）
+    id: null, mode: 'exp', expr: '0', fresh: false, err: '', kp: 'amt',  // kp：數字鍵盤正在輸入哪一格（'amt' 金額／'rate' 匯率／'out' 換算金額／false 收著）。新增時預設開著輸入金額
     date, cat: { exp: 'food', inc: 'salary' },
     acct: null, cur: null,   // 帳戶不預設，一定要自己選
-    postOffset: 2, note: '', photo: null, project: (S.projectForDate(date) || {}).id || null, projAuto: true, fee: true,
+    postOffset: 2, title: '', note: '', photo: null, project: (S.projectForDate(date) || {}).id || null, projAuto: true, fee: true,
     fxSrc: 'rate', fxRate: '', fxOut: '', fxKey: '',
     trFrom: firstOf('bank') || (db.accounts[0] || {}).id, trTo: firstOf('cash') || (db.accounts[1] || {}).id,
     tuFrom: (db.accounts.find((a) => a.type === 'card') || twdAccts[0] || {}).id,
@@ -59,7 +59,7 @@ function blankForm(date = todayISO()) {
 
 function formFromTx(t) {
   const f = blankForm();
-  f.id = t.id; f.mode = t.type; f.date = t.date; f.note = t.note || ''; f.photo = t.photo || null; f.photoId = t.photoId || null; f.project = t.projectId || null; f.projAuto = false; f.kp = false;
+  f.id = t.id; f.mode = t.type; f.date = t.date; f.title = t.title || ''; f.note = t.note || ''; f.photo = t.photo || null; f.photoId = t.photoId || null; f.project = t.projectId || null; f.projAuto = false; f.kp = false;
   if (t.type === 'exp' || t.type === 'inc') {
     f.expr = String(t.amount); f.cat[t.type] = t.catId; f.acct = t.acctId; f.cur = t.cur;
     if (t.cur !== 'TWD') { f.fxSrc = 'out'; f.fxOut = String(t.twd); f.fxKey = t.cur + '>TWD'; }
@@ -134,7 +134,7 @@ function txRow(t) {
   let title, meta, tileCls = '', amtCls = '', amtText, d;
   if (t.type === 'exp' || t.type === 'inc') {
     const c = S.category(t.catId);
-    title = t.note || (c ? c.name : '未分類');
+    title = t.title || t.note || (c ? c.name : '未分類');
     meta = (c ? c.name : '未分類') + '・' + S.acctLabel(a);
     if (t.cur !== 'TWD') meta += '・' + money(t.twd);
     if (t.postDate) meta += '・入帳 ' + md(t.postDate);
@@ -143,16 +143,17 @@ function txRow(t) {
     if (t.type === 'inc') { tileCls = 'inc'; amtCls = 'inc'; }
     amtText = (t.type === 'inc' ? '+' : '-') + money(t.amount, t.cur).replace(/^NT\$ /, '');
   } else if (t.type === 'tr') {
-    title = t.note || (b && b.type === 'card' ? '繳卡費' : '轉帳');
+    title = t.title || t.note || (b && b.type === 'card' ? '繳卡費' : '轉帳');
     meta = S.acctLabel(a) + ' → ' + S.acctLabel(b);
     d = I.transfer; tileCls = 'tr'; amtCls = 'tr';
     amtText = money(t.amount, t.cur).replace(/^NT\$ /, '');
   } else {
-    title = t.note || ('儲值 ' + S.acctLabel(b));
+    title = t.title || t.note || ('儲值 ' + S.acctLabel(b));
     meta = S.acctLabel(a) + ' → ' + S.acctLabel(b) + (t.auto ? '・自動加值' : '');
     d = I.topup; tileCls = 'tr'; amtCls = 'tr';
     amtText = fmt(t.amount);
   }
+  if (t.title && t.note) meta = t.note + '・' + meta;   // 有項目名稱時，備註顯示在下面那行灰字的最前面
   const planned = S.isFuture(t);   // 日期還沒到：標「預計」，金額調淡，不算進合計
   return `<div class="swipe"><div class="swipe-actions" aria-hidden="true">
       <button class="sa-copy" data-act="swipe-copy" data-id="${t.id}" tabindex="-1" aria-label="複製 ${esc(title)}，記成新的一筆">${icon(COPY_ICON, 20, 2)}</button>
@@ -289,7 +290,8 @@ function viewAdd() {
       <label>${icon('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', 16, 2)}<b>${dl.head}</b><span class="muted">${dl.week}</span>${dl.future ? '<span class="tag-future">預計</span>' : ''}
         <input type="date" class="overlay-input" aria-label="選擇日期" value="${f.date}" data-in="date"></label>
       <button data-act="day" data-d="1" aria-label="後一天">${icon('M9 6l6 6-6 6', 18, 2)}</button>
-    </div></div>`;
+    </div></div>
+    <div><label for="title" class="sr">項目名稱</label><input id="title" class="field" placeholder="項目名稱，例如：午餐、高鐵票" value="${esc(f.title || '')}" data-in="title" maxlength="40" enterkeyhint="done"></div>`;
   if (f.mode === 'topup') return `<main class="screen full">${head}${topupBody()}</main>`;
 
   const sign = f.mode === 'exp' ? '-' : f.mode === 'inc' ? '+' : '';
@@ -362,7 +364,7 @@ function viewAdd() {
     </div>
     <div class="row">
       <label for="note" class="sr">備註</label>
-      <input id="note" class="field grow" placeholder="備註，例如：午餐便當" value="${esc(f.note)}" data-in="note" maxlength="60">
+      <input id="note" class="field grow" placeholder="備註（可不填）" value="${esc(f.note)}" data-in="note" maxlength="60">
       <label class="iconbtn dashed" style="position:relative;overflow:hidden">${icon('M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7')}<input type="file" accept="image/*" capture="environment" class="overlay-input" aria-label="拍照" data-in="photo"></label>
       <label class="iconbtn dashed" style="position:relative;overflow:hidden">${icon('M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 8a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3')}<input type="file" accept="image/*" class="overlay-input" aria-label="從相簿選取" data-in="photo"></label>
       ${f.photo ? `<div class="thumb"><button class="thumb-img" data-act="sheet-photo" aria-label="放大看照片"><img src="${f.photo}" alt="已附加的照片"></button><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : f.photoId ? `<div class="thumb"><a class="iconbtn" href="https://drive.google.com/file/d/${esc(f.photoId)}/view" target="_blank" rel="noopener" aria-label="打開雲端硬碟上的照片">${icon('M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4 4 0 0 1 0 8.5z', 20)}</a><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : ''}
@@ -419,12 +421,12 @@ function feeInfo(e) {
   return { rate, amount: Math.round(twd * rate / 100) };
 }
 
-// 手續費那筆的備註：「原本的備註 手續費」；原本沒寫備註就用「國外交易手續費」
+// 手續費那筆的名稱：「原本那筆的名稱 手續費」；原本沒有名稱就用「國外交易手續費」
 const feeNote = (note) => ((note || '').trim() ? (note || '').trim() + ' 手續費' : '國外交易手續費');
 
 function saveForm(again = false) {
   const f = form, e = effective();
-  const base = { id: f.id || S.newId(), date: f.date, note: f.note.trim(), photo: f.photo || null, ...(f.photoId ? { photoId: f.photoId } : {}), createdAt: f.id ? (S.getDb().tx.find((t) => t.id === f.id)?.createdAt || Date.now()) : Date.now(), source: 'manual' };
+  const base = { id: f.id || S.newId(), date: f.date, ...((f.title || '').trim() ? { title: f.title.trim() } : {}), note: f.note.trim(), photo: f.photo || null, ...(f.photoId ? { photoId: f.photoId } : {}), createdAt: f.id ? (S.getDb().tx.find((t) => t.id === f.id)?.createdAt || Date.now()) : Date.now(), source: 'manual' };
   let t;
   if (f.mode === 'topup') {
     const amt = f.tuAmt ?? (parseFloat(f.tuCustom) || 0);
@@ -452,7 +454,7 @@ function saveForm(again = false) {
   if (fi && f.fee && fi.amount > 0) {
     S.ensureFeeCategory();
     feeTx = { id: S.newId(), type: 'exp', date: t.date, acctId: t.acctId, catId: 'fee', cur: 'TWD', amount: fi.amount, twd: fi.amount,
-      note: feeNote(t.note), photo: null, createdAt: t.createdAt + 1, source: 'manual', linkedTo: t.id };
+      title: feeNote(t.title || t.note), note: '', photo: null, createdAt: t.createdAt + 1, source: 'manual', linkedTo: t.id };
     if (t.postDate) feeTx.postDate = t.postDate;
     if (t.projectId) feeTx.projectId = t.projectId;
   }
@@ -460,7 +462,12 @@ function saveForm(again = false) {
   // 編輯原本那筆的備註時，手續費那筆的備註跟著改（除非你已經手動改過手續費那筆的備註）
   if (f.id) {
     const old = S.getDb().tx.find((x) => x.id === f.id);
-    if (old && (old.note || '') !== (t.note || '')) S.linkedOf(f.id).forEach((l) => { if (l.note === feeNote(old.note) || l.note === '國外交易手續費') l.note = feeNote(t.note); });
+    const nameOf = (x) => x.title || x.note || '';
+    if (old && nameOf(old) !== nameOf(t)) S.linkedOf(f.id).forEach((l) => {
+      if (nameOf(l) !== feeNote(nameOf(old)) && nameOf(l) !== '國外交易手續費') return;   // 手動改過手續費那筆的名稱，就不動它
+      if (!l.title) l.note = '';                                                         // 舊紀錄的名稱原本放在備註
+      l.title = feeNote(nameOf(t));
+    });
   }
   if (S.upsertTx(t)) {
     toast((f.id ? '已更新' : feeTx ? '已記下，另外記了手續費 NT$ ' + fmt(feeTx.amount) : '已記下') + (S.isFuture(t) ? '。這筆是預計，' + md(t.date) + ' 當天才會算進去' : ''));
@@ -960,11 +967,11 @@ function viewMe() {
 function exportCSV() {
   const db = S.getDb();
   const typeName = { exp: '支出', inc: '收入', tr: '轉帳', topup: '儲值' };
-  const head = ['日期', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '備註', '專案', '來源'];
+  const head = ['日期', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '項目', '備註', '專案', '來源'];
   const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const rows = db.tx.slice().sort((a, b) => a.date.localeCompare(b.date)).map((t) => [
     t.date, t.postDate || '', typeName[t.type], t.catId ? (S.category(t.catId)?.name || '') : '', S.acctLabel(S.account(t.acctId)),
-    t.toAcctId ? S.acctLabel(S.account(t.toAcctId)) : '', t.cur, t.amount, t.twd ?? '', t.toAmount ?? '', t.note || '', t.projectId ? (S.project(t.projectId)?.name || '') : '', t.source === 'import' ? '帳單匯入' : '手動'
+    t.toAcctId ? S.acctLabel(S.account(t.toAcctId)) : '', t.cur, t.amount, t.twd ?? '', t.toAmount ?? '', t.title || '', t.note || '', t.projectId ? (S.project(t.projectId)?.name || '') : '', t.source === 'import' ? '帳單匯入' : '手動'
   ].map(q).join(','));
   download('記帳明細_' + todayISO() + '.csv', '﻿' + [head.join(','), ...rows].join('\r\n'), 'text/csv;charset=utf-8');
 }
@@ -979,7 +986,7 @@ function viewImport() {
   const head = `<div class="topbar"><a class="iconbtn" href="#/me" aria-label="返回" data-act="imp-exit">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1>匯入信用卡帳單</h1><span class="small muted" style="width:44px;text-align:right">${st.step} / 3</span></div>`;
   if (st.step === 1) {
     return `<main class="screen full">${head}${steps}
-      <section><h2 class="small muted" style="margin:0 4px 8px;font-weight:500">要匯入哪張卡</h2>
+      <section><h2 class="small muted" style="margin:0 4px 8px;font-weight:500">要匯入哪張卡（一份帳單有好幾張卡的話，下一步再分別指定）</h2>
         ${cards.length ? `<div role="radiogroup" aria-label="信用卡" style="display:flex;flex-direction:column;gap:8px">${cards.map((c) => `<button class="radio-card" role="radio" aria-checked="${st.card === c.id}" data-act="imp-card" data-id="${c.id}">${accountTile(c)}<span class="grow"><div class="li-title">${esc(c.name)}</div><div class="li-meta">${c.closingDay ? '每月 ' + c.closingDay + ' 日結帳' : '信用卡'}</div></span><span class="dot"></span></button>`).join('')}</div>`
         : `<div class="notice warn">還沒有信用卡帳戶。先到「帳戶」新增一張卡。</div>`}
       </section>
@@ -1004,15 +1011,19 @@ function viewImport() {
     const sum = picked.reduce((s, r) => s + r.twd, 0);
     const badge = { new: '新增', topup: '儲值', dup: '已記錄', maybe: '可能重複', payment: '繳款', refund: '退款' };
     const expCats = db.categories.filter((c) => c.kind === 'exp');
+    const multi = (st.cards || []).length >= 2;
     return `<main class="screen full">${head}${steps}
-      <div class="card" style="padding:12px 14px"><div class="row" style="justify-content:space-between"><b style="font-size:14px">${esc(S.account(st.card)?.name || '')}</b><span class="small muted">共 ${st.rows.length} 筆</span></div>
+      ${multi ? `<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div class="small muted" style="line-height:1.5">這份帳單裡有 ${st.cards.length} 張卡。選一下各自是 App 裡的哪個帳戶，下次會記得。</div>
+        ${st.cards.map((c) => `<label class="row" style="gap:8px"><span class="grow" style="min-width:0"><b style="font-size:14px">末四碼 ${c.last4}</b><span class="small muted">　${c.n} 筆</span></span>
+          <select class="cat-select" data-in="imp-map" data-k="${c.last4}" aria-label="末四碼 ${c.last4} 是哪個帳戶">${cards.map((a) => `<option value="${a.id}" ${st.map[c.last4] === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}<option value="" ${st.map[c.last4] === '' ? 'selected' : ''}>不匯入這張</option></select></label>`).join('')}</div>` : ''}
+      <div class="card" style="padding:12px 14px"><div class="row" style="justify-content:space-between"><b style="font-size:14px">${multi ? '全部 ' + new Set(st.rows.map((r) => r.cardId)).size + ' 個帳戶' : esc(S.account(st.card)?.name || '')}</b><span class="small muted">共 ${st.rows.length} 筆</span></div>
         <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${['new', 'topup', 'dup', 'maybe', 'refund', 'payment'].filter((s) => cnt(s)).map((s) => `<span class="badge b-${s}">${badge[s]} ${cnt(s)}</span>`).join('')}</div></div>
       <ul class="card" aria-label="帳單明細" style="list-style:none;margin:0;padding:0 14px;flex:1;overflow-y:auto;min-height:120px">
         ${st.rows.map((r) => `<li class="imp-row ${(r.status === 'dup' || r.status === 'payment') && !r.on ? 'dim' : ''}">
           <button class="cb" role="checkbox" aria-checked="${r.on}" data-act="imp-toggle" data-k="${r.key}" aria-label="匯入 ${esc(r.merchant)}"><span>${icon('M5 12.5l4.5 4.5L19 7.5', 14, 3)}</span></button>
           <div class="grow" style="display:flex;flex-direction:column;gap:4px">
             <div class="row" style="justify-content:space-between"><span class="li-title" style="font-size:14px">${esc(r.merchant)}</span><b style="font-size:14px;white-space:nowrap">${r.twd < 0 ? '-' : ''}NT$ ${fmt(Math.abs(r.twd))}</b></div>
-            <div class="row small muted"><span>${md(r.date)}</span>
+            <div class="row small muted"><span>${md(r.date)}${multi ? '・' + esc(S.account(r.cardId)?.name || '') : ''}</span>
               ${r.status === 'new' ? `<select class="cat-select" data-in="imp-cat" data-k="${r.key}" aria-label="${esc(r.merchant)} 的分類">${expCats.map((c) => `<option value="${c.id}" ${c.id === r.catId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : ''}
               <span class="badge b-${r.status}" style="margin-left:auto">${badge[r.status]}</span></div>
             ${r.note ? `<div class="small muted" style="line-height:1.45">${esc(r.note)}</div>` : ''}
@@ -1039,6 +1050,33 @@ function viewImport() {
   </main>`;
 }
 
+// 帳單裡有哪幾張卡（看卡號末四碼）
+function impCards(items) {
+  const m = {};
+  (items || []).forEach((it) => { if (!it.card4) return; (m[it.card4] = m[it.card4] || { last4: it.card4, name: it.cardName || '', n: 0 }).n++; });
+  return Object.values(m);
+}
+// 每張卡預設對到哪個帳戶：上次選過的 → 帳戶名稱裡有那四碼的 → 第一步選的那張卡
+function impDefaultMap(st) {
+  const db = S.getDb(); const saved = db.settings.cardMap || {}; const map = {};
+  (st.cards || []).forEach((c) => {
+    const a = S.account(saved[c.last4]);
+    const byName = db.accounts.find((x) => x.type === 'card' && x.name.includes(c.last4));
+    map[c.last4] = a && a.type === 'card' ? a.id : byName ? byName.id : st.card;
+  });
+  return map;
+}
+// 把讀到的明細變成第二步的清單（每一筆帶著自己是哪張卡）。回傳錯誤訊息，沒問題回傳空字串
+function buildImpRows(st) {
+  const multi = (st.cards || []).length >= 2;
+  let items;
+  if (st.items) items = st.items.map((it, i) => ({ ...it, uid: i, cardId: multi && it.card4 ? st.map[it.card4] : st.card })).filter((it) => it.cardId !== '');   // '' = 這張卡不匯入
+  else { const r = normalizeRows(parseCSV(st.raw || '')); if (r.error) return r.error; items = r.items; }
+  const old = {}; (st.rows || []).forEach((r) => { old[r.key] = r; });
+  st.rows = classify(items, st.card).map((r) => (old[r.key] && r.status === 'new' && old[r.key].status === 'new' ? { ...r, catId: old[r.key].catId } : r));   // 改過的分類留著
+  return '';
+}
+
 function doImport() {
   const st = ui.imp; const db = S.getDb();
   const stored = db.accounts.find((a) => a.type === 'stored');
@@ -1046,20 +1084,23 @@ function doImport() {
   st.rows.forEach((r) => {
     if (r.twd > 0) { res.bill += r.twd; if (!r.on && !['dup', 'maybe'].includes(r.status)) res.diff += r.twd; }
     if (!r.on) { res.skipped++; return; }
-    const base = { id: S.newId(), date: r.date, note: r.merchant, createdAt: Date.now(), source: 'import' };
+    const base = { id: S.newId(), date: r.date, title: r.merchant, note: '', createdAt: Date.now(), source: 'import' };
+    const card = r.cardId || st.card;
     if (r.status === 'topup' && stored) {
-      db.tx.push({ ...base, type: 'topup', acctId: st.card, toAcctId: stored.id, cur: 'TWD', amount: r.twd, twd: r.twd, auto: true });
+      db.tx.push({ ...base, type: 'topup', acctId: card, toAcctId: stored.id, cur: 'TWD', amount: r.twd, twd: r.twd, auto: true });
       res.top.n++; res.top.v += r.twd;
     } else if (r.twd < 0) {
-      db.tx.push({ ...base, type: 'inc', acctId: st.card, catId: 'other-in', cur: 'TWD', amount: -r.twd, twd: -r.twd });
+      db.tx.push({ ...base, type: 'inc', acctId: card, catId: 'other-in', cur: 'TWD', amount: -r.twd, twd: -r.twd });
       res.ref.n++; res.ref.v += -r.twd;
     } else {
       const foreign = r.fcur && r.fcur !== 'TWD' && S.CURRENCIES.some((c) => c.code === r.fcur) && r.famt > 0;
-      db.tx.push({ ...base, type: 'exp', acctId: st.card, catId: r.catId, cur: foreign ? r.fcur : 'TWD', amount: foreign ? r.famt : r.twd, twd: r.twd, postDate: r.postDate || undefined });
+      db.tx.push({ ...base, type: 'exp', acctId: card, catId: r.catId, cur: foreign ? r.fcur : 'TWD', amount: foreign ? r.famt : r.twd, twd: r.twd, postDate: r.postDate || undefined });
       res.exp.n++; res.exp.v += r.twd;
     }
     res.count++;
   });
+  // 記住每個末四碼對到哪個帳戶，下次匯入同一家的帳單就不用再選
+  if ((st.cards || []).length >= 2) db.settings.cardMap = { ...(db.settings.cardMap || {}), ...Object.fromEntries(Object.entries(st.map || {}).filter(([, v]) => v)) };
   S.save();
   st.result = res; st.step = 3;
 }
@@ -1250,7 +1291,7 @@ function rerenderKeepFocus() {
   if (key) { const el = document.querySelector(`[data-in="${key}"]`); if (el) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch (e) { /* ignore */ } } }
 }
 
-window.addEventListener('hashchange', () => { ui.sheet = null; render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { ui.sheet = null; window.scrollTo(0, 0); render(); });   // 先回到最上面再畫，新增記帳才能接著把金額捲到數字鍵盤上方
 
 // ---------------- 事件 ----------------
 // ---------------- 拖曳排序（分類、專案、帳戶）----------------
@@ -1594,13 +1635,15 @@ document.addEventListener('click', (ev) => {
     },
     'g-disconnect'() { if (confirm('中斷後不會再同步，試算表和手機上的資料都會留著。確定嗎？')) { G.disconnect(); render(); } },
     'imp-card'() { ui.imp.card = el.dataset.id; render(); },
-    'imp-sample'() { ui.imp.raw = sampleCSV(); ui.imp.items = null; ui.imp.info = ''; ui.imp.pdfText = ''; ui.imp.fileName = '範例帳單.csv'; ui.imp.error = ''; render(); },
+    'imp-sample'() { ui.imp.raw = sampleCSV(); ui.imp.cards = []; ui.imp.map = {}; ui.imp.items = null; ui.imp.info = ''; ui.imp.pdfText = ''; ui.imp.fileName = '範例帳單.csv'; ui.imp.error = ''; render(); },
     'imp-copytext'() { const t = ui.imp.pdfText || ''; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('已複製讀到的文字')).catch(() => toast('複製失敗，這個瀏覽器不允許')); },
     'imp-parse'() {
       const st = ui.imp;
-      const { items, error } = st.items ? { items: st.items, error: '' } : normalizeRows(parseCSV(st.raw || ''));
+      if (!st.mapTouched) st.map = impDefaultMap(st);
+      st.rows = [];
+      const error = buildImpRows(st);
       if (error) { st.error = error; render(); return; }
-      st.rows = classify(items, st.card); st.step = 2; render();
+      st.step = 2; render();
     },
     'imp-toggle'() { const r = ui.imp.rows.find((x) => String(x.key) === el.dataset.k); r.on = !r.on; render(); },
     'imp-back'() { ui.imp.step = 1; render(); },
@@ -1614,6 +1657,7 @@ document.addEventListener('input', (ev) => {
   const el = ev.target; const k = el.dataset.in; if (!k) return;
   const f = form;
   if (k === 'note') f.note = el.value;
+  else if (k === 'title') f.title = el.value;
   else if (k === 'tuCustom') { f.tuCustom = el.value.replace(/[^\d]/g, ''); f.tuAmt = null; rerenderKeepFocus(); }
   else if (k === 'fxRate' || k === 'fxOut') {
     const e0 = effective();
@@ -1650,6 +1694,7 @@ document.addEventListener('change', async (ev) => {
   else if (k === 'pay-date' && el.value) ui.sheet.date = el.value;
   else if (k === 'pay-from') ui.sheet.from = el.value;
 
+  else if (k === 'imp-map') { const st = ui.imp; st.map[el.dataset.k] = el.value; st.mapTouched = true; buildImpRows(st); render(); }
   else if (k === 'imp-cat') { const r = ui.imp.rows.find((x) => String(x.key) === el.dataset.k); r.catId = el.value; }
   else if (k === 'photo') {
     const file = el.files && el.files[0]; el.value = '';
@@ -1660,7 +1705,7 @@ document.addEventListener('change', async (ev) => {
     if (!file) return;
     const buf = await file.arrayBuffer();
     const st = ui.imp;
-    st.items = null; st.pdfText = ''; st.info = '';
+    st.items = null; st.pdfText = ''; st.info = ''; st.cards = []; st.map = {}; st.mapTouched = false; st.rows = [];
     const head = new TextDecoder('latin1').decode(new Uint8Array(buf.slice(0, 5)));
     if (head === '%PDF-' || /\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
       // PDF 帳單：在這台裝置上把文字讀出來，再找消費明細那張表
@@ -1669,7 +1714,10 @@ document.addEventListener('change', async (ev) => {
         const { readPdfBill } = await import('./pdfbill.js');
         const r = await readPdfBill(buf, (wrong) => prompt(wrong ? '密碼不對，請再輸入一次：' : '這份帳單有密碼（通常是身分證字號或生日），請輸入：'));
         st.pdfText = r.text;
-        if (r.items.length) { st.items = r.items; st.info = `讀到 ${r.items.length} 筆明細（共 ${r.pages} 頁）`; } else st.error = r.error;
+        if (r.items.length) {
+          st.items = r.items; st.cards = impCards(r.items);
+          st.info = `讀到 ${r.items.length} 筆明細（共 ${r.pages} 頁）` + (st.cards.length >= 2 ? `。這份帳單裡有 ${st.cards.length} 張卡（末四碼 ${st.cards.map((c) => c.last4).join('、')}），下一步可以分別指定是哪個帳戶` : '');
+        } else st.error = r.error;
       } catch (e) {
         st.error = e && e.message === 'cancel' ? '沒有輸入密碼，沒辦法打開這份帳單。' : '這個 PDF 打不開：' + ((e && e.message) || e);
       }

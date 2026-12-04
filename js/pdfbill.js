@@ -151,7 +151,7 @@ function parseRow(l, head) {
       amount = num(a.s);
     }
   }
-  let d1, d2, rest, cur = '', famt = NaN, desc;
+  let d1, d2, rest, cur = '', famt = NaN, desc, card4 = '';
   let m;
   if (head.pairs) {
     // 金額是「幣別 數字」：前面那一對是原本刷的幣別和金額，後面那一對是實際要繳的（繳款幣別）
@@ -169,7 +169,7 @@ function parseRow(l, head) {
     if (t.length > 1 && /^[A-Z]{2}$/.test(t[t.length - 1])) t.pop();   // 消費地
     desc = t.join(' ');
   } else if ((m = left.match(LEAD_A))) {
-    d1 = dOf(m[1], m[2], m[3]); d2 = dOf(m[4], m[5], m[6]); rest = m[8] || '';
+    d1 = dOf(m[1], m[2], m[3]); d2 = dOf(m[4], m[5], m[6]); rest = m[8] || ''; card4 = m[7] || '';   // 永豐：每一列自己有卡號末四碼
     if (head.twdLast) {
       // 新臺幣金額在最右邊：最後一個數字是金額，往左依序可能是 外幣金額、幣別、結匯日、消費地
       const t = rest.split(/\s+/).filter(Boolean);
@@ -200,19 +200,31 @@ function parseRow(l, head) {
       if (nums.length > 1) famt = nums[0];
     } else if (nums.length) famt = nums[0];
   } else return null;
-  return head.postFirst ? { buy: d2, post: d1, desc, amount, cur, famt } : { buy: d1, post: d2, desc, amount, cur, famt };
+  return head.postFirst ? { buy: d2, post: d1, desc, amount, cur, famt, card4 } : { buy: d1, post: d2, desc, amount, cur, famt, card4 };
 }
 
-// lines → [{date, postDate, merchant, twd, fcur, famt}]
+// 同一家銀行的帳單常常把好幾張卡印在一起，每張卡前面有一行卡片名稱（…卡號末四碼:5709、…－正卡 8402）
+function cardHeading(text) {
+  if (/合計|金額|應繳|消費日|回饋|點數/.test(text)) return null;
+  let m = text.match(/末\s*四\s*碼\s*[:：]?\s*(\d{4})/);
+  if (!m && /卡/.test(text)) m = text.match(/(?<![\d,.\/])(\d{4})\)?$/);
+  return m ? { last4: m[1], name: cleanName(text) } : null;
+}
+
+// lines → [{date, postDate, merchant, twd, fcur, famt, card4, cardName}]
 export function parseBillLines(lines) {
   const stmt = statementDate(lines);
   const head = readHeader(lines);
   // 只看表頭之後的行；整份都找不到表頭的話，就整份都看
   const rows = [];
+  const headingIdx = new Set(); const cardNames = {};
+  let curCard = null;
   lines.forEach((l, idx) => {
     if (head.idx >= 0 && idx <= head.idx) return;
     const r = parseRow(l, head);
-    if (r) rows.push({ ...r, idx, line: l });
+    if (r) { if (!r.card4 && curCard) r.card4 = curCard.last4; rows.push({ ...r, idx, line: l }); return; }
+    const h = cardHeading(l.text);
+    if (h) { curCard = h; headingIdx.add(idx); cardNames[h.last4] = h.name; }
   });
 
   // 說明太長被拆成上下兩行的（例如 ANTHROPIC* CLAUDE SUB／ANTHROPIC.COMUS）：日期那行沒有說明，去上下兩行找
@@ -225,7 +237,7 @@ export function parseBillLines(lines) {
     const near = [];
     [r.idx - 1, r.idx + 1].forEach((j) => {
       const l = lines[j];
-      if (!l || isRowIdx.has(j) || l.page !== r.line.page || Math.abs(l.y - r.line.y) > pitch * 0.9) return;
+      if (!l || isRowIdx.has(j) || headingIdx.has(j) || l.page !== r.line.page || Math.abs(l.y - r.line.y) > pitch * 0.9) return;
       if (/合計|消費日|末四碼/.test(l.text)) return;
       near.push(l);
     });
@@ -237,7 +249,7 @@ export function parseBillLines(lines) {
     const date = withYear(r.buy, stmt), post = withYear(r.post, stmt);
     if (!date || !r.amount) return null;                      // 金額 0 的（回饋通知那種）不用匯入
     const fcur = r.cur && r.cur !== 'TWD' && r.cur !== 'NTD' ? r.cur : '';
-    return { date, postDate: post, merchant: cleanName(r.desc) || '（無說明）', twd: r.amount, fcur, famt: fcur ? r.famt : NaN };
+    return { date, postDate: post, merchant: cleanName(r.desc) || '（無說明）', twd: r.amount, fcur, famt: fcur ? r.famt : NaN, card4: r.card4 || '', cardName: cardNames[r.card4] || '' };
   }).filter(Boolean);
 }
 
