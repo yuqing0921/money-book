@@ -912,7 +912,7 @@ function viewInvest(a, root = false) {
       <span class="tile tr sym-tile">${esc(h.sym)}</span>
       <span class="grow"><div class="li-title">${esc(nm || h.sym)}</div>
         <div class="li-meta">${fmtShares(h.shares)} 股・均價 ${fmt(h.cost / h.shares, 2)}</div>
-        <div class="li-meta">${ok ? '現價 ' + fmt(p.price, 2) + (p.src === 'manual' ? '（手動填的）' : '') : '<span style="color:var(--warn)">查不到股價，點這裡填</span>'}</div>${h.dividends > 0 ? `<div class="li-meta">已領股利 ${show ? fmt(h.dividends, S.cur(a.cur).dec) : MASK}</div>` : ''}</span>
+        <div class="li-meta">${ok ? '現價 ' + fmt(p.price, 2) + (p.src === 'manual' ? '（手動填的）' : '') : `<span style="color:var(--warn)">${p && p.missing ? 'Google 查不到這一檔，點這裡自己填' : '還沒抓股價，按上面的 ↻ 更新'}</span>`}</div>${h.dividends > 0 ? `<div class="li-meta">已領股利 ${show ? fmt(h.dividends, S.cur(a.cur).dec) : MASK}</div>` : ''}</span>
       <span style="text-align:right;white-space:nowrap;flex-shrink:0"><b>${m(value)}</b>${ok && show ? `<div class="small" style="color:${plColor(pl)}">${plText(pl, a.cur)}（${plPct(pl, h.cost)}）</div>` : ''}</span></button>`;
   }).join('');
   return `<main class="screen">

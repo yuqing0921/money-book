@@ -356,8 +356,16 @@ async function fetchPricesJob(symbols) {
   const shares = {}; S.getDb().accounts.filter((a) => a.type === 'invest').forEach((a) => Object.values(S.holdings(a.id)).forEach((h) => { shares[h.sym] = (shares[h.sym] || 0) + h.shares; }));
   const rows = [['代號', '名稱', '股數', '現價', '市值', 'Google 名稱', '更新時間（台北）']];
   symbols.forEach((sym, i) => {
-    const r = i + 2, q = /^\d/.test(sym) ? `"TPE:${sym}"` : `"${sym}"`;   // 台股代號是數字開頭（TPE:0050）；美股直接用代號（AAPL）
-    rows.push(["'" + sym, S.stockName(sym), shares[sym] || 0, `=IFERROR(GOOGLEFINANCE(${q},"price"),"")`, `=IF(D${r}="","",C${r}*D${r})`, `=IFERROR(GOOGLEFINANCE(${q},"name"),"")`, '=NOW()']);
+    const r = i + 2;
+    // 台股代號是數字開頭：上市用 TPE:、上櫃用 TWO:。美股先直接用代號，查不到再依序試各交易所（有些 ETF 一定要寫交易所才查得到）
+    const ex = ['NASDAQ', 'NYSE', 'NYSEARCA', 'BATS', 'NYSEAMERICAN'];
+    // 券商（複委託）常在代號後面加交易所代碼，例如 AVUV.P（.P＝NYSE Arca）、AAPL.O（Nasdaq）、KO.N（NYSE）。Google 不認得這種寫法，要拿掉再查
+    const m = sym.match(/^([A-Z]+)\.(P|O|OQ|N|K|Z|A|PK)$/);
+    const pref = m ? { P: 'NYSEARCA', O: 'NASDAQ', OQ: 'NASDAQ', N: 'NYSE', Z: 'BATS', A: 'NYSEAMERICAN' }[m[2]] : '';
+    const us = (b) => [b, ...ex.map((x) => `${x}:${b}`)];
+    const qs = /^\d/.test(sym) ? [`TPE:${sym}`, `TWO:${sym}`] : m ? [...(pref ? [`${pref}:${m[1]}`] : []), ...us(m[1]), sym] : us(sym);
+    const chain = (attr) => '=' + qs.reduceRight((rest, q) => `IFERROR(GOOGLEFINANCE("${q}","${attr}"),${rest})`, '""');
+    rows.push(["'" + sym, S.stockName(sym), shares[sym] || 0, chain('price'), `=IF(D${r}="","",C${r}*D${r})`, chain('name'), '=NOW()']);
   });
   const range = encodeURIComponent(`${PRICE_TAB}!A1:G${rows.length + 200}`);
   await api(`${SHEETS}/${st.sheetId}/values/${range}:clear`, { method: 'POST' });
