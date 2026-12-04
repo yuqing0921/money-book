@@ -43,9 +43,9 @@ export function billFor(card, today = todayISO()) {
   if (card.type !== 'card') return null;
   const end = lastClosedEnd(card, today);
   if (!end) return null;
-  const owed = S.balances()[card.id] || 0;                 // 目前總共欠多少
+  const owed = S.balances(today)[card.id] || 0;            // 到今天為止總共欠多少（日期還沒到的預計消費不算）
   // 結帳日之後才入帳的消費還沒出帳，先扣掉（有填入帳日用入帳日，沒有用消費日）
-  const unbilled = S.getDb().tx.reduce((s, t) => s + ((t.postDate || t.date) > end ? charge(t, card) : 0), 0);
+  const unbilled = S.getDb().tx.reduce((s, t) => s + ((t.postDate || t.date) > end && t.date <= today ? charge(t, card) : 0), 0);
   const due = Math.round((owed - unbilled) * 100) / 100;
   if (!(due > 0.5)) return null;
   const dd = dueDate(card, end);

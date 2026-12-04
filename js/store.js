@@ -214,7 +214,20 @@ export function deleteProject(id) {
 }
 
 // 每一筆交易對「本月支出／收入」的影響（新台幣）
-export function txExpenseTwd(t) {
+// 今天（這台裝置的日期），YYYY-MM-DD。一秒內重複問就用同一個答案，不用一直重算
+let todayCache = '', todayAt = 0;
+export function today() {
+  const now = Date.now();
+  if (now - todayAt > 1000) { const d = new Date(now); todayCache = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); todayAt = now; }
+  return todayCache;
+}
+// 日期在今天之後的紀錄＝「預計」：清單上看得到，但先不算進任何合計和餘額，等那一天到了才算
+export const isFuture = (t) => t.date > today();
+// 算不算支出／收入（預計的回傳 0）。想知道「到時候會算多少」用下面的 Raw 版本
+export function txExpenseTwd(t) { return isFuture(t) ? 0 : txExpenseRaw(t); }
+export function txIncomeTwd(t) { return isFuture(t) ? 0 : txIncomeRaw(t); }
+export function txIncomeRaw(t) { return t.type === 'inc' ? t.twd : 0; }
+export function txExpenseRaw(t) {
   if (t.type === 'exp') return t.twd;
   if (t.type === 'topup') {
     const to = account(t.toAcctId);
@@ -222,7 +235,6 @@ export function txExpenseTwd(t) {
   }
   return 0;
 }
-export function txIncomeTwd(t) { return t.type === 'inc' ? t.twd : 0; }
 // 統計用的分類：儲值即支出算「交通」
 export function txCategoryId(t) {
   if (t.type === 'topup') return 'bus';
@@ -230,8 +242,8 @@ export function txCategoryId(t) {
 }
 
 // 帳戶餘額（原幣）。信用卡回傳「待繳」（正數 = 欠銀行）
-// until：只算到這一天（含）為止的紀錄，用來回推以前某一天的餘額；不給就是算到現在
-export function balances(until) {
+// until：只算到這一天（含）為止的紀錄，用來回推以前某一天的餘額；不給就是算到今天（日期在今天之後的「預計」紀錄不算）
+export function balances(until = today()) {
   const bal = {};
   db.accounts.forEach((a) => { bal[a.id] = a.type === 'card' ? 0 : (Number(a.init) || 0); });
   const add = (id, v) => { if (id in bal) bal[id] += v; };

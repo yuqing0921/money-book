@@ -151,14 +151,15 @@ function txRow(t) {
     d = I.topup; tileCls = 'tr'; amtCls = 'tr';
     amtText = fmt(t.amount);
   }
+  const planned = S.isFuture(t);   // 日期還沒到：標「預計」，金額調淡，不算進合計
   return `<div class="swipe"><div class="swipe-actions" aria-hidden="true">
       <button class="sa-edit" data-act="swipe-edit" data-id="${t.id}" tabindex="-1" aria-label="編輯 ${esc(title)}">${icon(I.edit, 20, 2)}</button>
       <button class="sa-del" data-act="swipe-del" data-id="${t.id}" tabindex="-1" aria-label="刪除 ${esc(title)}">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>
     </div><button class="list-item swipe-main" data-act="edit" data-id="${t.id}">
     <span class="tile ${tileCls}">${icon(d)}</span>
-    <span class="grow"><div class="li-title">${esc(title)}</div><div class="li-meta">${esc(meta)}</div></span>
+    <span class="grow"><div class="li-title">${esc(title)}</div><div class="li-meta">${planned ? '<span class="tag-plan">預計</span>' : ''}${esc(meta)}</div></span>
     ${t.photo ? `<span class="muted" aria-label="有照片">${icon('M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5', 16)}</span>` : ''}
-    <span class="amt ${amtCls}">${esc(amtText)}</span>
+    <span class="amt ${amtCls} ${planned ? 'plan' : ''}">${esc(amtText)}</span>
   </button></div>`;
 }
 
@@ -167,6 +168,7 @@ function viewHome() {
   const list = monthTx(ui.month);
   const exp = list.reduce((s, t) => s + S.txExpenseTwd(t), 0);
   const inc = list.reduce((s, t) => s + S.txIncomeTwd(t), 0);
+  const plannedExp = list.reduce((s, t) => s + (S.isFuture(t) ? S.txExpenseRaw(t) : 0), 0);   // 這個月日期還沒到的支出
   const budget = Number(db.settings.budget) || 0;
   const pct = budget ? Math.min(100, Math.round(exp / budget * 100)) : 0;
   const [y, m] = ui.month.split('-').map(Number);
@@ -176,7 +178,11 @@ function viewHome() {
     const dl = dayLabel(dt);
     const dayExp = rows.reduce((s, t) => s + S.txExpenseTwd(t), 0);
     const dayInc = rows.reduce((s, t) => s + S.txIncomeTwd(t), 0);
-    const dayTotals = [dayExp ? '支出 ' + fmt(dayExp) : '', dayInc ? `<span style="color:var(--accent-text)">收入 ${fmt(dayInc)}</span>` : ''].filter(Boolean).join('　');
+    let dayTotals = [dayExp ? '支出 ' + fmt(dayExp) : '', dayInc ? `<span style="color:var(--accent-text)">收入 ${fmt(dayInc)}</span>` : ''].filter(Boolean).join('　');
+    if (dt > todayISO()) {   // 還沒到的日子：金額先不算，標成「預計」
+      const pe = rows.reduce((s, t) => s + S.txExpenseRaw(t), 0), pi = rows.reduce((s, t) => s + S.txIncomeRaw(t), 0);
+      dayTotals = [pe ? '預計支出 ' + fmt(pe) : '', pi ? '預計收入 ' + fmt(pi) : ''].filter(Boolean).join('　');
+    }
     return `<div class="section-head"><h2>${dl.head}・${dl.week}</h2><span class="small muted">${dayTotals || (rows.length ? '' : '沒有紀錄')}</span></div>`;
   };
   // 選了某一天：那天的標題固定在日曆下面，清單只放那天的紀錄；看整個月：每天各自一個標題，跟著捲
@@ -195,6 +201,7 @@ function viewHome() {
     ${budget ? `<section class="card budget" aria-label="本月預算">
       <div class="row" style="justify-content:space-between;gap:8px"><span><span class="muted">${m} 月預算</span> <b>NT$ ${fmt(budget)}</b></span><span>${exp > budget ? '<span class="muted">超過</span> <b style="color:var(--danger)">NT$ ' + fmt(exp - budget) + '</b>' : '<span class="muted">剩</span> <b style="color:var(--accent-text)">NT$ ' + fmt(budget - exp) + '</b>'}</span></div>
       <div class="bar lite ${exp > budget ? 'over' : ''}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="已用 ${pct}%，花了 NT$ ${fmt(exp)}"><i style="width:${pct}%"></i></div>
+      ${plannedExp ? `<div class="small muted">另有預計支出 NT$ ${fmt(plannedExp)}，日期到了才會算進來</div>` : ''}
     </section>` : ''}
     ${homeCalendar()}
     ${dayHead}
@@ -444,7 +451,7 @@ function saveForm() {
     if (old && (old.note || '') !== (t.note || '')) S.linkedOf(f.id).forEach((l) => { if (l.note === feeNote(old.note) || l.note === '國外交易手續費') l.note = feeNote(t.note); });
   }
   if (S.upsertTx(t)) {
-    toast(f.id ? '已更新' : feeTx ? '已記下，另外記了手續費 NT$ ' + fmt(feeTx.amount) : '已記下');
+    toast((f.id ? '已更新' : feeTx ? '已記下，另外記了手續費 NT$ ' + fmt(feeTx.amount) : '已記下') + (S.isFuture(t) ? '。這筆是預計，' + md(t.date) + ' 當天才會算進去' : ''));
     ui.month = t.date.slice(0, 7);
     if (ui.day) ui.day = t.date;   // 記完跳到那一天，馬上看得到剛記的那筆
     form = null;
@@ -641,6 +648,7 @@ function viewProjects(id) {
     const list = db.tx.filter((t) => t.projectId === p.id).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
     const total = list.reduce((s, t) => s + S.txExpenseTwd(t), 0);
     const inc = list.reduce((s, t) => s + S.txIncomeTwd(t), 0);
+    const plannedExp = list.reduce((s, t) => s + (S.isFuture(t) ? S.txExpenseRaw(t) : 0), 0);
     const byCat = {};
     list.forEach((t) => { const v = S.txExpenseTwd(t); if (v) { const c = S.txCategoryId(t); byCat[c] = (byCat[c] || 0) + v; } });
     const segs = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([cid, v], i) => ({ v, name: S.category(cid)?.name || '未分類', color: PALETTE[Math.min(i, PALETTE.length - 1)] }));
@@ -669,6 +677,7 @@ function viewProjects(id) {
         </div>
         ${status ? `<div class="label">${status}</div>` : ''}
         ${inc ? `<div class="label">另有收入 NT$ ${fmt(inc)}</div>` : ''}
+        ${plannedExp ? `<div class="label">另有預計支出 NT$ ${fmt(plannedExp)}，日期到了才會算進來</div>` : ''}
       </div>
       ${segs.length ? `<section class="card" style="padding:8px 16px"><h2 style="font-size:14px;margin:8px 0 4px">花在哪裡</h2>
         ${segs.map((s) => `<div class="rank"><div class="row" style="gap:10px"><span class="sw" style="background:${s.color}"></span><span class="grow" style="font-size:14px;font-weight:500">${esc(s.name)}</span><span class="small muted" style="width:40px;text-align:right">${Math.round(s.v / total * 100)}%</span><b style="width:72px;text-align:right;font-size:14px">${fmt(s.v)}</b></div><div class="track"><i style="width:${Math.round(s.v / segs[0].v * 100)}%;background:${s.color}"></i></div></div>`).join('')}
