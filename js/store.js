@@ -84,11 +84,12 @@ function seed() {
       { id: 'salary', kind: 'inc', name: '薪水', icon: 'wallet' },
       { id: 'bonus', kind: 'inc', name: '獎金', icon: 'gift' },
       { id: 'invest', kind: 'inc', name: '投資', icon: 'chart' },
+      { id: 'div', kind: 'inc', name: '股利', icon: 'chart' },
       { id: 'other-in', kind: 'inc', name: '其他', icon: 'other' }
     ],
     projects: [],
     tx: [],
-    settings: { budget: 25000, rates: {}, feeCatAdded: true }
+    settings: { budget: 25000, rates: {}, feeCatAdded: true, divCatAdded: true }
   };
 }
 
@@ -113,6 +114,25 @@ function load() {
             if (i >= 0) d.categories.splice(i, 0, cat); else (d.categories = d.categories || []).push(cat);
           }
         }
+        // 新增「股利」收入分類（只加一次）
+        if (!d.settings.divCatAdded) {
+          d.settings.divCatAdded = true; cleaned = true;
+          if (!(d.categories || []).some((c) => c.id === 'div')) {
+            const i = (d.categories || []).findIndex((c) => c.id === 'other-in');
+            const cat = { id: 'div', kind: 'inc', name: '股利', icon: 'chart' };
+            if (i >= 0) d.categories.splice(i, 0, cat); else (d.categories = d.categories || []).push(cat);
+          }
+        }
+        // 證券帳戶的幣別要跟著交割帳戶（之前版本都存成 TWD）：還沒有買賣紀錄的就直接改過來
+        (d.accounts || []).forEach((a) => {
+          if (a.type !== 'invest') return;
+          const pay = (d.accounts || []).find((x) => x.id === a.payAcctId);
+          const used = (d.tx || []).some((t) => t.acctId === a.id || t.toAcctId === a.id);
+          if (pay && pay.cur !== a.cur && !used) {
+            a.cur = pay.cur; cleaned = true;
+            if (pay.cur !== 'TWD' && a.brokerRate === 0.1425 && a.minFee === 20) { a.brokerRate = 0.25; a.minFee = 0; }   // 外幣帳戶不用台股的預設手續費
+          }
+        });
         if (cleaned) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) { /* ignore */ } }
         return { ...seed(), ...d, settings: { ...seed().settings, ...(d.settings || {}) } };
       }
@@ -228,7 +248,7 @@ export const isFuture = (t) => t.date > today();
 // 算不算支出／收入（預計的回傳 0）。想知道「到時候會算多少」用下面的 Raw 版本
 export function txExpenseTwd(t) { return isFuture(t) ? 0 : txExpenseRaw(t); }
 export function txIncomeTwd(t) { return isFuture(t) ? 0 : txIncomeRaw(t); }
-export function txIncomeRaw(t) { return t.type === 'inc' ? t.twd : 0; }
+export function txIncomeRaw(t) { return t.type === 'inc' || t.type === 'div' ? t.twd || 0 : 0; }   // 現金股利也算收入
 export function txExpenseRaw(t) {
   if (t.type === 'exp') return t.twd;
   if (t.type === 'topup') {
@@ -259,6 +279,7 @@ export function balances(until = today()) {
     else if (t.type === 'inc') add(t.acctId, own * sign);
     else if (t.type === 'buy') add(t.acctId, -t.amount * sign);        // 買股票：從交割帳戶扣錢
     else if (t.type === 'sell') add(t.toAcctId, t.amount);              // 賣股票：錢進交割帳戶
+    else if (t.type === 'div') { if (t.amount) add(t.toAcctId, t.amount); }   // 現金股利：實拿的錢進交割帳戶
     else if (t.type === 'tr' || t.type === 'topup') {
       add(t.acctId, -t.amount * sign);
       const to = account(t.toAcctId);
@@ -279,24 +300,33 @@ export function projectForDate(date) {
 // ---------------- 股票 ----------------
 // 買進 {type:'buy', acctId: 交割帳戶, toAcctId: 證券帳戶, sym, sname, shares, price, fee, amount=成交金額+手續費}
 // 賣出 {type:'sell', acctId: 證券帳戶, toAcctId: 交割帳戶, sym, sname, shares, price, fee, tax, amount=成交金額-手續費-交易稅}
+// 配息配股 {type:'div', acctId: 證券帳戶, toAcctId: 交割帳戶, sym, sname, price=每股現金股利, fee=扣掉的費用(二代健保、匯費), amount=實拿現金, shares=配到的股數, catId:'div'}
 export const isTrade = (t) => t.type === 'buy' || t.type === 'sell';
+export const isStockTx = (t) => isTrade(t) || t.type === 'div';
+export function ensureDivCategory() {
+  if (db.categories.some((c) => c.id === 'div')) return;
+  const i = db.categories.findIndex((c) => c.id === 'other-in');
+  const cat = { id: 'div', kind: 'inc', name: '股利', icon: 'chart' };
+  if (i >= 0) db.categories.splice(i, 0, cat); else db.categories.push(cat);
+}
 export const tradeInvest = (t) => (t.type === 'buy' ? t.toAcctId : t.acctId);
 export const tradeCash = (t) => (t.type === 'buy' ? t.acctId : t.toAcctId);
 // 一些常見代號的中文名稱（帳單、試算表抓不到中文名稱時用）
 export const STOCK_NAMES = { '0050': '元大台灣50', '0056': '元大高股息', '006208': '富邦台50', '00692': '富邦公司治理', '00713': '元大台灣高息低波', '2330': '台積電', '2002': '中鋼', '2324': '仁寶' };
 export function stockName(sym) {
   const p = (db.prices || {})[sym];
-  const last = db.tx.filter((t) => isTrade(t) && t.sym === sym && t.sname).pop();
+  const last = db.tx.filter((t) => isStockTx(t) && t.sym === sym && t.sname).pop();
   return (last && last.sname) || STOCK_NAMES[sym] || (p && p.name) || '';
 }
-// 持股（照日期順序重算）：每一檔的股數、成本（含手續費）、已實現損益
+// 持股（照日期順序重算）：每一檔的股數、成本（含手續費）、已實現損益、已領現金股利（配股：股數增加、成本不變）
 export function holdings(investId, until = today(), excludeId = null) {
   const out = {};
-  db.tx.filter((t) => isTrade(t) && tradeInvest(t) === investId && t.date <= until && t.id !== excludeId)
+  db.tx.filter((t) => isStockTx(t) && tradeInvest(t) === investId && t.date <= until && t.id !== excludeId)
     .slice().sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || 0) - (b.createdAt || 0))
     .forEach((t) => {
       const h = out[t.sym] = out[t.sym] || { sym: t.sym, shares: 0, cost: 0, realized: 0, dividends: 0 };
-      if (t.type === 'buy') { h.shares += t.shares; h.cost += t.amount; }
+      if (t.type === 'div') { h.shares += Number(t.shares) || 0; h.dividends += Number(t.amount) || 0; }
+      else if (t.type === 'buy') { h.shares += t.shares; h.cost += t.amount; }
       else {
         const avg = h.shares > 0 ? h.cost / h.shares : 0;
         const n = Math.min(t.shares, h.shares);

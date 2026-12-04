@@ -15,8 +15,8 @@ const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 
-const TYPE_NAME = { exp: '支出', inc: '收入', tr: '轉帳', topup: '儲值', buy: '買股', sell: '賣股' };
-const TYPE_ID = { 支出: 'exp', 收入: 'inc', 轉帳: 'tr', 儲值: 'topup', 買股: 'buy', 賣股: 'sell' };
+const TYPE_NAME = { exp: '支出', inc: '收入', tr: '轉帳', topup: '儲值', buy: '買股', sell: '賣股', div: '股利' };
+const TYPE_ID = { 支出: 'exp', 收入: 'inc', 轉帳: 'tr', 儲值: 'topup', 買股: 'buy', 賣股: 'sell', 股利: 'div' };
 const ACCT_NAME = { cash: '現金', card: '信用卡', bank: '銀行帳戶', stored: '儲值卡', invest: '證券帳戶' };
 const ACCT_ID = { 現金: 'cash', 信用卡: 'card', 銀行帳戶: 'bank', 儲值卡: 'stored', 證券帳戶: 'invest' };
 // 股價分頁：每次更新股價時由 App 寫入代號和 GOOGLEFINANCE 公式，再把算出來的股價讀回來（不在整份覆蓋的範圍裡）
@@ -179,9 +179,9 @@ async function uploadPhotos() {
 }
 
 // ---------------- 資料 ↔ 表格 ----------------
-const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號', '連動編號', '項目', '股票代號', '股票名稱', '股數', '成交價', '手續費', '交易稅'];
+const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號', '連動編號', '項目', '股票代號', '股票名稱', '股數', '成交價', '手續費', '交易稅', '原有持股', '定期定額'];
 const HEAD_PROJ = ['名稱', '支出合計', '筆數', '編號', '建立時間', '開始日', '結束日', '預算', '目標'];
-const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號', '繳款日', '扣款帳戶', '自動扣款', '扣款帳戶編號', '國外手續費%', '券商手續費%', '最低手續費'];
+const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號', '繳款日', '扣款帳戶', '自動扣款', '扣款帳戶編號', '國外手續費%', '券商手續費%', '最低手續費', '定期定額手續費%', '定期定額最低'];
 const HEAD_CAT = ['名稱', '種類', '圖示', '編號'];
 
 function buildTables() {
@@ -196,7 +196,7 @@ function buildTables() {
     t.note || '', t.projectId ? (S.project(t.projectId)?.name || '') : '', t.photoId ? 'https://drive.google.com/file/d/' + t.photoId + '/view' : '',
     t.source === 'import' ? '帳單匯入' : '手動', t.auto ? '是' : '',
     t.id, t.catId || '', t.acctId || '', t.toAcctId || '', t.photoId || '', n(t.createdAt), t.projectId || '', t.linkedTo || '', t.title || '',
-    t.sym || '', t.sname || '', n(t.shares), n(t.price), n(t.fee), n(t.tax)
+    t.sym || '', t.sname || '', n(t.shares), n(t.price), n(t.fee), n(t.tax), t.opening ? '是' : '', t.dca ? '是' : ''
   ]);
   const projs = (db.projects || []).map((p) => {
     const list = db.tx.filter((t) => t.projectId === p.id);
@@ -206,7 +206,8 @@ function buildTables() {
     a.name, ACCT_NAME[a.type] || a.type, a.cur, n(a.init || 0), n(bal[a.id] || 0), n(a.closingDay),
     a.type === 'stored' ? ((a.storedMode || 'track') === 'track' ? '逐筆記帳' : '儲值即支出') : '', a.id,
     n(a.dueDay), a.payAcctId && S.account(a.payAcctId) ? S.acctLabel(S.account(a.payAcctId)) : '', a.autoPay ? '是' : '', a.payAcctId || '', a.type === 'card' ? n(a.feeRate) : '',
-    a.type === 'invest' ? n(a.brokerRate) : '', a.type === 'invest' ? n(a.minFee) : ''
+    a.type === 'invest' ? n(a.brokerRate) : '', a.type === 'invest' ? n(a.minFee) : '',
+    a.type === 'invest' ? n(a.dcaRate) : '', a.type === 'invest' ? n(a.dcaMin) : ''
   ]);
   const cats = db.categories.map((c) => [c.name, c.kind === 'inc' ? '收入' : '支出', c.icon || '', c.id]);
 
@@ -297,6 +298,8 @@ async function pull() {
       if (a['扣款帳戶編號']) acc.payAcctId = String(a['扣款帳戶編號']);
       if (a['券商手續費%'] !== '' && !isNaN(Number(a['券商手續費%']))) acc.brokerRate = Number(a['券商手續費%']);
       if (a['最低手續費'] !== '' && !isNaN(Number(a['最低手續費']))) acc.minFee = Number(a['最低手續費']);
+      if (a['定期定額手續費%'] !== '' && a['定期定額手續費%'] !== undefined && !isNaN(Number(a['定期定額手續費%']))) acc.dcaRate = Number(a['定期定額手續費%']);
+      if (a['定期定額最低'] !== '' && a['定期定額最低'] !== undefined && !isNaN(Number(a['定期定額最低']))) acc.dcaMin = Number(a['定期定額最低']);
     }
     return acc;
   });
@@ -307,6 +310,7 @@ async function pull() {
     const type = TYPE_ID[t['類型']] || 'exp';
     const o = { id: String(t['編號']), type, date: normDate(t['日期']), acctId: String(t['帳戶編號'] || ''), cur: String(t['幣別'] || 'TWD'), amount: Number(t['金額']) || 0, twd: num(t['新台幣金額']) ?? (Number(t['金額']) || 0), note: String(t['備註'] ?? ''), createdAt: num(t['建立時間']) || 0, source: t['來源'] === '帳單匯入' ? 'import' : 'manual', photo: null };
     if (type === 'exp' || type === 'inc') o.catId = String(t['分類編號'] || (type === 'inc' ? 'other-in' : 'other'));
+    if (type === 'div') o.catId = String(t['分類編號'] || 'div');
     if (t['轉入帳戶編號']) o.toAcctId = String(t['轉入帳戶編號']);
     if (num(t['轉入金額']) !== undefined) o.toAmount = num(t['轉入金額']);
     if (normDate(t['入帳日'])) o.postDate = normDate(t['入帳日']);
@@ -315,9 +319,11 @@ async function pull() {
     if (t['專案編號']) o.projectId = String(t['專案編號']);
     if (t['連動編號']) o.linkedTo = String(t['連動編號']);
     if (t['項目'] !== undefined && String(t['項目']) !== '') o.title = String(t['項目']);
-    if (type === 'buy' || type === 'sell') {
+    if (type === 'buy' || type === 'sell' || type === 'div') {
       o.sym = String(t['股票代號'] ?? ''); if (/^\d{1,5}$/.test(o.sym) && o.sym.length < 4) o.sym = o.sym.padStart(4, '0');   // 試算表可能把 0050 存成 50
       if (t['股票名稱']) o.sname = String(t['股票名稱']);
+      if (t['原有持股'] === '是') o.opening = true;
+      if (t['定期定額'] === '是') o.dca = true;
       o.shares = Number(t['股數']) || 0; o.price = Number(t['成交價']) || 0; o.fee = Number(t['手續費']) || 0; o.tax = Number(t['交易稅']) || 0;
     }
     return o;
@@ -350,7 +356,7 @@ async function fetchPricesJob(symbols) {
   const shares = {}; S.getDb().accounts.filter((a) => a.type === 'invest').forEach((a) => Object.values(S.holdings(a.id)).forEach((h) => { shares[h.sym] = (shares[h.sym] || 0) + h.shares; }));
   const rows = [['代號', '名稱', '股數', '現價', '市值', 'Google 名稱', '更新時間（台北）']];
   symbols.forEach((sym, i) => {
-    const r = i + 2, q = `"TPE:${sym}"`;
+    const r = i + 2, q = /^\d/.test(sym) ? `"TPE:${sym}"` : `"${sym}"`;   // 台股代號是數字開頭（TPE:0050）；美股直接用代號（AAPL）
     rows.push(["'" + sym, S.stockName(sym), shares[sym] || 0, `=IFERROR(GOOGLEFINANCE(${q},"price"),"")`, `=IF(D${r}="","",C${r}*D${r})`, `=IFERROR(GOOGLEFINANCE(${q},"name"),"")`, '=NOW()']);
   });
   const range = encodeURIComponent(`${PRICE_TAB}!A1:G${rows.length + 200}`);
@@ -386,13 +392,16 @@ export const refreshPrices = () => run(() => fetchPricesJob(S.heldSymbols()), { 
 export const pricesAt = () => st.pricesAt || 0;
 // 背景自動更新：已登入、有持股、距離上次超過 20 分鐘才抓
 let priceBusy = false;
+let priceAgain = null;
 export async function autoPrices(onDone, newOnly = false) {
+  if (priceBusy && newOnly) { priceAgain = onDone || (() => {}); return; }   // 正在抓的時候又買了新的一檔：抓完再補抓一次
   if (!st.sheetId || !tokenValid() || priceBusy || busy) return;
   const syms = S.heldSymbols(); if (!syms.length) return;
   const unknown = syms.some((x) => !S.priceOf(x));
   if (Date.now() - (st.pricesAt || 0) < 20 * 60 * 1000 && !(newOnly && unknown)) return;   // newOnly：剛買了一檔還沒有股價的，就馬上抓
   priceBusy = true;
   try { await fetchPricesJob(syms); if (onDone) onDone(); } catch (e) { /* 背景更新失敗就算了，下次再試 */ } finally { priceBusy = false; }
+  if (priceAgain) { const cb = priceAgain; priceAgain = null; autoPrices(cb, true); }
 }
 
 // ---------------- 對外動作 ----------------
