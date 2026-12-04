@@ -970,7 +970,7 @@ function viewInvest(a, root = false) {
         <button class="iconbtn" data-act="prices-refresh" aria-label="更新股價">${icon('M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5', 20, 2)}</button></div>
     </div>
     ${held.length ? `<section><div class="section-head"><h2>持股</h2><span class="small muted">${held.length} 檔・成本 ${show ? money(st.cost, a.cur) : MASK}</span></div><div class="card">${rows}</div></section>` : ''}
-    ${list.length ? '<div class="section-head" style="margin:4px 4px -8px"><h2>買賣和股利紀錄</h2></div>' + dayGroups(list) : `<div class="empty">還沒有股票紀錄。<br>按上面的「買進」記第一筆，股數和成本之後都會自動算。</div>`}
+    ${list.length ? `<section class="card nw closed"><button class="nw-head" data-act="invlog-toggle" aria-expanded="${!!ui.invLogOpen}"><h2>買賣和股利紀錄<span class="small muted" style="font-weight:400;margin-left:8px">${list.length} 筆</span></h2><span class="muted" style="display:flex;transform:rotate(${ui.invLogOpen ? 180 : 0}deg)">${icon('M6 9l6 6 6-6', 18, 2)}</span></button></section>` + (ui.invLogOpen ? dayGroups(list) : '') : `<div class="empty">還沒有股票紀錄。<br>按上面的「買進」記第一筆，股數和成本之後都會自動算。</div>`}
   </main>${tabbar('stocks')}`;
 }
 // 某一檔股票：持股、損益，和這一檔的買進／賣出／配息配股紀錄
@@ -1019,15 +1019,28 @@ function viewStocks() {
   const show = ui.showBal;
   const eye = show ? 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' : 'M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.5 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2';
   let value = 0, cost = 0, divs = 0, total = 0, foreign = false;
-  const rows = invs.map((a) => {
+  const stats = invs.map((a) => {
     const st = investStats(a); const r = a.cur === 'TWD' ? 1 : S.rateFor(a.cur, 'TWD');
     if (a.cur !== 'TWD') foreign = true;
     value += st.value * r; cost += st.cost * r; divs += st.divs * r; total += st.total * r;
-    const n = st.hs.filter((h) => h.shares > 0).length;
-    return `<div class="sort-row"><div class="swipe acct-sw"><div class="swipe-actions" aria-hidden="true">
-        <button class="sa-edit" data-act="sheet-editacct" data-id="${a.id}" tabindex="-1" aria-label="編輯 ${esc(S.acctLabel(a))}">${icon(I.edit, 20, 2)}</button>
-        <button class="sa-del" data-act="swipe-del-acct" data-id="${a.id}" tabindex="-1" aria-label="刪除 ${esc(S.acctLabel(a))}">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>
-      </div><button class="list-item swipe-main" data-act="open-acct" data-id="${a.id}">${accountTile(a)}<span class="grow"><div class="li-title">${esc(S.acctLabel(a))}</div><div class="li-meta">${S.cur(a.cur).name} ${a.cur}・${n} 檔持股</div></span><span style="text-align:right;white-space:nowrap;flex-shrink:0">${investRight(a)}</span></button></div></div>`;
+    return { a, st, twd: st.value * r };
+  });
+  // 每個證券帳戶一張卡：名稱、市值、損益、佔全部股票的比例、最大的幾檔持股
+  const rows = stats.map(({ a, st, twd }, i) => {
+    const held = st.hs.filter((h) => h.shares > 0).map((h) => { const p = S.priceOf(h.sym); return { sym: h.sym, v: p && p.price > 0 ? h.shares * p.price : h.cost }; }).sort((x, y) => y.v - x.v);
+    const share = value > 0 ? twd / value * 100 : 0;
+    const color = PALETTE[Math.min(i, PALETTE.length - 3)];
+    const name = S.acctLabel(a);
+    const market = a.cur === 'TWD' ? '台股' : a.cur === 'USD' ? '美股' : S.cur(a.cur).name;
+    return `<div class="card inv-card"><div class="swipe acct-sw"><div class="swipe-actions" aria-hidden="true">
+        <button class="sa-edit" data-act="sheet-editacct" data-id="${a.id}" tabindex="-1" aria-label="編輯 ${esc(name)}">${icon(I.edit, 20, 2)}</button>
+        <button class="sa-del" data-act="swipe-del-acct" data-id="${a.id}" tabindex="-1" aria-label="刪除 ${esc(name)}">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>
+      </div><button class="swipe-main inv-main" data-act="open-acct" data-id="${a.id}">
+        <span class="inv-top">
+          <span class="grow"><span class="inv-name">${esc(name)}</span><span class="li-meta">${market}・${held.length} 檔・佔 ${share.toFixed(share < 10 && share > 0 ? 1 : 0)}%</span></span>
+          <b class="inv-val">${show ? money(st.value, a.cur) : MASK}</b></span>
+        <span class="inv-foot"><span class="inv-chips">${held.slice(0, 2).map((h) => `<i>${esc(h.sym)}</i>`).join('')}${held.length > 2 ? `<i class="more">+${held.length - 2}</i>` : ''}${held.length ? '' : '<span class="small muted">還沒有持股</span>'}</span>${show && st.cost ? `<span class="inv-pl" style="color:${plColor(st.unreal)};background:color-mix(in srgb, ${plColor(st.unreal)} 12%, transparent)">${plText(st.unreal, a.cur)} (${plPct(st.unreal, st.cost)})</span>` : ''}</span>
+      </button></div></div>`;
   }).join('');
   const unreal = value - cost;
   const m = (v) => (show ? 'NT$ ' + fmt(Math.round(v)) : MASK);
@@ -1042,7 +1055,7 @@ function viewStocks() {
         </div>
       </div>
     </div>
-    <section><div class="section-head"><h2>證券帳戶</h2><span class="small muted">點進去記買賣；往左滑可以編輯、刪除</span></div><div class="card">${rows}</div></section>
+    <section class="inv-list"><div class="section-head"><h2>證券帳戶</h2><span class="small muted">往左滑可以編輯、刪除</span></div>${rows}</section>
     <button class="btn secondary" data-act="sheet-newacct" data-v="invest" aria-haspopup="dialog">新增證券帳戶</button>
   </main>${tabbar('stocks')}`;
 }
@@ -2054,6 +2067,7 @@ document.addEventListener('click', (ev) => {
     'trade-opening'() { const sh = stockSh(); sh.opening = !sh.opening; if (sh.opening) sh.dca = false; stockRender(); },
     'trade-dca'() { const sh = stockSh(); sh.dca = !sh.dca; sh.dcaTouched = true; sh.feeTouched = false; stockRender(); },
     'save-trade'() { saveTrade(); },
+    'invlog-toggle'() { ui.invLogOpen = !ui.invLogOpen; render(); },
     'toggle-div'() { ui.divIncl = ui.divIncl === false; render(); },
     'sheet-recur'() {
       const r = el.dataset.id && (S.getDb().recurring || []).find((x) => x.id === el.dataset.id);
