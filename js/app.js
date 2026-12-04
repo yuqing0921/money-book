@@ -297,16 +297,16 @@ function viewAdd() {
   const modes = [['exp', '支出'], ['inc', '收入'], ['tr', '轉帳'], ['topup', '儲值']];
   const head = `<div class="sticky"><div class="topbar">
       <a class="iconbtn" href="${f.back || '#/'}" aria-label="關閉">${icon('M6 6l12 12M18 6L6 18', 20, 2)}</a>
-      <h1 class="grow" style="text-align:left;padding-left:4px">${f.id ? '編輯紀錄' : '新增記帳'}</h1>
+      <h1 class="grow" style="text-align:left;padding-left:4px">${f.fromStock && f.stock ? (f.id ? '編輯股票紀錄' : f.stock.kind === 'div' ? '配息配股' : f.stock.type === 'sell' ? '賣出股票' : '買進股票') : f.id ? '編輯紀錄' : '新增記帳'}</h1>
       ${f.id ? `<button class="iconbtn" data-act="copy-tx" aria-label="複製這筆，記成新的一筆">${icon(COPY_ICON, 20, 2)}</button>` : ''}
       ${f.id ? `<button class="iconbtn" data-act="del-tx" aria-label="刪除這筆">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>` : ''}
       ${f.id || f.mode === 'stock' ? '' : `<button class="iconbtn again" data-act="save-again" aria-label="再記一筆：存這一筆，然後開一張同一天的空白單">${icon(COPY_ICON, 20, 2)}</button>`}
       <button class="iconbtn save-top" data-act="save" aria-label="${f.id ? '儲存' : '完成，記下這筆'}">${icon('M5 12.5l4.5 4.5L19 7.5', 22, 2.4)}</button>
     </div>
-    <div class="seg" style="grid-template-columns:repeat(5,minmax(0,1fr))" role="group" aria-label="類型">
+    ${f.fromStock ? '' : `    <div class="seg" style="grid-template-columns:repeat(5,minmax(0,1fr))" role="group" aria-label="類型">
       ${modes.map(([id, l]) => `<button data-act="mode" data-v="${id}" aria-pressed="${f.mode === id}">${l}</button>`).join('')}
       <button data-act="mode" data-v="stock" aria-pressed="${f.mode === 'stock'}">股票</button>
-    </div>
+    </div>`}
     <div class="datebar">
       <button data-act="day" data-d="-1" aria-label="前一天">${icon('M15 6l-6 6 6 6', 18, 2)}</button>
       <label>${icon('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', 16, 2)}<b>${dl.head}</b><span class="muted">${dl.week}</span>${dl.future ? '<span class="tag-future">預計</span>' : ''}
@@ -1729,6 +1729,7 @@ function render() {
       // 從股票那幾頁進來的，關掉或存完都回到原本那一頁；編輯既有紀錄的也回原本那一頁
       const fromStock = lastPath === '/stocks' || lastPath === '/account' || lastPath === '/stock';
       form.back = fromStock ? lastHash : '';
+      form.fromStock = fromStock && form.mode === 'stock';   // 從股票那幾頁進來：只顯示股票表單，不顯示支出／收入那一排
       form.stockBack = fromStock || t ? (lastHash || '#/') : '';
     }
     $app.innerHTML = viewAdd();
