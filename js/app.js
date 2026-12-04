@@ -30,6 +30,7 @@ const ui = {
   imp: null          // 匯入流程狀態
 };
 let form = null;     // 新增／編輯中的那筆
+let lastHash = '';   // 上一個頁面的完整網址（記完股票要回到原本那一頁）
 let lastPath = '';   // 上一個看的頁面（從明細頁按 ＋ 時，要帶入明細頁選的那一天）
 
 // 期間顯示成「2026/12/2 – 12/6（5 天）」
@@ -59,6 +60,11 @@ function blankForm(date = todayISO()) {
 
 function formFromTx(t) {
   const f = blankForm();
+  if (S.isStockTx(t)) {
+    f.id = t.id; f.mode = 'stock'; f.date = t.date; f.kp = false;
+    f.stock = Object.assign(t.type === 'div' ? divDraft(t.acctId, t) : tradeDraft(t.type, S.tradeInvest(t), t), { fromAdd: true });
+    return f;
+  }
   f.id = t.id; f.mode = t.type; f.date = t.date; f.title = t.title || ''; f.note = t.note || ''; f.photo = t.photo || null; f.photoId = t.photoId || null; f.project = t.projectId || null; f.projAuto = false; f.kp = false;
   if (t.type === 'exp' || t.type === 'inc') {
     f.expr = String(t.amount); f.cat[t.type] = t.catId; f.acct = t.acctId; f.cur = t.cur;
@@ -289,16 +295,16 @@ function viewAdd() {
   const dl = dayLabel(f.date);
   const modes = [['exp', '支出'], ['inc', '收入'], ['tr', '轉帳'], ['topup', '儲值']];
   const head = `<div class="sticky"><div class="topbar">
-      <a class="iconbtn" href="#/" aria-label="關閉">${icon('M6 6l12 12M18 6L6 18', 20, 2)}</a>
+      <a class="iconbtn" href="${f.back || '#/'}" aria-label="關閉">${icon('M6 6l12 12M18 6L6 18', 20, 2)}</a>
       <h1 class="grow" style="text-align:left;padding-left:4px">${f.id ? '編輯紀錄' : '新增記帳'}</h1>
       ${f.id ? `<button class="iconbtn" data-act="copy-tx" aria-label="複製這筆，記成新的一筆">${icon(COPY_ICON, 20, 2)}</button>` : ''}
       ${f.id ? `<button class="iconbtn" data-act="del-tx" aria-label="刪除這筆">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>` : ''}
       ${f.id || f.mode === 'stock' ? '' : `<button class="iconbtn again" data-act="save-again" aria-label="再記一筆：存這一筆，然後開一張同一天的空白單">${icon(COPY_ICON, 20, 2)}</button>`}
       <button class="iconbtn save-top" data-act="save" aria-label="${f.id ? '儲存' : '完成，記下這筆'}">${icon('M5 12.5l4.5 4.5L19 7.5', 22, 2.4)}</button>
     </div>
-    <div class="seg" style="grid-template-columns:repeat(${f.id ? 4 : 5},minmax(0,1fr))" role="group" aria-label="類型">
+    <div class="seg" style="grid-template-columns:repeat(5,minmax(0,1fr))" role="group" aria-label="類型">
       ${modes.map(([id, l]) => `<button data-act="mode" data-v="${id}" aria-pressed="${f.mode === id}">${l}</button>`).join('')}
-      ${f.id ? '' : `<button data-act="mode" data-v="stock" aria-pressed="${f.mode === 'stock'}">股票</button>`}
+      <button data-act="mode" data-v="stock" aria-pressed="${f.mode === 'stock'}">股票</button>
     </div>
     <div class="datebar">
       <button data-act="day" data-d="-1" aria-label="前一天">${icon('M15 6l-6 6 6 6', 18, 2)}</button>
@@ -908,7 +914,7 @@ function viewInvest(a, root = false) {
     const p = S.priceOf(h.sym); const ok = p && p.price > 0;
     const value = ok ? h.shares * p.price : h.cost, pl = value - h.cost;
     const nm = S.stockName(h.sym);
-    return `<button class="list-item" data-act="sheet-price" data-v="${esc(h.sym)}" data-id="${a.id}" aria-haspopup="dialog">
+    return `<button class="list-item" data-act="open-stock" data-v="${esc(h.sym)}" data-id="${a.id}">
       <span class="tile tr sym-tile">${esc(h.sym)}</span>
       <span class="grow"><div class="li-title">${esc(nm || h.sym)}</div>
         <div class="li-meta">${fmtShares(h.shares)} 股・均價 ${fmt(h.cost / h.shares, 2)}</div>
@@ -933,6 +939,40 @@ function viewInvest(a, root = false) {
     </div>
     ${held.length ? `<section><div class="section-head"><h2>持股</h2><span class="small muted">${held.length} 檔・成本 ${show ? money(st.cost, a.cur) : MASK}</span></div><div class="card">${rows}</div></section>` : ''}
     ${list.length ? '<div class="section-head" style="margin:4px 4px -8px"><h2>買賣和股利紀錄</h2></div>' + dayGroups(list) : `<div class="empty">還沒有股票紀錄。<br>按上面的「買進」記第一筆，股數和成本之後都會自動算。</div>`}
+  </main>${tabbar('stocks')}`;
+}
+// 某一檔股票：持股、損益，和這一檔的買進／賣出／配息配股紀錄
+function viewStock(invId, sym) {
+  const a = S.account(invId);
+  if (!a || a.type !== 'invest' || !sym) return viewStocks();
+  const db = S.getDb(); const show = ui.showBal;
+  const eye = show ? 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' : 'M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.5 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2';
+  const h = S.holdings(a.id)[sym] || { sym, shares: 0, cost: 0, realized: 0, dividends: 0 };
+  const p = S.priceOf(sym); const ok = p && p.price > 0;
+  const value = ok ? h.shares * p.price : h.cost, pl = value - h.cost, dec = S.cur(a.cur).dec;
+  const total = pl + h.realized + (h.dividends || 0);
+  const list = db.tx.filter((t) => S.isStockTx(t) && S.tradeInvest(t) === a.id && t.sym === sym);
+  const nm = S.stockName(sym);
+  const back = db.accounts.filter((x) => x.type === 'invest').length === 1 ? '#/stocks' : '#/account?id=' + a.id;
+  const m = (v) => (show ? money(v, a.cur) : MASK);
+  const cell = (label, v, color) => `<div><div class="label">${label}</div><div class="v"${color ? ` style="color:${color}"` : ''}>${v}</div></div>`;
+  return `<main class="screen">
+    <div class="sticky"><div class="topbar"><a class="iconbtn" href="${back}" aria-label="返回">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1 style="flex:1;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nm || sym)}</h1>
+        <button class="iconbtn" data-act="sheet-price" data-v="${esc(sym)}" data-id="${a.id}" aria-label="手動填股價" aria-haspopup="dialog">${icon(I.edit, 20, 2)}</button></div>
+      <div class="hero compact">
+        <div><div class="row" style="justify-content:space-between"><div class="label">${esc(sym)}・市值</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div>
+          <div class="big">${m(value)}</div>
+          <div class="label" style="margin-top:2px">${fmtShares(h.shares)} 股・均價 ${h.shares > 0 ? fmt(h.cost / h.shares, 2) : '—'}・${ok ? '現價 ' + fmt(p.price, 2) + (p.src === 'manual' ? '（手動填的）' : '') : p && p.missing ? 'Google 查不到股價' : '還沒抓股價'}</div></div>
+        <div class="hero-grid">
+          ${cell('未實現損益' + (show && h.cost ? '　' + (pl > 0 ? '+' : '') + plPct(pl, h.cost) : ''), show ? plText(pl, a.cur) : MASK, show ? plColor(pl) : '#fff')}
+          ${cell('已實現損益', show ? plText(h.realized, a.cur) : MASK, show ? plColor(h.realized) : '#fff')}
+          ${cell('已領股利', show ? fmt(h.dividends || 0, dec) : MASK)}
+          ${cell('含息總報酬', show ? plText(total, a.cur) : MASK, show ? plColor(total) : '#fff')}
+        </div>
+      </div>
+      <div class="row" style="gap:8px"><button class="btn" style="flex:1;height:44px" data-act="trade-new" data-v="buy" data-id="${a.id}" data-sym="${esc(sym)}">買進</button><button class="btn secondary" style="flex:1;height:44px" data-act="trade-new" data-v="sell" data-id="${a.id}" data-sym="${esc(sym)}" ${h.shares > 0 ? '' : 'disabled'}>賣出</button><button class="btn secondary" style="flex:1;height:44px" data-act="div-new" data-id="${a.id}" data-sym="${esc(sym)}">配息配股</button></div>
+    </div>
+    ${list.length ? `<div class="section-head" style="margin:4px 4px -8px"><h2>這一檔的紀錄</h2><span class="small muted">${list.length} 筆</span></div>` + dayGroups(list) : '<div class="empty">這一檔還沒有紀錄。</div>'}
   </main>${tabbar('stocks')}`;
 }
 // 股票分頁：只有一個證券帳戶就直接顯示它；有好幾個就先列總覽
@@ -986,6 +1026,11 @@ function tradeDraft(type, investId, t) {
   const d = { kind: 'trade', id: null, type, invest: investId, cash: (inv && inv.payAcctId) || (db.accounts.find((x) => (x.type === 'bank' || x.type === 'cash') && x.cur === (inv ? inv.cur : 'TWD')) || {}).id || '', date: todayISO(), sym: '', sname: '', shares: '', price: '', fee: '', tax: '', feeTouched: false, taxTouched: false, note: '' };
   if (t) Object.assign(d, { id: t.id, type: t.type, invest: S.tradeInvest(t), cash: S.tradeCash(t), date: t.date, sym: t.sym, sname: t.sname || '', shares: String(t.shares), price: String(t.price), fee: String(t.fee || 0), tax: String(t.tax || 0), feeTouched: true, taxTouched: true, note: t.note || '', opening: !!t.opening, dca: !!t.dca });
   if (t && t.opening) d.cash = (inv && inv.payAcctId) || d.cash;
+  if (t) {
+    // 存的手續費／交易稅如果跟自動算的一樣，就當成「自動」：之後改股數或成交價會跟著重算；手動改過的才固定住
+    const auto = tradeCalc({ ...d, feeTouched: false, taxTouched: false });
+    d.feeTouched = auto.fee !== (t.fee || 0); d.taxTouched = auto.tax !== (t.tax || 0);
+  }
   return d;
 }
 // 選證券帳戶；交割帳戶是綁在證券帳戶上的，直接顯示就好。只有證券帳戶沒設交割帳戶（或被刪了）才要自己選
@@ -1001,6 +1046,7 @@ const stockSh = () => (ui.sheet && (ui.sheet.kind === 'trade' || ui.sheet.kind =
 const stockRoot = () => (ui.sheet ? $sheet : $app);
 const stockRender = () => (ui.sheet ? renderSheet() : render());
 const stockSet = (d) => { if (ui.sheet) ui.sheet = d; else form.stock = d; };
+function stockDone(sh) { const back = form && form.stockBack; ui.sheet = null; if (back) { form = null; go(back); } else if (sh.fromAdd) goInvest(sh.invest); else render(); }
 function goInvest(id) { form = null; go(S.getDb().accounts.filter((x) => x.type === 'invest').length === 1 ? '#/stocks' : '#/account?id=' + id); }
 function divDraft(investId, t) {
   const db = S.getDb(); const inv = S.account(investId);
@@ -1046,17 +1092,10 @@ function saveDiv() {
     amount: c.net, twd: c.cur === 'TWD' ? c.net : Math.round(c.net * S.rateFor(c.cur, 'TWD')), cur: c.cur, catId: 'div', note: (sh.note || '').trim(), createdAt: old ? old.createdAt : Date.now(), source: 'manual',
     acctId: sh.invest, toAcctId: c.net > 0 ? sh.cash : '' };
   if (old && old.projectId) t.projectId = old.projectId;
-  if (S.upsertTx(t)) { ui.sheet = null; if (sh.fromAdd) goInvest(sh.invest); else render(); toast(sh.id ? '已更新' : c.net > 0 && c.stock > 0 ? '已記下配息配股' : c.stock > 0 ? '已記下配股' : '已記下配息'); }
+  if (S.upsertTx(t)) { stockDone(sh); toast(sh.id ? '已更新' : c.net > 0 && c.stock > 0 ? '已記下配息配股' : c.stock > 0 ? '已記下配股' : '已記下配息'); }
 }
-function openTradeFor(id, copy = false) {
-  const t = S.getDb().tx.find((x) => x.id === id);
-  if (!t || !S.isStockTx(t)) return false;
-  closeSwipe();
-  ui.sheet = t.type === 'div' ? divDraft(t.acctId, t) : tradeDraft(t.type, S.tradeInvest(t), t);
-  if (copy) { ui.sheet.id = null; ui.sheet.date = todayISO(); }
-  renderSheet();
-  return true;
-}
+// 股票紀錄的編輯／複製現在跟一般紀錄一樣開整頁（formFromTx 會切到「股票」），這裡不用另外處理
+function openTradeFor() { return false; }
 // 手續費＝成交金額×費率，無條件捨去，不到最低手續費就收最低；交易稅：00 開頭（ETF）0.1%，其他股票 0.3%，賣出才收
 function tradeCalc(sh) {
   const inv = S.account(sh.invest) || {};
@@ -1096,7 +1135,7 @@ function saveTrade() {
   else if (sh.type === 'buy' && sh.dca) t.dca = true;   // 定期定額
   if (S.upsertTx(t)) {
     const known = S.priceOf(sym) && S.priceOf(sym).price > 0;
-    ui.sheet = null; if (sh.fromAdd) goInvest(sh.invest); else render();
+    stockDone(sh);
     toast((sh.id ? '已更新' : opening ? '已記下原有持股' : sh.type === 'buy' ? (t.dca ? '已記下定期定額' : '已記下買進') : '已記下賣出') + (known || !G.info().connected ? '' : '，正在抓股價'));
     G.autoPrices(() => render(), true);
   }
@@ -1426,8 +1465,8 @@ function tradeBody(sh, inline = false) {
       <div class="btn-row"><div><label for="tfee" class="form-label">手續費（${c.cur}）</label><input id="tfee" class="field" inputmode="decimal" value="${sh.feeTouched ? esc(sh.fee) : c.fee || ''}" data-in="trade-fee"></div>
         ${sh.type === 'sell' && c.cur === 'TWD' ? `<div><label for="ttax" class="form-label">交易稅</label><input id="ttax" class="field" inputmode="numeric" value="${sh.taxTouched ? esc(sh.tax) : c.tax || ''}" data-in="trade-tax"></div>` : '<div></div>'}</div>
       <p class="small" style="margin:0;padding:0 4px" aria-live="polite"><b class="trade-total">${tradeTotalText(sh)}</b></p>
-      ${inline ? `<button class="btn" data-act="save-trade">記下</button>` : `<div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-trade">${sh.id ? '儲存' : '記下'}</button></div>`}
-      ${sh.id ? '<button class="btn danger" data-act="del-trade">刪除這筆</button>' : ''}`;
+      ${inline ? `<button class="btn" data-act="save-trade">${sh.id ? '儲存' : '記下'}</button>` : `<div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-trade">${sh.id ? '儲存' : '記下'}</button></div>`}
+      ${sh.id && !inline ? '<button class="btn danger" data-act="del-trade">刪除這筆</button>' : ''}`;
 }
 function divBody(sh, inline = false) {
   const db = S.getDb();
@@ -1450,8 +1489,8 @@ function divBody(sh, inline = false) {
       <p class="small muted" style="margin:-4px 0 0;padding:0 4px;line-height:1.5">${c.cur === 'TWD' ? '單筆 2 萬元以上會自動扣 2.11% 二代健保補充保費；有扣匯費（通常 10 元）就自己加進去。' : '有扣稅或手續費就填在「扣掉的費用」。'}配股只增加股數，不算成本。</p>
       <div><label for="dnote" class="form-label">備註（可不填）</label><input id="dnote" class="field" value="${esc(sh.note)}" data-in="div-note" maxlength="60"></div>
       <p class="small" style="margin:0;padding:0 4px" aria-live="polite"><b class="div-total">${divTotalText(sh)}</b></p>
-      ${inline ? `<button class="btn" data-act="save-div">記下</button>` : `<div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-div">${sh.id ? '儲存' : '記下'}</button></div>`}
-      ${sh.id ? '<button class="btn danger" data-act="del-trade">刪除這筆</button>' : ''}`;
+      ${inline ? `<button class="btn" data-act="save-div">${sh.id ? '儲存' : '記下'}</button>` : `<div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-div">${sh.id ? '儲存' : '記下'}</button></div>`}
+      ${sh.id && !inline ? '<button class="btn danger" data-act="del-trade">刪除這筆</button>' : ''}`;
 }
 function sheetHtml() {
   const sh = ui.sheet; if (!sh) return '';
@@ -1507,9 +1546,7 @@ function sheetHtml() {
     return wrap(`${sh.sym}${nm ? ' ' + nm : ''}`, `
       <p class="small muted" style="margin:0;padding:0 4px;line-height:1.6">${ok && !p.missing ? `目前股價 ${fmt(p.price, 2)}（${p.src === 'manual' ? '手動填的' : '從 Google 抓的'}）。` : 'Google 查不到這一檔的股價。'}有開 Google 同步的話，打開帳戶頁時每 20 分鐘會自動更新一次。查不到的可以在下面自己填，之後抓到會改用抓到的。</p>
       <div><label for="pman" class="form-label">手動填股價</label><input id="pman" class="field" inputmode="decimal" placeholder="例如 25.3" value="${esc(sh.val ?? (ok ? p.price : ''))}" data-in="price-val"></div>
-      <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-price">儲存股價</button></div>
-      <div class="btn-row"><button class="btn secondary" data-act="trade-new" data-v="buy" data-id="${esc(sh.invest || '')}" data-sym="${esc(sh.sym)}">買進這一檔</button><button class="btn secondary" data-act="trade-new" data-v="sell" data-id="${esc(sh.invest || '')}" data-sym="${esc(sh.sym)}">賣出這一檔</button></div>
-      <button class="btn secondary" data-act="div-new" data-id="${esc(sh.invest || '')}" data-sym="${esc(sh.sym)}">記這一檔的配息配股</button>`);
+      <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-price">儲存股價</button></div>`);
   }
   if (sh.kind === 'photosrc') {
     const opt = (label, hint, d, capture) => `<label class="opt" style="position:relative;overflow:hidden"><span class="tile">${icon(d, 20)}</span><span class="grow"><div class="li-title">${label}</div><div class="li-meta">${hint}</div></span>
@@ -1610,19 +1647,31 @@ function render() {
       const src = copyId && S.getDb().tx.find((x) => x.id === copyId);
       if (src) {
         // 複製：內容照抄（分類、帳戶、金額、幣別、備註、專案），變成一筆新的；日期改成今天，照片不帶
-        form = formFromTx(src); form.id = null; form.date = todayISO(); form.photo = null; form.photoId = null;
+        form = formFromTx(src); form.id = null; form.date = todayISO(); form.photo = null; form.photoId = null; if (form.stock) form.stock.id = null;
         toast('已複製成新的一筆，日期是今天。確認後按右上角的勾');
       } else form = t ? formFromTx(t) : blankForm(lastPath === '/' && ui.day ? ui.day : todayISO());
+      // 從股票分頁按買進／賣出／配息配股進來：直接開在「股票」
+      const kind = params.get('stock');
+      const inv = kind && (S.account(params.get('inv')) || S.getDb().accounts.find((x) => x.type === 'invest'));
+      if (inv && inv.type === 'invest') {
+        form.mode = 'stock'; form.kp = false;
+        form.stock = Object.assign(kind === 'div' ? divDraft(inv.id) : tradeDraft(kind === 'sell' ? 'sell' : 'buy', inv.id), { fromAdd: true });
+        const sym = params.get('sym'); if (sym) { form.stock.sym = sym; form.stock.sname = S.stockName(sym); }
+      }
+      // 從股票那幾頁進來的，關掉或存完都回到原本那一頁；編輯既有紀錄的也回原本那一頁
+      const fromStock = lastPath === '/stocks' || lastPath === '/account' || lastPath === '/stock';
+      form.back = fromStock ? lastHash : '';
+      form.stockBack = fromStock || t ? (lastHash || '#/') : '';
     }
     $app.innerHTML = viewAdd();
     if (form.mode !== 'stock') { fitAmount(); if (form.kp) showAmount(); }
   } else {
     form = null;
     if (path !== '/import') ui.imp = null;
-    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/stocks' ? viewStocks() : path === '/assets' ? viewAssets() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
+    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/stocks' ? viewStocks() : path === '/stock' ? viewStock(params.get('inv'), params.get('sym')) : path === '/assets' ? viewAssets() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
   }
-  if (path !== '/add') lastPath = path;
-  if (path === '/accounts' || path === '/account' || path === '/stocks' || path === '/assets') G.autoPrices(() => { const p = route().path; if ((p === '/accounts' || p === '/account' || p === '/stocks' || p === '/assets') && !ui.sheet) render(); });
+  if (path !== '/add') { lastPath = path; lastHash = location.hash || '#/'; }
+  if (['/accounts', '/account', '/stocks', '/stock', '/assets'].includes(path)) G.autoPrices(() => { if (['/accounts', '/account', '/stocks', '/stock', '/assets'].includes(route().path) && !ui.sheet) render(); });
   renderSheet();
   if (path === '/me' || G.info().connected) G.preload();
 }
@@ -1887,7 +1936,7 @@ document.addEventListener('click', (ev) => {
       if (el.dataset.v === 'stock') {
         const inv = S.getDb().accounts.find((x) => x.type === 'invest');
         if (!inv) return toast('先到「股票」分頁新增一個證券帳戶');
-        if (!f.stock) f.stock = Object.assign(tradeDraft('buy', inv.id), { fromAdd: true });
+        if (!f.stock) f.stock = Object.assign(tradeDraft('buy', inv.id), { fromAdd: true, id: f.id || null });
       }
       f.mode = el.dataset.v; f.err = ''; render();
     },
@@ -1908,7 +1957,7 @@ document.addEventListener('click', (ev) => {
     'kp-open'() { f.kp = f.kp === 'amt' ? false : 'amt'; render(); },
     'kp-close'() { f.kp = false; render(); },
     'sheet-photosrc'() { ui.sheet = { kind: 'photosrc' }; renderSheet(); },
-    'del-tx'() { if (confirm('確定要刪除這筆紀錄？' + (S.linkedOf(f.id).length ? '連同它的國外交易手續費會一起刪除。' : ''))) { S.deleteTx(f.id); form = null; toast('已刪除'); go('#/'); } },
+    'del-tx'() { if (confirm('確定要刪除這筆紀錄？' + (S.linkedOf(f.id).length ? '連同它的國外交易手續費會一起刪除。' : ''))) { const back = f.stockBack || '#/'; S.deleteTx(f.id); form = null; toast('已刪除'); go(back); } },
     swap() { [f.trFrom, f.trTo] = [f.trTo, f.trFrom]; render(); },
     'rm-photo'() { f.photo = null; f.photoId = null; render(); },
     'sheet-photo'() { if (f.photo) { ui.sheet = { kind: 'photo' }; renderSheet(); } },
@@ -1929,9 +1978,8 @@ document.addEventListener('click', (ev) => {
     'trade-new'() {
       const invId = el.dataset.id || (S.getDb().accounts.find((x) => x.type === 'invest') || {}).id;
       if (!invId) return toast('先到「股票」分頁新增一個證券帳戶');
-      ui.sheet = tradeDraft(el.dataset.v || 'buy', invId);
-      if (el.dataset.sym) { ui.sheet.sym = el.dataset.sym; ui.sheet.sname = S.stockName(el.dataset.sym); }
-      renderSheet();
+      ui.sheet = null; form = null;
+      go('#/add?stock=' + (el.dataset.v || 'buy') + '&inv=' + encodeURIComponent(invId) + (el.dataset.sym ? '&sym=' + encodeURIComponent(el.dataset.sym) : ''));
     },
     'trade-type'() { const sh = stockSh(); sh.type = el.dataset.v; sh.taxTouched = false; stockRender(); },
     'trade-opening'() { const sh = stockSh(); sh.opening = !sh.opening; if (sh.opening) sh.dca = false; stockRender(); },
@@ -1942,12 +1990,12 @@ document.addEventListener('click', (ev) => {
     'div-new'() {
       const invId = el.dataset.id || (S.getDb().accounts.find((x) => x.type === 'invest') || {}).id;
       if (!invId) return toast('先到「股票」分頁新增一個證券帳戶');
-      ui.sheet = divDraft(invId);
-      if (el.dataset.sym) { ui.sheet.sym = el.dataset.sym; ui.sheet.sname = S.stockName(el.dataset.sym); }
-      renderSheet();
+      ui.sheet = null; form = null;
+      go('#/add?stock=div&inv=' + encodeURIComponent(invId) + (el.dataset.sym ? '&sym=' + encodeURIComponent(el.dataset.sym) : ''));
     },
     'save-div'() { saveDiv(); },
     'del-trade'() { if (!confirm(ui.sheet.kind === 'div' ? '確定刪除這筆配息配股？' : '確定刪除這筆股票紀錄？')) return; S.deleteTx(ui.sheet.id); ui.sheet = null; render(); toast('已刪除'); },
+    'open-stock'() { go('#/stock?inv=' + encodeURIComponent(el.dataset.id) + '&sym=' + encodeURIComponent(el.dataset.v)); },
     'sheet-price'() { ui.sheet = { kind: 'price', sym: el.dataset.v, invest: el.dataset.id }; renderSheet(); },
     'save-price'() {
       const v = parseFloat(String(ui.sheet.val ?? '').replace(/,/g, ''));
