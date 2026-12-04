@@ -570,3 +570,24 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .inv-top .grow { gap: 2px; }
 .inv-name { color: var(--accent-dark); }
 [data-theme="dark"] .inv-name { color: var(--accent-text); }
+
+/* 證券帳戶頁的交易紀錄：標題跟「持股」同一種，點了在下面展開 */
+.invlog { display: flex; flex-direction: column; gap: 8px; }
+.invlog-head { width: 100%; min-height: 44px; background: none; border: 0; padding: 0 4px; margin: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.invlog-head.section-head { align-items: center; margin-bottom: 0; }
+
+/* 買進＝紅、賣出＝綠（台股習慣） */
+:root { --buy: #C62828; --sell: #1B7F4B; }
+.btn[data-act="trade-new"][data-v="buy"] { background: var(--buy); border-color: var(--buy); color: #fff; }
+.btn[data-act="trade-new"][data-v="sell"] { background: var(--sell); border-color: var(--sell); color: #fff; }
+.btn[data-act="trade-new"][disabled] { opacity: .4; }
+.seg button[data-act="trade-type"][data-v="buy"][aria-pressed="true"] { background: var(--buy); color: #fff; }
+.seg button[data-act="trade-type"][data-v="sell"][aria-pressed="true"] { background: var(--sell); color: #fff; }
+
+/* 股票：買進綠底、賣出紅底 */
+:root { --buy: #1F7A54; --sell: #C8372D; }
+.btn.buy { background: var(--buy); color: #fff; border-color: transparent; }
+.btn.sell { background: var(--sell); color: #fff; border-color: transparent; }
+.btn.sell:disabled, .btn.buy:disabled { opacity: .4; }
+.seg button.buy[aria-pressed="true"] { background: var(--buy); color: #fff; }
+.seg button.sell[aria-pressed="true"] { background: var(--sell); color: #fff; }

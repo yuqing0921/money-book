@@ -966,11 +966,11 @@ function viewInvest(a, root = false) {
           ${retCell(st.total, st.divs, a.cur, show)}
         </div>
       </div>
-      <div class="row" style="gap:8px"><button class="btn" style="flex:1;height:44px" data-act="trade-new" data-v="buy" data-id="${a.id}">買進</button><button class="btn secondary" style="flex:1;height:44px" data-act="trade-new" data-v="sell" data-id="${a.id}" ${held.length ? '' : 'disabled'}>賣出</button><button class="btn secondary" style="flex:1;height:44px" data-act="div-new" data-id="${a.id}" ${held.length ? '' : 'disabled'}>配息配股</button>
+      <div class="row" style="gap:8px"><button class="btn buy" style="flex:1;height:44px" data-act="trade-new" data-v="buy" data-id="${a.id}">買進</button><button class="btn sell" style="flex:1;height:44px" data-act="trade-new" data-v="sell" data-id="${a.id}" ${held.length ? '' : 'disabled'}>賣出</button><button class="btn secondary" style="flex:1;height:44px" data-act="div-new" data-id="${a.id}" ${held.length ? '' : 'disabled'}>配息配股</button>
         <button class="iconbtn" data-act="prices-refresh" aria-label="更新股價">${icon('M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5', 20, 2)}</button></div>
     </div>
     ${held.length ? `<section><div class="section-head"><h2>持股</h2><span class="small muted">${held.length} 檔・成本 ${show ? money(st.cost, a.cur) : MASK}</span></div><div class="card">${rows}</div></section>` : ''}
-    ${list.length ? `<section class="card nw closed"><button class="nw-head" data-act="invlog-toggle" aria-expanded="${!!ui.invLogOpen}"><h2>買賣和股利紀錄<span class="small muted" style="font-weight:400;margin-left:8px">${list.length} 筆</span></h2><span class="muted" style="display:flex;transform:rotate(${ui.invLogOpen ? 180 : 0}deg)">${icon('M6 9l6 6 6-6', 18, 2)}</span></button></section>` + (ui.invLogOpen ? dayGroups(list) : '') : `<div class="empty">還沒有股票紀錄。<br>按上面的「買進」記第一筆，股數和成本之後都會自動算。</div>`}
+    ${list.length ? `<section class="invlog${ui.invLogOpen ? ' open' : ''}"><button class="section-head invlog-head" data-act="invlog-toggle" aria-expanded="${!!ui.invLogOpen}"><h2>交易紀錄</h2><span class="small muted" style="display:flex;align-items:center;gap:4px">${list.length} 筆<span style="display:flex;transform:rotate(${ui.invLogOpen ? 180 : 0}deg)">${icon('M6 9l6 6 6-6', 18, 2)}</span></span></button>${ui.invLogOpen ? dayGroups(list) : ''}</section>` : `<div class="empty">還沒有股票紀錄。<br>按上面的「買進」記第一筆，股數和成本之後都會自動算。</div>`}
   </main>${tabbar('stocks')}`;
 }
 // 某一檔股票：持股、損益，和這一檔的買進／賣出／配息配股紀錄
@@ -1002,7 +1002,7 @@ function viewStock(invId, sym) {
           ${retCell(total, h.dividends || 0, a.cur, show)}
         </div>
       </div>
-      <div class="row" style="gap:8px"><button class="btn" style="flex:1;height:44px" data-act="trade-new" data-v="buy" data-id="${a.id}" data-sym="${esc(sym)}">買進</button><button class="btn secondary" style="flex:1;height:44px" data-act="trade-new" data-v="sell" data-id="${a.id}" data-sym="${esc(sym)}" ${h.shares > 0 ? '' : 'disabled'}>賣出</button><button class="btn secondary" style="flex:1;height:44px" data-act="div-new" data-id="${a.id}" data-sym="${esc(sym)}">配息配股</button></div>
+      <div class="row" style="gap:8px"><button class="btn buy" style="flex:1;height:44px" data-act="trade-new" data-v="buy" data-id="${a.id}" data-sym="${esc(sym)}">買進</button><button class="btn sell" style="flex:1;height:44px" data-act="trade-new" data-v="sell" data-id="${a.id}" data-sym="${esc(sym)}" ${h.shares > 0 ? '' : 'disabled'}>賣出</button><button class="btn secondary" style="flex:1;height:44px" data-act="div-new" data-id="${a.id}" data-sym="${esc(sym)}">配息配股</button></div>
     </div>
     ${list.length ? `<div class="section-head" style="margin:4px 4px -8px"><h2>這一檔的紀錄</h2><span class="small muted">${list.length} 筆</span></div>` + dayGroups(list) : '<div class="empty">這一檔還沒有紀錄。</div>'}
   </main>${tabbar('stocks')}`;
@@ -1515,7 +1515,7 @@ function tradeBody(sh, inline = false) {
     const cashes = db.accounts.filter((x) => (x.type === 'bank' || x.type === 'cash') && x.cur === (invAcct.cur || 'TWD'));
     const c = tradeCalc(sh);
   return `
-      ${sh.id ? '' : `<div class="seg" style="grid-template-columns:repeat(${sh.fromAdd ? 3 : 2},minmax(0,1fr))" role="group" aria-label="買進或賣出"><button data-act="trade-type" data-v="buy" aria-pressed="${sh.type === 'buy'}">買進</button><button data-act="trade-type" data-v="sell" aria-pressed="${sh.type === 'sell'}">賣出</button>${sh.fromAdd ? '<button data-act="trade-to-div" aria-pressed="false">配息配股</button>' : ''}</div>`}
+      ${sh.id ? '' : `<div class="seg" style="grid-template-columns:repeat(${sh.fromAdd ? 3 : 2},minmax(0,1fr))" role="group" aria-label="買進或賣出"><button class="buy" data-act="trade-type" data-v="buy" aria-pressed="${sh.type === 'buy'}">買進</button><button class="sell" data-act="trade-type" data-v="sell" aria-pressed="${sh.type === 'sell'}">賣出</button>${sh.fromAdd ? '<button data-act="trade-to-div" aria-pressed="false">配息配股</button>' : ''}</div>`}
       ${investPick(sh, invs, cashes, 'trade', sh.type === 'buy' ? (sh.opening ? '' : '買進從這裡扣款') : '賣出的錢進這裡')}
       ${sh.type === 'buy' ? `<button class="switch" role="switch" aria-checked="${!!sh.opening}" data-act="trade-opening"><span class="grow"><b style="font-size:14px;font-weight:500">這是原本就有的持股</b><div class="small muted">開始記帳前就買的，不會從銀行扣錢。成交日填當初買的那天，不記得就填今天</div></span><span class="knob" aria-hidden="true"></span></button>` : ''}
       ${sh.type === 'buy' && !sh.opening ? `<button class="switch" role="switch" aria-checked="${!!sh.dca}" data-act="trade-dca"><span class="grow"><b style="font-size:14px;font-weight:500">定期定額</b><div class="small muted">用帳戶設定裡「定期定額」的手續費算。之前用定期定額買過的代號會自動打開</div></span><span class="knob" aria-hidden="true"></span></button>` : ''}
@@ -1527,7 +1527,7 @@ function tradeBody(sh, inline = false) {
       <div class="btn-row"><div><label for="tfee" class="form-label">手續費（${c.cur}）</label><input id="tfee" class="field" inputmode="decimal" value="${sh.feeTouched ? esc(sh.fee) : c.fee || ''}" data-in="trade-fee"></div>
         ${sh.type === 'sell' && c.cur === 'TWD' ? `<div><label for="ttax" class="form-label">交易稅</label><input id="ttax" class="field" inputmode="numeric" value="${sh.taxTouched ? esc(sh.tax) : c.tax || ''}" data-in="trade-tax"></div>` : '<div></div>'}</div>
       <p class="small" style="margin:0;padding:0 4px" aria-live="polite"><b class="trade-total">${tradeTotalText(sh)}</b></p>
-      ${inline ? `<button class="btn" data-act="save-trade">${sh.id ? '儲存' : '記下'}</button>` : `<div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-trade">${sh.id ? '儲存' : '記下'}</button></div>`}
+      ${inline ? '' : `<div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-trade">${sh.id ? '儲存' : '記下'}</button></div>`}
       ${sh.id && !inline ? '<button class="btn danger" data-act="del-trade">刪除這筆</button>' : ''}`;
 }
 function divBody(sh, inline = false) {
@@ -1551,7 +1551,7 @@ function divBody(sh, inline = false) {
       <p class="small muted" style="margin:-4px 0 0;padding:0 4px;line-height:1.5">${c.cur === 'TWD' ? '單筆 2 萬元以上會自動扣 2.11% 二代健保補充保費；有扣匯費（通常 10 元）就自己加進去。' : '有扣稅或手續費就填在「扣掉的費用」。'}配股只增加股數，不算成本。</p>
       <div><label for="dnote" class="form-label">備註（可不填）</label><input id="dnote" class="field" value="${esc(sh.note)}" data-in="div-note" maxlength="60"></div>
       <p class="small" style="margin:0;padding:0 4px" aria-live="polite"><b class="div-total">${divTotalText(sh)}</b></p>
-      ${inline ? `<button class="btn" data-act="save-div">${sh.id ? '儲存' : '記下'}</button>` : `<div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-div">${sh.id ? '儲存' : '記下'}</button></div>`}
+      ${inline ? '' : `<div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-div">${sh.id ? '儲存' : '記下'}</button></div>`}
       ${sh.id && !inline ? '<button class="btn danger" data-act="del-trade">刪除這筆</button>' : ''}`;
 }
 function sheetHtml() {
