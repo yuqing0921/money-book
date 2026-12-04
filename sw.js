@@ -1,5 +1,5 @@
 // 離線快取：改了檔案後把版本號加 1，使用者下次開啟就會拿到新版
-const VERSION = 'moneybook-v76';
+const VERSION = 'moneybook-v78';
 const FILES = [
   './', './index.html', './css/app.css',
   './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js', './js/version.js', './js/billing.js',

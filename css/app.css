@@ -521,3 +521,11 @@ textarea.note-area { height: auto; flex: 1; min-height: 0; padding: 10px 14px; l
 .as-month .stat-v { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 a.list-item { text-decoration: none; color: inherit; }
 .tabbar .plus { width: 44px; height: 44px; border-radius: 15px; }
+
+/* 對話框只能上下捲，不能左右拖（iPhone 的日期欄位會把版面撐寬） */
+.sheet { overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; }
+.sheet > * { min-width: 0; max-width: 100%; }
+.btn-row > * { min-width: 0; }
+input[type="date"].field { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; line-height: 42px; }
+input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
+.btn-row input[type="date"].field { padding: 0 10px; font-size: 15px; }

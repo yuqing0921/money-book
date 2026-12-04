@@ -296,8 +296,9 @@ function viewAdd() {
       ${f.id ? '' : `<button class="iconbtn again" data-act="save-again" aria-label="再記一筆：存這一筆，然後開一張同一天的空白單">${icon(COPY_ICON, 20, 2)}</button>`}
       <button class="iconbtn save-top" data-act="save" aria-label="${f.id ? '儲存' : '完成，記下這筆'}">${icon('M5 12.5l4.5 4.5L19 7.5', 22, 2.4)}</button>
     </div>
-    <div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))" role="group" aria-label="類型">
+    <div class="seg" style="grid-template-columns:repeat(${f.id ? 4 : 5},minmax(0,1fr))" role="group" aria-label="類型">
       ${modes.map(([id, l]) => `<button data-act="mode" data-v="${id}" aria-pressed="${f.mode === id}">${l}</button>`).join('')}
+      ${f.id ? '' : '<button data-act="add-stock" aria-pressed="false" aria-haspopup="dialog">股票</button>'}
     </div>
     <div class="datebar">
       <button data-act="day" data-d="-1" aria-label="前一天">${icon('M15 6l-6 6 6 6', 18, 2)}</button>
@@ -983,6 +984,7 @@ function tradeDraft(type, investId, t) {
   if (t && t.opening) d.cash = (inv && inv.payAcctId) || d.cash;
   return d;
 }
+function goInvest(id) { form = null; go(S.getDb().accounts.filter((x) => x.type === 'invest').length === 1 ? '#/stocks' : '#/account?id=' + id); }
 function divDraft(investId, t) {
   const db = S.getDb(); const inv = S.account(investId);
   const d = { kind: 'div', id: null, invest: investId, cash: (inv && inv.payAcctId) || (db.accounts.find((x) => (x.type === 'bank' || x.type === 'cash') && x.cur === (inv ? inv.cur : 'TWD')) || {}).id || '', date: todayISO(), sym: '', sname: '', dps: '', cashAmt: '', cashTouched: false, fee: '', feeTouched: false, stock: '', note: '' };
@@ -1027,7 +1029,7 @@ function saveDiv() {
     amount: c.net, twd: c.cur === 'TWD' ? c.net : Math.round(c.net * S.rateFor(c.cur, 'TWD')), cur: c.cur, catId: 'div', note: (sh.note || '').trim(), createdAt: old ? old.createdAt : Date.now(), source: 'manual',
     acctId: sh.invest, toAcctId: c.net > 0 ? sh.cash : '' };
   if (old && old.projectId) t.projectId = old.projectId;
-  if (S.upsertTx(t)) { ui.sheet = null; render(); toast(sh.id ? '已更新' : c.net > 0 && c.stock > 0 ? '已記下配息配股' : c.stock > 0 ? '已記下配股' : '已記下配息'); }
+  if (S.upsertTx(t)) { ui.sheet = null; if (sh.fromAdd) goInvest(sh.invest); else render(); toast(sh.id ? '已更新' : c.net > 0 && c.stock > 0 ? '已記下配息配股' : c.stock > 0 ? '已記下配股' : '已記下配息'); }
 }
 function openTradeFor(id, copy = false) {
   const t = S.getDb().tx.find((x) => x.id === id);
@@ -1077,7 +1079,7 @@ function saveTrade() {
   else if (sh.type === 'buy' && sh.dca) t.dca = true;   // 定期定額
   if (S.upsertTx(t)) {
     const known = S.priceOf(sym) && S.priceOf(sym).price > 0;
-    ui.sheet = null; render();
+    ui.sheet = null; if (sh.fromAdd) goInvest(sh.invest); else render();
     toast((sh.id ? '已更新' : opening ? '已記下原有持股' : sh.type === 'buy' ? (t.dca ? '已記下定期定額' : '已記下買進') : '已記下賣出') + (known || !G.info().connected ? '' : '，正在抓股價'));
     G.autoPrices(() => render(), true);
   }
@@ -1438,7 +1440,7 @@ function sheetHtml() {
     const cashes = db.accounts.filter((x) => (x.type === 'bank' || x.type === 'cash') && x.cur === (invAcct.cur || 'TWD'));
     const c = tradeCalc(sh);
     return wrap(sh.id ? '編輯股票紀錄' : sh.type === 'buy' ? '買進股票' : '賣出股票', `
-      ${sh.id ? '' : `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="買進或賣出"><button data-act="trade-type" data-v="buy" aria-pressed="${sh.type === 'buy'}">買進</button><button data-act="trade-type" data-v="sell" aria-pressed="${sh.type === 'sell'}">賣出</button></div>`}
+      ${sh.id ? '' : `<div class="seg" style="grid-template-columns:repeat(${sh.fromAdd ? 3 : 2},minmax(0,1fr))" role="group" aria-label="買進或賣出"><button data-act="trade-type" data-v="buy" aria-pressed="${sh.type === 'buy'}">買進</button><button data-act="trade-type" data-v="sell" aria-pressed="${sh.type === 'sell'}">賣出</button>${sh.fromAdd ? '<button data-act="trade-to-div" aria-pressed="false">配息配股</button>' : ''}</div>`}
       ${sh.type === 'buy' ? `<button class="switch" role="switch" aria-checked="${!!sh.opening}" data-act="trade-opening"><span class="grow"><b style="font-size:14px;font-weight:500">這是原本就有的持股</b><div class="small muted">開始記帳前就買的，不會從銀行扣錢。成交日填當初買的那天，不記得就填今天</div></span><span class="knob" aria-hidden="true"></span></button>` : ''}
       ${sh.type === 'buy' && !sh.opening ? `<button class="switch" role="switch" aria-checked="${!!sh.dca}" data-act="trade-dca"><span class="grow"><b style="font-size:14px;font-weight:500">定期定額</b><div class="small muted">用帳戶設定裡「定期定額」的手續費算。之前用定期定額買過的代號會自動打開</div></span><span class="knob" aria-hidden="true"></span></button>` : ''}
       <div class="btn-row"><div><label for="tsym" class="form-label">股票代號</label><input id="tsym" class="field" placeholder="例如 0050" autocapitalize="characters" autocomplete="off" value="${esc(sh.sym)}" data-in="trade-sym" maxlength="8"></div>
@@ -1461,6 +1463,7 @@ function sheetHtml() {
     const c = divCalc(sh);
     const held = Object.values(S.holdings(sh.invest)).filter((h) => h.shares > 0).map((h) => h.sym).sort();
     return wrap(sh.id ? '編輯配息配股' : '配息配股', `
+      ${sh.fromAdd && !sh.id ? '<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))" role="group" aria-label="買進、賣出或配息配股"><button data-act="div-to-trade" data-v="buy" aria-pressed="false">買進</button><button data-act="div-to-trade" data-v="sell" aria-pressed="false">賣出</button><button aria-pressed="true">配息配股</button></div>' : ''}
       <div class="btn-row"><div><label for="dsym" class="form-label">股票代號</label><input id="dsym" class="field" placeholder="例如 0056" autocapitalize="characters" autocomplete="off" list="dsyms" value="${esc(sh.sym)}" data-in="div-sym" maxlength="8"><datalist id="dsyms">${held.map((x) => `<option value="${esc(x)}">${esc(S.stockName(x))}</option>`).join('')}</datalist></div>
         <div><label for="ddate" class="form-label">入帳日</label><input id="ddate" class="field" type="date" value="${sh.date}" data-in="div-date"></div></div>
       <div><label for="dname" class="form-label">名稱（可不填）</label><input id="dname" class="field" placeholder="例如 元大高股息" value="${esc(sh.sname)}" data-in="div-sname" maxlength="20"></div>
@@ -1908,6 +1911,15 @@ document.addEventListener('click', (ev) => {
     'trade-opening'() { ui.sheet.opening = !ui.sheet.opening; if (ui.sheet.opening) ui.sheet.dca = false; renderSheet(); },
     'trade-dca'() { ui.sheet.dca = !ui.sheet.dca; ui.sheet.dcaTouched = true; ui.sheet.feeTouched = false; renderSheet(); },
     'save-trade'() { saveTrade(); },
+    // 從「新增記帳」進來記股票：日期帶記帳頁選的那一天
+    'add-stock'() {
+      const inv = S.getDb().accounts.find((x) => x.type === 'invest');
+      if (!inv) return toast('先到「股票」分頁新增一個證券帳戶');
+      ui.sheet = tradeDraft('buy', inv.id); ui.sheet.fromAdd = true; if (f.date) ui.sheet.date = f.date;
+      renderSheet();
+    },
+    'trade-to-div'() { const o = ui.sheet; ui.sheet = divDraft(o.invest); Object.assign(ui.sheet, { fromAdd: true, date: o.date, sym: o.sym, sname: o.sname }); renderSheet(); },
+    'div-to-trade'() { const o = ui.sheet; ui.sheet = tradeDraft(el.dataset.v, o.invest); Object.assign(ui.sheet, { fromAdd: true, date: o.date, sym: o.sym, sname: o.sname }); renderSheet(); },
     'div-new'() {
       const invId = el.dataset.id || (S.getDb().accounts.find((x) => x.type === 'invest') || {}).id;
       if (!invId) return toast('先到「股票」分頁新增一個證券帳戶');
