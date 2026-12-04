@@ -88,6 +88,7 @@ function seed() {
       { id: 'other-in', kind: 'inc', name: '其他', icon: 'other' }
     ],
     projects: [],
+    recurring: [],
     tx: [],
     settings: { budget: 25000, rates: {}, feeCatAdded: true, divCatAdded: true }
   };
@@ -295,6 +296,70 @@ export function balances(until = today()) {
 // 這個日期落在哪個專案的期間內（要有開始日；沒填結束日＝還在進行）。照專案清單的順序，取第一個符合的。
 export function projectForDate(date) {
   return (db.projects || []).find((p) => p.start && p.start <= date && (!p.end || date <= p.end)) || null;
+}
+
+// ---------------- 固定收支 ----------------
+// { id, kind:'exp'|'inc', title, amount, acctId, catId, note, period:'month'|'quarter', day:1-31, start:'YYYY-MM-DD', end:''|'YYYY-MM-DD', next:'YYYY-MM-DD'|'' }
+// 從開始日那個月起，每個月（或每三個月）的 day 號記一筆；沒填結束日就一直記下去。
+// 做法：下一期會先產生一筆日期在未來的紀錄（明細上標「預計」），日期到了自動算進去。
+const pad2 = (n) => String(n).padStart(2, '0');
+const nextDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); const t = new Date(y, m - 1, d + 1); return t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()); };
+// 從 from（含）起算的下一次日期；超過結束日就回傳 ''
+export function recurOcc(r, from) {
+  if (!r.start) return '';
+  const lo = from && from > r.start ? from : r.start;
+  const [sy, sm] = r.start.split('-').map(Number);
+  const [ly, lm] = lo.split('-').map(Number);
+  const step = r.period === 'quarter' ? 3 : 1;
+  let k = Math.max(0, Math.floor(((ly - sy) * 12 + (lm - sm)) / step));
+  for (let i = 0; i < 3; i++, k++) {
+    const t = new Date(sy, sm - 1 + k * step, 1);
+    const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();   // 31 號遇到小月就記在月底
+    const iso = t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(Math.min(Number(r.day) || 1, last));
+    if (iso >= lo) return r.end && iso > r.end ? '' : iso;
+  }
+  return '';
+}
+export const recurTxId = (r, date) => 'rc-' + r.id + '-' + date;
+// 把到期的、和下一期（預計）的紀錄補出來。回傳這次新增了幾筆
+export function runRecurring() {
+  const list = db.recurring || []; if (!list.length) return 0;
+  const now = today(); let made = 0, changed = false;
+  list.forEach((r) => {
+    const a = account(r.acctId); if (!a) return;   // 帳戶被刪掉了：先不記
+    if (r.next === undefined) { r.next = recurOcc(r, r.start); changed = true; }
+    let planned = db.tx.some((t) => t.recurId === r.id && t.date > now);   // 已經有一筆還沒到的（預計）了嗎
+    for (let i = 0; i < 240 && r.next && (r.next <= now || !planned); i++) {
+      const date = r.next, id = recurTxId(r, date);
+      if (!db.tx.some((t) => t.id === id)) {
+        const amount = Number(r.amount) || 0;
+        const t = { id, type: r.kind === 'inc' ? 'inc' : 'exp', date, amount, twd: a.cur === 'TWD' ? amount : Math.round(amount * rateFor(a.cur, 'TWD')), cur: a.cur,
+          catId: r.catId, acctId: r.acctId, title: r.title || '', note: r.note || '', createdAt: Date.now() + made, source: 'manual', recurId: r.id, photo: null };
+        db.tx.push(t); made++;
+      }
+      r.next = recurOcc(r, nextDay(date)); changed = true;
+      if (date > now) planned = true;   // 有一筆「預計」就夠了，不再往後排
+    }
+  });
+  if (changed || made) save();
+  return made;
+}
+export function saveRecurring(r) {
+  db.recurring = db.recurring || [];
+  const now = today();
+  // 還沒到的那幾筆（預計）先拿掉，照新的設定重排；已經過去的紀錄不動
+  db.tx = db.tx.filter((t) => !(t.recurId === r.id && t.date > now));
+  const past = db.tx.filter((t) => t.recurId === r.id).map((t) => t.date).sort().pop();
+  r.next = recurOcc(r, past ? nextDay(past > now ? now : past) : r.start);
+  const i = db.recurring.findIndex((x) => x.id === r.id);
+  if (i >= 0) db.recurring[i] = r; else db.recurring.push(r);
+  save(); runRecurring();
+}
+export function deleteRecurring(id) {
+  const now = today();
+  db.tx = db.tx.filter((t) => !(t.recurId === id && t.date > now));   // 還沒到的預計紀錄一起拿掉；已經記過的留著
+  db.recurring = (db.recurring || []).filter((x) => x.id !== id);
+  save();
 }
 
 // ---------------- 股票 ----------------

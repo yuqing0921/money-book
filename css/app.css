@@ -534,3 +534,6 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .stock-form { display: flex; flex-direction: column; gap: 10px; padding-bottom: calc(24px + var(--safe-b)); }
 .stock-form > * { min-width: 0; max-width: 100%; }
 .screen.full.stock-add { height: auto; min-height: 100dvh; overflow: visible; }
+
+.hero-grid > [data-act="toggle-div"] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hero-grid > [data-act="toggle-div"]:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

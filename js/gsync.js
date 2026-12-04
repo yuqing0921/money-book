@@ -179,7 +179,7 @@ async function uploadPhotos() {
 }
 
 // ---------------- 資料 ↔ 表格 ----------------
-const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號', '連動編號', '項目', '股票代號', '股票名稱', '股數', '成交價', '手續費', '交易稅', '原有持股', '定期定額'];
+const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號', '連動編號', '項目', '股票代號', '股票名稱', '股數', '成交價', '手續費', '交易稅', '原有持股', '定期定額', '固定收支編號'];
 const HEAD_PROJ = ['名稱', '支出合計', '筆數', '編號', '建立時間', '開始日', '結束日', '預算', '目標'];
 const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號', '繳款日', '扣款帳戶', '自動扣款', '扣款帳戶編號', '國外手續費%', '券商手續費%', '最低手續費', '定期定額手續費%', '定期定額最低'];
 const HEAD_CAT = ['名稱', '種類', '圖示', '編號'];
@@ -196,7 +196,7 @@ function buildTables() {
     t.note || '', t.projectId ? (S.project(t.projectId)?.name || '') : '', t.photoId ? 'https://drive.google.com/file/d/' + t.photoId + '/view' : '',
     t.source === 'import' ? '帳單匯入' : '手動', t.auto ? '是' : '',
     t.id, t.catId || '', t.acctId || '', t.toAcctId || '', t.photoId || '', n(t.createdAt), t.projectId || '', t.linkedTo || '', t.title || '',
-    t.sym || '', t.sname || '', n(t.shares), n(t.price), n(t.fee), n(t.tax), t.opening ? '是' : '', t.dca ? '是' : ''
+    t.sym || '', t.sname || '', n(t.shares), n(t.price), n(t.fee), n(t.tax), t.opening ? '是' : '', t.dca ? '是' : '', t.recurId || ''
   ]);
   const projs = (db.projects || []).map((p) => {
     const list = db.tx.filter((t) => t.projectId === p.id);
@@ -228,7 +228,7 @@ function buildTables() {
   });
 
   const now = Date.now();
-  const settings = [['項目', '內容'], ['每月預算', n(db.settings.budget || 0)], ['匯率紀錄', JSON.stringify(db.settings.rates || {})],
+  const settings = [['項目', '內容'], ['每月預算', n(db.settings.budget || 0)], ['匯率紀錄', JSON.stringify(db.settings.rates || {})], ['固定收支', JSON.stringify(db.recurring || [])],
     ['最後同步時間', new Date(now).toLocaleString('zh-TW', { hour12: false })], ['最後同步時間戳', now], ['最後同步裝置', st.deviceId],
     ['說明', '這份試算表由記帳 App 自動寫入，每次同步會整份覆蓋。請不要直接改「明細」「帳戶」「分類」這三張表，要分析請另外開新的工作表。']];
   return { tx: [HEAD_TX, ...tx], accts: [HEAD_ACCT, ...accts], cats: [HEAD_CAT, ...cats], projs: [HEAD_PROJ, ...projs], report, settings, now };
@@ -319,6 +319,7 @@ async function pull() {
     if (t['專案編號']) o.projectId = String(t['專案編號']);
     if (t['連動編號']) o.linkedTo = String(t['連動編號']);
     if (t['項目'] !== undefined && String(t['項目']) !== '') o.title = String(t['項目']);
+    if (t['固定收支編號']) o.recurId = String(t['固定收支編號']);
     if (type === 'buy' || type === 'sell' || type === 'div') {
       o.sym = String(t['股票代號'] ?? ''); if (/^\d{1,5}$/.test(o.sym) && o.sym.length < 4) o.sym = o.sym.padStart(4, '0');   // 試算表可能把 0050 存成 50
       if (t['股票名稱']) o.sname = String(t['股票名稱']);
@@ -330,13 +331,14 @@ async function pull() {
   });
   const set = {}; (vSet || []).forEach(([k, v]) => { set[k] = v; });
   let rates = {}; try { rates = JSON.parse(set['匯率紀錄'] || '{}'); } catch (e) { /* ignore */ }
+  let recurring = []; try { const v = JSON.parse(set['固定收支'] || '[]'); if (Array.isArray(v)) recurring = v; } catch (e) { /* ignore */ }
   // 本機還留著的照片先保留下來
   const localPhotos = {}; S.getDb().tx.forEach((t) => { if (t.photo) localPhotos[t.id] = t.photo; });
   tx.forEach((t) => { if (localPhotos[t.id]) t.photo = localPhotos[t.id]; });
   const projects = table(vProj).filter((p) => p['編號'] && p['名稱']).map((p) => ({ id: String(p['編號']), name: String(p['名稱']), createdAt: num(p['建立時間']) || 0,
     ...(p['開始日'] ? { start: normDate(p['開始日']) } : {}), ...(p['結束日'] ? { end: normDate(p['結束日']) } : {}),
     ...(num(p['預算']) ? { budget: num(p['預算']) } : {}), ...(p['目標'] ? { goal: String(p['目標']) } : {}) }));
-  S.replaceDb({ version: 1, accounts, categories: categories.length ? categories : S.getDb().categories, projects, tx, settings: { budget: Number(set['每月預算']) || 0, rates } }, { silent: true });
+  S.replaceDb({ version: 1, accounts, categories: categories.length ? categories : S.getDb().categories, projects, recurring, tx, settings: { budget: Number(set['每月預算']) || 0, rates } }, { silent: true });
   st.lastSync = Date.now(); st.pending = false; persist();
   return tx.length;
 }
