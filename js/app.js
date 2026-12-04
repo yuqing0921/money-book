@@ -947,7 +947,10 @@ function viewStocks() {
     if (a.cur !== 'TWD') foreign = true;
     value += st.value * r; cost += st.cost * r; divs += st.divs * r; total += st.total * r;
     const n = st.hs.filter((h) => h.shares > 0).length;
-    return `<button class="list-item" data-act="open-acct" data-id="${a.id}">${accountTile(a)}<span class="grow"><div class="li-title">${esc(S.acctLabel(a))}</div><div class="li-meta">${S.cur(a.cur).name} ${a.cur}・${n} 檔持股</div></span><span style="text-align:right;white-space:nowrap;flex-shrink:0">${investRight(a)}</span></button>`;
+    return `<div class="sort-row"><div class="swipe acct-sw"><div class="swipe-actions" aria-hidden="true">
+        <button class="sa-edit" data-act="sheet-editacct" data-id="${a.id}" tabindex="-1" aria-label="編輯 ${esc(S.acctLabel(a))}">${icon(I.edit, 20, 2)}</button>
+        <button class="sa-del" data-act="swipe-del-acct" data-id="${a.id}" tabindex="-1" aria-label="刪除 ${esc(S.acctLabel(a))}">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>
+      </div><button class="list-item swipe-main" data-act="open-acct" data-id="${a.id}">${accountTile(a)}<span class="grow"><div class="li-title">${esc(S.acctLabel(a))}</div><div class="li-meta">${S.cur(a.cur).name} ${a.cur}・${n} 檔持股</div></span><span style="text-align:right;white-space:nowrap;flex-shrink:0">${investRight(a)}</span></button></div></div>`;
   }).join('');
   const unreal = value - cost;
   const m = (v) => (show ? 'NT$ ' + fmt(Math.round(v)) : MASK);
@@ -962,7 +965,7 @@ function viewStocks() {
         </div>
       </div>
     </div>
-    <section><div class="section-head"><h2>證券帳戶</h2><span class="small muted">點進去記買賣、配息配股</span></div><div class="card">${rows}</div></section>
+    <section><div class="section-head"><h2>證券帳戶</h2><span class="small muted">點進去記買賣；往左滑可以編輯、刪除</span></div><div class="card">${rows}</div></section>
     <button class="btn secondary" data-act="sheet-newacct" data-v="invest" aria-haspopup="dialog">新增證券帳戶</button>
   </main>${tabbar('stocks')}`;
 }
@@ -1106,8 +1109,8 @@ function viewAccount(id) {
 // ---------------- 帳戶 ----------------
 function viewAccounts() {
   const db = S.getDb(); const bal = S.balances();
-  // 顯示順序：現金 → 銀行帳戶 → 證券帳戶 → 信用卡 → 儲值卡
-  const groups = ['cash', 'bank', 'invest', 'card', 'stored'].map((type) => [type, S.ACCOUNT_TYPES[type]]).map(([type, meta]) => {
+  // 顯示順序：現金 → 銀行帳戶 → 信用卡 → 儲值卡（證券帳戶只放在「股票」分頁）
+  const groups = ['cash', 'bank', 'card', 'stored'].map((type) => [type, S.ACCOUNT_TYPES[type]]).map(([type, meta]) => {
     const list = db.accounts.filter((a) => a.type === type);
     if (!list.length) return '';
     return `<section><div class="section-head"><h2>${meta.label}</h2></div><div class="card" data-sort="accounts">
@@ -1538,8 +1541,8 @@ function sheetHtml() {
     const a = sh.id ? S.account(sh.id) : null;
     const v = sh.draft;
     const inUse = a && S.accountInUse(a.id);
-    return wrap(a ? '編輯帳戶' : '新增帳戶', `
-      ${a ? '' : `<div class="seg acct-types" role="radiogroup" aria-label="帳戶類別">${Object.entries(S.ACCOUNT_TYPES).map(([k, m]) => `<button role="radio" aria-checked="${v.type === k}" data-act="draft-type" data-v="${k}">${m.label}</button>`).join('')}</div>`}
+    return wrap(a ? '編輯帳戶' : sh.lockType ? '新增證券帳戶' : '新增帳戶', `
+      ${a || sh.lockType ? '' : `<div class="seg acct-types" role="radiogroup" aria-label="帳戶類別">${Object.entries(S.ACCOUNT_TYPES).filter(([k]) => k !== 'invest').map(([k, m]) => `<button role="radio" aria-checked="${v.type === k}" data-act="draft-type" data-v="${k}">${m.label}</button>`).join('')}</div>`}
       <div><label for="aname" class="form-label">帳戶名稱</label><input id="aname" class="field" maxlength="12" placeholder="${{ cash: '例如：零錢包', card: '例如：○○銀行 回饋卡', bank: '例如：○○銀行 活存', stored: '例如：悠遊卡、LINE Pay Money', invest: '例如：元大證券' }[v.type]}" value="${esc(v.name)}" data-in="draft-name"></div>
       ${v.type === 'invest' ? `<div><label for="apay2" class="form-label">交割帳戶（買股票扣款、賣股票入帳的帳戶；證券帳戶的幣別跟著它）</label><select id="apay2" class="field" data-in="draft-pay">${db.accounts.filter((x) => x.type === 'bank' || x.type === 'cash').map((x) => `<option value="${x.id}" ${v.payAcctId === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}</option>`).join('')}</select></div>
         <div class="btn-row"><div><label for="arate" class="form-label">手續費率（%）</label><input id="arate" class="field" inputmode="decimal" placeholder="${investDefaults(v).rate}" value="${esc(v.brokerRate ?? investDefaults(v).rate)}" data-in="draft-brate"></div>
@@ -1891,12 +1894,12 @@ document.addEventListener('click', (ev) => {
     'sheet-cur'() { ui.sheet = { kind: 'cur' }; renderSheet(); },
     'edit-cur-cat'() { const c = S.category(f.cat[f.mode]); if (c) { ui.sheet = { kind: 'catform', id: c.id, ckind: c.kind, name: c.name, icon: c.icon }; renderSheet(); } },
     'sheet-newcat'() { ui.sheet = { kind: 'catform', id: null, ckind: f.mode === 'inc' ? 'inc' : 'exp', name: '', icon: 'star' }; renderSheet(); },
-    'sheet-newacct'() { const back = ui.sheet && ui.sheet.kind === 'acct' ? ui.sheet : null; ui.sheet = { kind: 'acctform', id: null, back, draft: { type: el.dataset.v || (back && back.target === 'tuto' ? 'stored' : 'cash'), name: '', cur: 'TWD', init: 0, storedMode: 'track' } }; renderSheet(); },
+    'sheet-newacct'() { const back = ui.sheet && ui.sheet.kind === 'acct' ? ui.sheet : null; ui.sheet = { kind: 'acctform', id: null, back, lockType: el.dataset.v === 'invest', draft: { type: el.dataset.v || (back && back.target === 'tuto' ? 'stored' : 'cash'), name: '', cur: 'TWD', init: 0, storedMode: 'track' } }; renderSheet(); },
     'stat-cat'() { go('#/statcat?id=' + encodeURIComponent(el.dataset.id)); },
     'open-acct'() { const a = S.account(el.dataset.id); const one = a && a.type === 'invest' && S.getDb().accounts.filter((x) => x.type === 'invest').length === 1; go(one ? '#/stocks' : '#/account?id=' + el.dataset.id); },
     'trade-new'() {
       const invId = el.dataset.id || (S.getDb().accounts.find((x) => x.type === 'invest') || {}).id;
-      if (!invId) return toast('先到帳戶新增一個「證券帳戶」');
+      if (!invId) return toast('先到「股票」分頁新增一個證券帳戶');
       ui.sheet = tradeDraft(el.dataset.v || 'buy', invId);
       if (el.dataset.sym) { ui.sheet.sym = el.dataset.sym; ui.sheet.sname = S.stockName(el.dataset.sym); }
       renderSheet();
@@ -1907,7 +1910,7 @@ document.addEventListener('click', (ev) => {
     'save-trade'() { saveTrade(); },
     'div-new'() {
       const invId = el.dataset.id || (S.getDb().accounts.find((x) => x.type === 'invest') || {}).id;
-      if (!invId) return toast('先到帳戶新增一個「證券帳戶」');
+      if (!invId) return toast('先到「股票」分頁新增一個證券帳戶');
       ui.sheet = divDraft(invId);
       if (el.dataset.sym) { ui.sheet.sym = el.dataset.sym; ui.sheet.sname = S.stockName(el.dataset.sym); }
       renderSheet();
@@ -1935,8 +1938,9 @@ document.addEventListener('click', (ev) => {
       const id = el.dataset.id;
       if (S.accountInUse(id)) { closeSwipe(); return toast('這個帳戶有紀錄，不能刪除'); }
       if (!confirm('確定刪除這個帳戶？')) { closeSwipe(); return; }
+      const wasInvest = (S.account(id) || {}).type === 'invest';
       S.deleteAccount(id); toast('已刪除帳戶');
-      if (route().path === '/account') go('#/accounts'); else render();
+      if (route().path === '/account') go(wasInvest ? '#/stocks' : '#/accounts'); else render();
     },
     'sheet-editacct'() { closeSwipe(); const a = S.account(el.dataset.id); const { icon: _i, badge: _b, img: _g, color: _c, ...rest } = a; ui.sheet = { kind: 'acctform', id: a.id, draft: rest }; renderSheet(); },
     'close-sheet'() { ui.sheet = ui.sheet && ui.sheet.kind === 'range' ? ui.sheet.back : null; renderSheet(); },

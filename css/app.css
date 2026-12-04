@@ -137,7 +137,7 @@ h1, h2, h3, p { margin: 0; }
 .hero-grid .v { font-size: 17px; font-weight: 700; }
 
 /* 底部選單 */
-.tabbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 480px; height: calc(72px + var(--safe-b)); background: var(--card); border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 8px 0 var(--safe-b); z-index: 10; }
+.tabbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 480px; height: calc(72px + var(--safe-b)); background: var(--card); border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 8px 14px var(--safe-b); z-index: 10; }
 .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 48px; text-decoration: none; color: var(--muted); font-size: 11px; }
 .tabbar a[aria-current="page"] { color: var(--ink); font-weight: 700; }
 .tabbar .plus { width: 48px; height: 48px; border-radius: 16px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; }
@@ -507,7 +507,7 @@ button.amount-main { width: 100%; background: none; border: 0; color: inherit; t
 textarea.note-area { height: auto; flex: 1; min-height: 0; padding: 10px 14px; line-height: 1.5; resize: none; display: block; font-family: inherit; }
 
 /* 股票 */
-.seg.acct-types { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.seg.acct-types { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .seg.acct-types button { font-size: 13px; padding: 0 2px; }
 .hero .hero-grid .v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile.sym-tile { font-size: 10px; font-weight: 700; letter-spacing: -.3px; }
