@@ -584,8 +584,8 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .seg button[data-act="trade-type"][data-v="buy"][aria-pressed="true"] { background: var(--buy); color: #fff; }
 .seg button[data-act="trade-type"][data-v="sell"][aria-pressed="true"] { background: var(--sell); color: #fff; }
 
-/* 股票：買進綠底、賣出紅底 */
-:root { --buy: #1F7A54; --sell: #C8372D; }
+/* 股票：照台股習慣，買進紅底、賣出綠底（跟漲紅跌綠同一套） */
+:root { --buy: #C8372D; --sell: #1F7A54; }
 .btn.buy { background: var(--buy); color: #fff; border-color: transparent; }
 .btn.sell { background: var(--sell); color: #fff; border-color: transparent; }
 .btn.sell:disabled, .btn.buy:disabled { opacity: .4; }
@@ -599,3 +599,13 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .hero.light .v[style*='--up'], .hero.light .v[style*='--down'] { filter: none; }
 .hero.light .hero-grid > [data-act="toggle-div"]:focus-visible { outline-color: var(--mark); }
 .sym-tag { display: inline-block; margin-right: 8px; padding: 2px 8px; border-radius: 8px; background: var(--blue-soft); color: var(--blue); font-size: 12px; font-weight: 700; }
+
+/* 一致性整理 */
+.hero-grid .v { font-size: 16px; }
+.hero-grid .label { display: flex; align-items: center; justify-content: space-between; gap: 4px; white-space: nowrap; }
+.as-month .stat-v { font-size: 14px; }
+.swipe:not(.moved) > .swipe-actions { visibility: hidden; }
+.inv-pick { display: flex; align-items: center; gap: 10px; }
+.inv-pick .chipbtn { font-size: 14px; font-weight: 600; }
+.inv-pick .chipbtn .ell { max-width: 150px; }
+.inv-pick .pay-line { line-height: 1.4; min-width: 0; }
