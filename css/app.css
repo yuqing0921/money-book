@@ -591,3 +591,11 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .btn.sell:disabled, .btn.buy:disabled { opacity: .4; }
 .seg button.buy[aria-pressed="true"] { background: var(--buy); color: #fff; }
 .seg button.sell[aria-pressed="true"] { background: var(--sell); color: #fff; }
+
+/* 單一股票頁：上面那一塊用淺色卡片，跟證券帳戶頁的深色總覽分開 */
+.hero.light { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+.hero.light .label, .hero.light .eye { color: var(--muted); }
+.hero.light .hero-grid > div { background: var(--chip); }
+.hero.light .v[style*='--up'], .hero.light .v[style*='--down'] { filter: none; }
+.hero.light .hero-grid > [data-act="toggle-div"]:focus-visible { outline-color: var(--mark); }
+.sym-tag { display: inline-block; margin-right: 8px; padding: 2px 8px; border-radius: 8px; background: var(--blue-soft); color: var(--blue); font-size: 12px; font-weight: 700; }

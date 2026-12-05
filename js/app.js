@@ -908,7 +908,7 @@ const plPct = (v, base) => (base ? (v / base * 100).toFixed(1) + '%' : '');
 // 報酬那一格：點一下在「含息總報酬」和「不含息報酬」之間切換
 function retCell(total, divs, cur, show) {
   const incl = ui.divIncl !== false, v = incl ? total : total - divs;
-  return `<div role="button" tabindex="0" data-act="toggle-div" aria-label="${incl ? '含息總報酬，點一下切換成不含息報酬' : '不含息報酬，點一下切換成含息總報酬'}"><div class="label" style="display:flex;align-items:center;justify-content:space-between;gap:4px">${incl ? '含息總報酬' : '不含息報酬'}<span style="display:flex;opacity:.8">${icon('M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7', 15, 2)}</span></div><div class="v" style="color:${show ? plColor(v) : '#fff'}">${show ? plText(v, cur) : MASK}</div></div>`;
+  return `<div role="button" tabindex="0" data-act="toggle-div" aria-label="${incl ? '含息總報酬，點一下切換成不含息報酬' : '不含息報酬，點一下切換成含息總報酬'}"><div class="label" style="display:flex;align-items:center;justify-content:space-between;gap:4px">${incl ? '含息總報酬' : '不含息報酬'}<span style="display:flex;opacity:.8">${icon('M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7', 15, 2)}</span></div><div class="v" style="color:${show ? plColor(v) : 'inherit'}">${show ? plText(v, cur) : MASK}</div></div>`;
 }
 function investStats(a) {
   const hs = Object.values(S.holdings(a.id));
@@ -991,13 +991,13 @@ function viewStock(invId, sym) {
   return `<main class="screen">
     <div class="sticky"><div class="topbar"><a class="iconbtn" href="${back}" aria-label="返回">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1 style="flex:1;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nm || sym)}</h1>
         <button class="iconbtn" data-act="sheet-price" data-v="${esc(sym)}" data-id="${a.id}" aria-label="手動填股價" aria-haspopup="dialog">${icon(I.edit, 20, 2)}</button></div>
-      <div class="hero compact">
-        <div><div class="row" style="justify-content:space-between"><div class="label">${esc(sym)}・市值</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div>
+      <div class="hero compact light">
+        <div><div class="row" style="justify-content:space-between"><div class="label"><span class="sym-tag">${esc(sym)}</span>市值</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div>
           <div class="big">${m(value)}</div>
           <div class="label" style="margin-top:2px">${fmtShares(h.shares)} 股・均價 ${h.shares > 0 ? fmt(h.cost / h.shares, 2) : '—'}・${ok ? '現價 ' + fmt(p.price, 2) + (p.src === 'manual' ? '（手動填的）' : '') : p && p.missing ? 'Google 查不到股價' : '還沒抓股價'}</div></div>
         <div class="hero-grid">
-          ${cell('未實現損益' + (show && h.cost ? '　' + (pl > 0 ? '+' : '') + plPct(pl, h.cost) : ''), show ? plText(pl, a.cur) : MASK, show ? plColor(pl) : '#fff')}
-          ${cell('已實現損益', show ? plText(h.realized, a.cur) : MASK, show ? plColor(h.realized) : '#fff')}
+          ${cell('未實現損益' + (show && h.cost ? '　' + (pl > 0 ? '+' : '') + plPct(pl, h.cost) : ''), show ? plText(pl, a.cur) : MASK, show ? plColor(pl) : 'inherit')}
+          ${cell('已實現損益', show ? plText(h.realized, a.cur) : MASK, show ? plColor(h.realized) : 'inherit')}
           ${cell('已領股利', show ? fmt(h.dividends || 0, dec) : MASK)}
           ${retCell(total, h.dividends || 0, a.cur, show)}
         </div>
