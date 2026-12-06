@@ -249,7 +249,7 @@ export const isFuture = (t) => t.date > today();
 // 算不算支出／收入（預計的回傳 0）。想知道「到時候會算多少」用下面的 Raw 版本
 export function txExpenseTwd(t) { return isFuture(t) ? 0 : txExpenseRaw(t); }
 export function txIncomeTwd(t) { return isFuture(t) ? 0 : txIncomeRaw(t); }
-export function txIncomeRaw(t) { return t.type === 'inc' || t.type === 'div' ? t.twd || 0 : 0; }   // 現金股利也算收入
+export function txIncomeRaw(t) { return t.type === 'inc' || (t.type === 'div' && !t.opening) ? t.twd || 0 : 0; }   // 現金股利也算收入
 export function txExpenseRaw(t) {
   if (t.type === 'exp') return t.twd;
   if (t.type === 'topup') {
@@ -280,7 +280,7 @@ export function balances(until = today()) {
     else if (t.type === 'inc') add(t.acctId, own * sign);
     else if (t.type === 'buy') add(t.acctId, -t.amount * sign);        // 買股票：從交割帳戶扣錢
     else if (t.type === 'sell') add(t.toAcctId, t.amount);              // 賣股票：錢進交割帳戶
-    else if (t.type === 'div') { if (t.amount) add(t.toAcctId, t.amount); }   // 現金股利：實拿的錢進交割帳戶
+    else if (t.type === 'div') { if (t.amount && !t.opening) add(t.toAcctId, t.amount); }   // opening＝以前領的，不入帳   // 現金股利：實拿的錢進交割帳戶
     else if (t.type === 'tr' || t.type === 'topup') {
       add(t.acctId, -t.amount * sign);
       const to = account(t.toAcctId);
