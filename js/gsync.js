@@ -118,7 +118,7 @@ async function ensureSpreadsheet() {
   if (st.sheetId) { await ensureTabs(); }
   else {
     const r = await api(SHEETS, { method: 'POST', body: JSON.stringify({
-      properties: { title: SHEET_NAME, locale: 'zh_TW' },
+      properties: { title: SHEET_NAME, locale: 'zh_TW', timeZone: 'Asia/Taipei' },   // 時區要指定，不然 Google 會用美國時間
       sheets: TABS.map((title) => ({ properties: { title, gridProperties: { frozenRowCount: 1 } } }))
     }) });
     st.sheetId = r.spreadsheetId;
@@ -346,9 +346,12 @@ async function pull() {
 // ---------------- 股價 ----------------
 // 在「股價」分頁寫入：代號｜名稱｜股數｜現價（=GOOGLEFINANCE）｜市值｜名稱（Google）｜更新時間，等 Google 算好再讀回來
 async function ensurePriceTab() {
-  const r = await api(`${SHEETS}/${st.sheetId}?fields=sheets.properties.title`);
-  if ((r.sheets || []).some((x) => x.properties.title === PRICE_TAB)) return;
-  await api(`${SHEETS}/${st.sheetId}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: [{ addSheet: { properties: { title: PRICE_TAB, gridProperties: { frozenRowCount: 1 } } } }] }) });
+  const r = await api(`${SHEETS}/${st.sheetId}?fields=properties.timeZone,sheets.properties.title`);
+  const requests = [];
+  // 以前建立的試算表沒指定時區，「更新時間」會變成美國時間：順便改成台北
+  if ((r.properties || {}).timeZone !== 'Asia/Taipei') requests.push({ updateSpreadsheetProperties: { properties: { timeZone: 'Asia/Taipei' }, fields: 'timeZone' } });
+  if (!(r.sheets || []).some((x) => x.properties.title === PRICE_TAB)) requests.push({ addSheet: { properties: { title: PRICE_TAB, gridProperties: { frozenRowCount: 1 } } } });
+  if (requests.length) await api(`${SHEETS}/${st.sheetId}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) });
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function fetchPricesJob(symbols) {
@@ -356,13 +359,16 @@ async function fetchPricesJob(symbols) {
   await ensureSpreadsheet();
   await ensurePriceTab();
   const shares = {}; S.getDb().accounts.filter((a) => a.type === 'invest').forEach((a) => Object.values(S.holdings(a.id)).forEach((h) => { shares[h.sym] = (shares[h.sym] || 0) + h.shares; }));
-  const rows = [['代號', '名稱', '股數', '現價', '市值', 'Google 名稱', '更新時間（台北）']];
+  const rows = [['代號', '名稱', '股數', '現價', '市值', 'Google 名稱', '抓股價的時間']];
   // 外幣證券帳戶的匯率也一起抓（GOOGLEFINANCE("CURRENCY:USDTWD")），存成 FX:USD 這種代號
   const fxCurs = [...new Set(S.getDb().accounts.filter((a) => a.type === 'invest' && a.cur !== 'TWD').map((a) => a.cur))];
   symbols = [...symbols.filter((x) => !x.startsWith('FX:')), ...fxCurs.map((c) => 'FX:' + c)];
+  // 更新時間：直接寫手機抓股價的那一刻（以前用 =NOW()，那是試算表最後一次重算的時間，不一定是抓股價的時間）
+  const d0 = new Date(), p2 = (n) => String(n).padStart(2, '0');
+  const stamp = `${d0.getFullYear()}/${p2(d0.getMonth() + 1)}/${p2(d0.getDate())} ${p2(d0.getHours())}:${p2(d0.getMinutes())}:${p2(d0.getSeconds())}`;
   symbols.forEach((sym, i) => {
     const r = i + 2;
-    if (sym.startsWith('FX:')) { rows.push(["'" + sym, sym.slice(3) + ' 兌新台幣匯率', '', `=IFERROR(GOOGLEFINANCE("CURRENCY:${sym.slice(3)}TWD"),"")`, '', '', '=NOW()']); return; }
+    if (sym.startsWith('FX:')) { rows.push(["'" + sym, sym.slice(3) + ' 兌新台幣匯率', '', `=IFERROR(GOOGLEFINANCE("CURRENCY:${sym.slice(3)}TWD"),"")`, '', '', stamp]); return; }
     // 台股代號是數字開頭：上市用 TPE:、上櫃用 TWO:。美股先直接用代號，查不到再依序試各交易所（有些 ETF 一定要寫交易所才查得到）
     const ex = ['NASDAQ', 'NYSE', 'NYSEARCA', 'BATS', 'NYSEAMERICAN'];
     // 券商（複委託）常在代號後面加交易所代碼，例如 AVUV.P（.P＝NYSE Arca）、AAPL.O（Nasdaq）、KO.N（NYSE）。Google 不認得這種寫法，要拿掉再查
@@ -371,7 +377,7 @@ async function fetchPricesJob(symbols) {
     const us = (b) => [b, ...ex.map((x) => `${x}:${b}`)];
     const qs = /^\d/.test(sym) ? [`TPE:${sym}`, `TWO:${sym}`] : m ? [...(pref ? [`${pref}:${m[1]}`] : []), ...us(m[1]), sym] : us(sym);
     const chain = (attr) => '=' + qs.reduceRight((rest, q) => `IFERROR(GOOGLEFINANCE("${q}","${attr}"),${rest})`, '""');
-    rows.push(["'" + sym, S.stockName(sym), shares[sym] || 0, chain('price'), `=IF(D${r}="","",C${r}*D${r})`, chain('name'), '=NOW()']);
+    rows.push(["'" + sym, S.stockName(sym), shares[sym] || 0, chain('price'), `=IF(D${r}="","",C${r}*D${r})`, chain('name'), stamp]);
   });
   const range = encodeURIComponent(`${PRICE_TAB}!A1:G${rows.length + 200}`);
   await api(`${SHEETS}/${st.sheetId}/values/${range}:clear`, { method: 'POST' });
