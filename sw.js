@@ -1,28 +1,37 @@
 // 離線快取：改了檔案後把版本號加 1，使用者下次開啟就會拿到新版
-const VERSION = 'moneybook-v104';
+const VERSION = 'moneybook-v106';
 const FILES = [
   './', './index.html', './css/app.css',
-  './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js', './js/version.js', './js/billing.js',
+  './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js', './js/version.js', './js/billing.js', './js/pdfbill.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'
 ];
 
+// 裝新版：整套檔案一次抓齊放進新的快取（cache: 'reload' = 不吃瀏覽器的舊暫存），全部成功才算數
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-// 先用網路拿最新版，沒網路時用快取
+// 先用快取，開啟才會快（以前是每個檔案都先問網路，手機上要等好幾秒）。
+// 有新版時瀏覽器會發現 sw.js 變了，在背景把新的一整套抓好，下次開啟就是新版；App 裡的「有新版本」提示也可以馬上更新。
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(
-    // cache: 'no-cache' = 每次都跟 GitHub 確認檔案有沒有變，不吃瀏覽器的舊暫存
-    fetch(e.request.url, { cache: 'no-cache' }).then((res) => {
-      const copy = res.clone();
-      caches.open(VERSION).then((c) => c.put(e.request, copy));
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  const nav = e.request.mode === 'navigate';
+  if (url.search && !nav) return;   // 帶參數的（檢查版本號用）一律直接問網路
+  e.respondWith((async () => {
+    const cache = await caches.open(VERSION);
+    const hit = await cache.match(nav ? './index.html' : e.request);
+    if (hit) return hit;
+    try {
+      const res = await fetch(e.request.url, { cache: 'no-cache' });
+      if (res.ok && !url.search) cache.put(e.request, res.clone());
       return res;
-    }).catch(() => caches.match(e.request).then((r) => r || caches.match('./index.html')))
-  );
+    } catch (err) {
+      return (await cache.match('./index.html')) || Response.error();
+    }
+  })());
 });

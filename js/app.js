@@ -30,7 +30,16 @@ const ui = {
   imp: null          // 匯入流程狀態
 };
 let form = null;     // 新增／編輯中的那筆
-let lastHash = '';   // 上一個頁面的完整網址（記完股票要回到原本那一頁）
+let lastHash = '';   // 上一個頁面的完整網址（新增／編輯完要回到原本那一頁）
+let curHash = '';    // 目前畫面的網址
+const scrollMem = {};   // 每個頁面離開時捲到哪裡，回來時捲回去
+let restoreHash = null;
+// 新增／編輯頁存檔、刪除、關掉之後：回到進來之前的那一頁，捲動位置也回到原本的地方
+function goBack() {
+  const back = (form && form.backTo) || '#/';
+  form = null; ui.sheet = null; restoreHash = back;
+  if (location.hash === back || (back === '#/' && !location.hash)) render(); else go(back);
+}
 let lastPath = '';   // 上一個看的頁面（從明細頁按 ＋ 時，要帶入明細頁選的那一天）
 
 // 期間顯示成「2026/12/2 – 12/6（5 天）」
@@ -297,7 +306,7 @@ function viewAdd() {
   const dl = dayLabel(f.date);
   const modes = [['exp', '支出'], ['inc', '收入'], ['tr', '轉帳'], ['topup', '儲值']];
   const head = `<div class="sticky"><div class="topbar">
-      <a class="iconbtn" href="${f.back || '#/'}" aria-label="關閉">${icon('M6 6l12 12M18 6L6 18', 20, 2)}</a>
+      <button class="iconbtn" data-act="add-close" aria-label="關閉">${icon('M6 6l12 12M18 6L6 18', 20, 2)}</button>
       <h1 class="grow" style="text-align:left;padding-left:4px">${f.fromStock && f.stock ? (f.id ? '編輯股票紀錄' : f.stock.kind === 'div' ? '配息配股' : f.stock.type === 'sell' ? '賣出股票' : '買進股票') : f.id ? '編輯紀錄' : '新增記帳'}</h1>
       ${f.id ? `<button class="iconbtn" data-act="copy-tx" aria-label="複製這筆，記成新的一筆">${icon(COPY_ICON, 20, 2)}</button>` : ''}
       ${f.id ? `<button class="iconbtn" data-act="del-tx" aria-label="刪除這筆">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>` : ''}
@@ -500,8 +509,7 @@ function saveForm(again = false) {
     ui.month = t.date.slice(0, 7);
     if (ui.day) ui.day = t.date;   // 記完跳到那一天，馬上看得到剛記的那筆
     if (again) { form = blankForm(t.date); window.scrollTo(0, 0); render(); return; }   // 再記一筆：留在這頁，開一張同一天的空白單
-    form = null;
-    go('#/');
+    goBack();
   }
 }
 
@@ -1136,7 +1144,7 @@ const stockSh = () => (ui.sheet && (ui.sheet.kind === 'trade' || ui.sheet.kind =
 const stockRoot = () => (ui.sheet ? $sheet : $app);
 const stockRender = () => (ui.sheet ? renderSheet() : render());
 const stockSet = (d) => { if (ui.sheet) ui.sheet = d; else form.stock = d; };
-function stockDone(sh) { const back = form && form.stockBack; ui.sheet = null; if (back) { form = null; go(back); } else if (sh.fromAdd) goInvest(sh.invest); else render(); }
+function stockDone(sh) { if (form) goBack(); else { ui.sheet = null; render(); } }
 // 日期欄位：固定顯示成 yyyy/MM/dd（手機內建的日期欄位會照系統語言顯示，格式不一定）。實際點的還是內建的日期選擇器，蓋在上面
 const ymd = (iso) => (iso ? iso.replace(/-/g, '/') : '');
 function dateField(id, value, dataIn, empty) {
@@ -1792,11 +1800,10 @@ function render() {
         form.stock = Object.assign(kind === 'div' ? divDraft(inv.id) : tradeDraft(kind === 'sell' ? 'sell' : 'buy', inv.id), { fromAdd: true });
         const sym = params.get('sym'); if (sym) { form.stock.sym = sym; form.stock.sname = S.stockName(sym); }
       }
-      // 從股票那幾頁進來的，關掉或存完都回到原本那一頁；編輯既有紀錄的也回原本那一頁
+      // 關掉、存檔、刪除之後都回到進來之前的那一頁
+      form.backTo = lastHash || '#/';
       const fromStock = lastPath === '/stocks' || lastPath === '/account' || lastPath === '/stock';
-      form.back = fromStock ? lastHash : '';
       form.fromStock = fromStock && form.mode === 'stock';   // 從股票那幾頁進來：只顯示股票表單，不顯示支出／收入那一排
-      form.stockBack = fromStock || t ? (lastHash || '#/') : '';
     }
     $app.innerHTML = viewAdd();
     if (form.mode !== 'stock') { fitAmount(); if (form.kp) showAmount(); }
@@ -1806,6 +1813,9 @@ function render() {
     $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/stocks' ? viewStocks() : path === '/recurring' ? viewRecurring() : path === '/stock' ? viewStock(params.get('inv'), params.get('sym')) : path === '/assets' ? viewAssets() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
   }
   if (path !== '/add') { lastPath = path; lastHash = location.hash || '#/'; }
+  curHash = location.hash || '#/';
+  if (restoreHash && restoreHash === curHash) { const y = scrollMem[curHash] || 0; requestAnimationFrame(() => window.scrollTo(0, y)); }
+  restoreHash = null;
   const hp = $app.querySelector('.hero-pages');
   if (hp) { hp.style.scrollBehavior = 'auto'; hp.scrollLeft = (ui.stockPage || 0) * hp.clientWidth; hp.style.scrollBehavior = ''; }
   if (['/accounts', '/account', '/stocks', '/stock', '/assets'].includes(path)) G.autoPrices(() => { if (['/accounts', '/account', '/stocks', '/stock', '/assets'].includes(route().path) && !ui.sheet) render(); });
@@ -1850,7 +1860,7 @@ function rerenderKeepFocus() {
   if (key) { const el = document.querySelector(`[data-in="${key}"]`); if (el) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch (e) { /* ignore */ } } }
 }
 
-window.addEventListener('hashchange', () => { ui.sheet = null; window.scrollTo(0, 0); render(); });   // 先回到最上面再畫，新增記帳才能接著把金額捲到數字鍵盤上方
+window.addEventListener('hashchange', () => { if (curHash) scrollMem[curHash] = window.scrollY; ui.sheet = null; window.scrollTo(0, 0); render(); });   // 先回到最上面再畫，新增記帳才能接著把金額捲到數字鍵盤上方
 
 // ---------------- 事件 ----------------
 // ---------------- 拖曳排序（分類、專案、帳戶）----------------
@@ -2095,7 +2105,8 @@ document.addEventListener('click', (ev) => {
     'kp-open'() { f.kp = f.kp === 'amt' ? false : 'amt'; render(); },
     'kp-close'() { f.kp = false; render(); },
     'sheet-photosrc'() { ui.sheet = { kind: 'photosrc' }; renderSheet(); },
-    'del-tx'() { if (confirm('確定要刪除這筆紀錄？' + (S.linkedOf(f.id).length ? '連同它的國外交易手續費會一起刪除。' : ''))) { const back = f.stockBack || '#/'; S.deleteTx(f.id); form = null; toast('已刪除'); go(back); } },
+    'del-tx'() { if (confirm('確定要刪除這筆紀錄？' + (S.linkedOf(f.id).length ? '連同它的國外交易手續費會一起刪除。' : ''))) { S.deleteTx(f.id); toast('已刪除'); goBack(); } },
+    'add-close'() { goBack(); },
     swap() { [f.trFrom, f.trTo] = [f.trTo, f.trFrom]; render(); },
     'rm-photo'() { f.photo = null; f.photoId = null; render(); },
     'sheet-photo'() { if (f.photo) { ui.sheet = { kind: 'photo' }; renderSheet(); } },
