@@ -620,3 +620,7 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .hero-dots button[aria-selected="true"] { color: var(--ink); font-weight: 700; }
 .hero-dots button[aria-selected="true"] i { width: 16px; background: var(--accent); }
 .inv-list[hidden] { display: none; }
+
+/* 新增／編輯頁最下面的儲存鍵（右上角的勾也還在） */
+.btn.save-bottom { flex-shrink: 0; width: 100%; }
+.screen.full > .btn.save-bottom { order: 0; }

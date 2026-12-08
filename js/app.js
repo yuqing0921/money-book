@@ -317,9 +317,9 @@ function viewAdd() {
     ${f.mode === 'stock' ? '' : `<div><label for="title" class="sr">項目名稱</label><input id="title" class="field" placeholder="項目名稱，例如：午餐、高鐵票" value="${esc(f.title || '')}" data-in="title" maxlength="40" enterkeyhint="done"></div>`}`;
   if (f.mode === 'stock') {
     f.stock.date = f.date;   // 日期用上面那一條
-    return `<main class="screen full stock-add">${head}<div class="stock-form">${f.stock.kind === 'div' ? divBody(f.stock, true) : tradeBody(f.stock, true)}</div></main>`;
+    return `<main class="screen full stock-add">${head}<div class="stock-form">${f.stock.kind === 'div' ? divBody(f.stock, true) : tradeBody(f.stock, true)}<button class="btn save-bottom" data-act="save">儲存</button></div></main>`;
   }
-  if (f.mode === 'topup') return `<main class="screen full">${head}${topupBody()}</main>`;
+  if (f.mode === 'topup') return `<main class="screen full">${head}${topupBody()}<button class="btn save-bottom" data-act="save">儲存</button></main>`;
 
   const sign = f.mode === 'exp' ? '-' : f.mode === 'inc' ? '+' : '';
   const hasOp = /[+−×÷]/.test(f.expr.slice(1));
@@ -394,6 +394,7 @@ function viewAdd() {
     ${chips}
     <div class="note-wrap"><label for="note" class="sr">備註</label>
       <textarea id="note" class="field note-area" rows="3" placeholder="備註（可不填）" data-in="note" maxlength="200">${esc(f.note)}</textarea></div>
+    ${f.kp ? '' : `<button class="btn save-bottom" data-act="save">儲存</button>`}
     ${f.kp ? `<div class="kp-panel" role="group" aria-label="數字鍵盤：${f.kp === 'rate' ? '輸入匯率' : f.kp === 'out' ? '輸入換算後的金額' : '輸入金額'}"><div class="keypad">
       <div class="keys">${keys.map((k) => `<button class="key ${isOp(k) ? 'op' : ''}" data-act="key" data-k="${k}" aria-label="${aria[k] || k}" ${isOp(k) && f.kp !== 'amt' ? 'disabled' : ''}>${k === 'del' ? icon(I.backspace, 26, 2) : k}</button>`).join('')}</div>
       <div class="side">
