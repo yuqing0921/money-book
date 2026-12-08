@@ -786,7 +786,7 @@ function viewAssets() {
   const db = S.getDb(); const bal = S.balances();
   const show = ui.showBal;
   const eye = show ? 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' : 'M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.5 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2';
-  const twdOf = (a) => (bal[a.id] || 0) * (a.cur === 'TWD' ? 1 : S.rateFor(a.cur, 'TWD'));
+  const twdOf = (a) => (bal[a.id] || 0) * fxRate(a.cur);
   const groups = { cash: { label: '現金', href: '#/accounts', v: 0, n: 0 }, bank: { label: '銀行存款', href: '#/accounts', v: 0, n: 0 }, invest: { label: '股票', href: '#/stocks', v: 0, n: 0 }, stored: { label: '儲值卡', href: '#/accounts', v: 0, n: 0 } };
   const cards = []; let debt = 0, foreign = false;
   db.accounts.forEach((a) => {
@@ -840,7 +840,7 @@ function netWorthAt(until) {
   const bal = S.balances(until);
   return S.getDb().accounts.reduce((sum, a) => {
     if (a.type === 'stored' && a.storedMode === 'spend') return sum;
-    const twd = (bal[a.id] || 0) * (a.cur === 'TWD' ? 1 : S.rateFor(a.cur, 'TWD'));
+    const twd = (bal[a.id] || 0) * fxRate(a.cur);
     return sum + (a.type === 'card' ? -twd : twd);
   }, 0);
 }
@@ -911,6 +911,13 @@ function retCell(total, divs, cur, show) {
   const incl = ui.divIncl !== false, v = incl ? total : total - divs;
   return `<div role="button" tabindex="0" data-act="toggle-div" aria-label="${incl ? '含息總報酬，點一下切換成不含息報酬' : '不含息報酬，點一下切換成含息總報酬'}"><div class="label" style="display:flex;align-items:center;justify-content:space-between;gap:4px">${incl ? '含息總報酬' : '不含息報酬'}<span style="display:flex;opacity:.8">${icon('M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7', 15, 2)}</span></div><div class="v" style="color:${show ? plColor(v) : 'inherit'}">${show ? plText(v, cur) : MASK}</div></div>`;
 }
+// 外幣換新台幣的匯率：抓得到就用 Google 試算表的即時匯率（跟股價一起更新），抓不到用最近一次記帳的匯率
+function fxInfo(cur) {
+  if (cur === 'TWD') return { rate: 1, live: true };
+  const p = S.priceOf('FX:' + cur);
+  return p && p.price > 0 ? { rate: p.price, live: p.src !== 'manual' && !p.missing, at: p.at } : { rate: S.rateFor(cur, 'TWD'), live: false };
+}
+const fxRate = (cur) => fxInfo(cur).rate;
 // 預估賣出要付的錢：手續費（照證券帳戶設定的費率、最低手續費）＋交易稅（台股：ETF 0.1%、股票 0.3%）
 function sellCost(a, sym, gross) {
   if (!(gross > 0)) return 0;
@@ -920,14 +927,14 @@ function sellCost(a, sym, gross) {
   return fee + tax;
 }
 // 一檔持股現在值多少：平常是股數×現價；切到「預估賣出淨值」會再扣掉賣出的手續費和交易稅（跟券商 App 的「現值」同一種算法）。抓不到股價的用成本
-const netMode = () => !!S.getDb().settings.stockNet;
+const netMode = () => S.getDb().settings.stockNet !== false;   // 預設跟券商一樣看預估賣出淨值；切過就照使用者選的
 function holdingValue(a, h) {
   const p = S.priceOf(h.sym);
   if (!(p && p.price > 0)) return h.cost;
   const gross = h.shares * p.price;
   return netMode() ? gross - sellCost(a, h.sym, gross) : gross;
 }
-const valueLabel = (base) => `<span role="button" tabindex="0" data-act="toggle-net" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer" aria-label="${netMode() ? '預估賣出淨值，點一下切換成市值' : '市值，點一下切換成預估賣出淨值'}">${netMode() ? '預估賣出淨值' : base}${icon('M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7', 14, 2)}</span>`;
+const valueLabel = (base, tag = '') => `<span role="button" tabindex="0" data-act="toggle-net" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer" aria-label="${netMode() ? '預估賣出淨值，點一下切換成市值' : '市值，點一下切換成預估賣出淨值'}">${netMode() ? (tag ? tag + '・' : '') + '預估賣出淨值' : base}${icon('M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7', 14, 2)}</span>`;
 function investStats(a) {
   const hs = Object.values(S.holdings(a.id));
   let value = 0, cost = 0, realized = 0, missing = 0, divs = 0;
@@ -1036,15 +1043,14 @@ function viewStocks() {
   </main>${tabbar('stocks')}`;
   const show = ui.showBal;
   const eye = show ? 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' : 'M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.5 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2';
-  let value = 0, cost = 0, divs = 0, total = 0, foreign = false;
+  let value = 0, cost = 0, divs = 0, total = 0;
   const stats = invs.map((a) => {
-    const st = investStats(a); const r = a.cur === 'TWD' ? 1 : S.rateFor(a.cur, 'TWD');
-    if (a.cur !== 'TWD') foreign = true;
+    const st = investStats(a); const r = fxRate(a.cur);
     value += st.value * r; cost += st.cost * r; divs += st.divs * r; total += st.total * r;
     return { a, st, twd: st.value * r };
   });
   // 每個證券帳戶一張卡：名稱、市值、損益、佔全部股票的比例、最大的幾檔持股
-  const rows = stats.map(({ a, st, twd }, i) => {
+  const card = ({ a, st, twd }, i) => {
     const held = st.hs.filter((h) => h.shares > 0).map((h) => { const p = S.priceOf(h.sym); return { sym: h.sym, v: p && p.price > 0 ? h.shares * p.price : h.cost }; }).sort((x, y) => y.v - x.v);
     const share = value > 0 ? twd / value * 100 : 0;
     const color = PALETTE[Math.min(i, PALETTE.length - 3)];
@@ -1059,21 +1065,40 @@ function viewStocks() {
           <b class="inv-val">${show ? money(st.value, a.cur) : MASK}</b></span>
         <span class="inv-foot"><span class="inv-chips">${held.slice(0, 2).map((h) => `<i>${esc(h.sym)}</i>`).join('')}${held.length > 2 ? `<i class="more">+${held.length - 2}</i>` : ''}${held.length ? '' : '<span class="small muted">還沒有持股</span>'}</span>${show && st.cost ? `<span class="inv-pl" style="color:${plColor(st.unreal)};background:color-mix(in srgb, ${plColor(st.unreal)} 12%, transparent)">${plText(st.unreal, a.cur)} (${plPct(st.unreal, st.cost)})</span>` : ''}</span>
       </button></div></div>`;
-  }).join('');
-  const unreal = value - cost;
-  const m = (v) => (show ? 'NT$ ' + fmt(Math.round(v)) : MASK);
+  };
+  // 上面那一塊可以左右滑：全部（換算成新台幣）→ 各幣別（台股、美股…各用自己的幣別）。只有一種幣別就不用滑
+  const curs = [...new Set(invs.map((a) => a.cur))].sort((x, y) => (x === 'TWD' ? -1 : y === 'TWD' ? 1 : x.localeCompare(y)));
+  const marketOf = (c) => (c === 'TWD' ? '台股' : c === 'USD' ? '美股' : S.cur(c).name);
+  const pages = [{ key: 'all', title: '股票總市值', cur: 'TWD', list: stats, value, cost, divs, total }];
+  if (curs.length > 1) curs.forEach((c) => {
+    const list = stats.filter((x) => x.a.cur === c);
+    const sum = (f) => list.reduce((t, x) => t + f(x.st), 0);
+    pages.push({ key: c, title: marketOf(c) + '市值', cur: c, list, value: sum((t) => t.value), cost: sum((t) => t.cost), divs: sum((t) => t.divs), total: sum((t) => t.total) });
+  });
+  const cur0 = Math.min(ui.stockPage || 0, pages.length - 1);
+  const rateLine = (c) => { const f = fxInfo(c); return `匯率 1 ${c} = ${fmt(f.rate, f.rate < 10 ? 4 : 2)} TWD${f.live ? '' : '（上次記帳的匯率）'}`; };
+  const foreign = curs.filter((c) => c !== 'TWD');
+  const many = pages.length > 1;
+  const hero = (pg) => {
+    const unreal = pg.value - pg.cost, dec = pg.key === 'all' ? 0 : S.cur(pg.cur).dec;
+    const rnd = (v) => (pg.key === 'all' ? Math.round(v) : round(v, dec));
+    const sub = pg.key === 'all' ? (foreign.length ? '外幣換算成新台幣・' + foreign.map(rateLine).join('、') : esc(priceAge()))
+      : pg.cur === 'TWD' ? esc(priceAge()) : `約 ${show ? 'NT$ ' + fmt(Math.round(pg.value * fxRate(pg.cur))) : MASK}・${rateLine(pg.cur)}`;
+    return `<div class="hero compact hero-page" data-page="${pg.key}">
+        <div><div class="row" style="justify-content:space-between"><div class="label">${valueLabel(pg.title, many ? (pg.key === 'all' ? '全部' : marketOf(pg.cur)) : '')}</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div>
+          <div class="big">${show ? money(rnd(pg.value), pg.cur) : MASK}</div><div class="label" style="margin-top:2px">${sub}</div></div>
+        <div class="hero-grid">
+          <div><div class="label">未實現損益${show && pg.cost ? `<span>(${plPct(unreal, pg.cost)})</span>` : ''}</div><div class="v" style="color:${show ? plColor(unreal) : '#fff'}">${show ? plText(rnd(unreal), pg.cur) : MASK}</div></div>
+          ${retCell(rnd(pg.total), rnd(pg.divs), pg.cur, show)}
+        </div>
+      </div>`;
+  };
   return `<main class="screen">
     <div class="sticky"><div class="topbar"><h1 class="title-lg">股票</h1><div class="row" style="gap:6px"><button class="iconbtn" data-act="sheet-newacct" data-v="invest" aria-label="新增證券帳戶" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 20, 2)}</button><button class="iconbtn" data-act="prices-refresh" aria-label="更新股價">${icon('M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5', 20, 2)}</button></div></div>
-      <div class="hero compact">
-        <div><div class="row" style="justify-content:space-between"><div class="label">${valueLabel('股票總市值')}${foreign && !netMode() ? '（外幣換算成新台幣）' : ''}</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div>
-          <div class="big">${m(value)}</div><div class="label" style="margin-top:2px">${esc(priceAge())}</div></div>
-        <div class="hero-grid">
-          <div><div class="label">未實現損益${show && cost ? `<span>(${plPct(unreal, cost)})</span>` : ''}</div><div class="v" style="color:${show ? plColor(unreal) : '#fff'}">${show ? plText(Math.round(unreal)) : MASK}</div></div>
-          ${retCell(Math.round(total), Math.round(divs), 'TWD', show)}
-        </div>
-      </div>
+      ${many ? `<div class="hero-pages" role="group" aria-label="左右滑看全部、各市場的合計">${pages.map(hero).join('')}</div>
+      <div class="hero-dots" role="tablist" aria-label="合計範圍">${pages.map((pg, k) => `<button role="tab" data-act="stock-page" data-v="${k}" aria-selected="${k === cur0}" aria-label="${pg.key === 'all' ? '全部' : marketOf(pg.cur)}"><i></i><span>${pg.key === 'all' ? '全部' : marketOf(pg.cur)}</span></button>`).join('')}</div>` : hero(pages[0])}
     </div>
-    <section class="inv-list"><div class="section-head"><h2>證券帳戶</h2><span class="small muted">往左滑可以編輯、刪除</span></div>${rows}</section>
+    ${pages.map((pg, k) => `<section class="inv-list" data-page-list="${k}"${k === cur0 ? '' : ' hidden'}><div class="section-head"><h2>${pg.key === 'all' ? '證券帳戶' : marketOf(pg.cur) + '的證券帳戶'}</h2><span class="small muted">往左滑可以編輯、刪除</span></div>${pg.list.map((x) => card(x, stats.indexOf(x))).join('')}</section>`).join('')}
   </main>${tabbar('stocks')}`;
 }
 // 買賣股票的表單內容。t：要編輯的那筆
@@ -1780,6 +1805,8 @@ function render() {
     $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/stocks' ? viewStocks() : path === '/recurring' ? viewRecurring() : path === '/stock' ? viewStock(params.get('inv'), params.get('sym')) : path === '/assets' ? viewAssets() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
   }
   if (path !== '/add') { lastPath = path; lastHash = location.hash || '#/'; }
+  const hp = $app.querySelector('.hero-pages');
+  if (hp) { hp.style.scrollBehavior = 'auto'; hp.scrollLeft = (ui.stockPage || 0) * hp.clientWidth; hp.style.scrollBehavior = ''; }
   if (['/accounts', '/account', '/stocks', '/stock', '/assets'].includes(path)) G.autoPrices(() => { if (['/accounts', '/account', '/stocks', '/stock', '/assets'].includes(route().path) && !ui.sheet) render(); });
   renderSheet();
   if (path === '/me' || G.info().connected) G.preload();
@@ -2095,7 +2122,8 @@ document.addEventListener('click', (ev) => {
     'trade-opening'() { const sh = stockSh(); sh.opening = !sh.opening; if (sh.opening) sh.dca = false; stockRender(); },
     'trade-dca'() { const sh = stockSh(); sh.dca = !sh.dca; sh.dcaTouched = true; sh.feeTouched = false; stockRender(); },
     'save-trade'() { saveTrade(); },
-    'toggle-net'() { const st = S.getDb().settings; st.stockNet = !st.stockNet; S.save({ silent: true }); render(); toast(st.stockNet ? '改看預估賣出淨值：已扣掉賣出的手續費和交易稅' : '改看市值：股數 × 現價'); },
+    'stock-page'() { const hp = $app.querySelector('.hero-pages'); if (hp) hp.scrollTo({ left: Number(el.dataset.v) * hp.clientWidth, behavior: 'smooth' }); },
+    'toggle-net'() { const st = S.getDb().settings; st.stockNet = !netMode(); S.save({ silent: true }); render(); toast(st.stockNet ? '改看預估賣出淨值：已扣掉賣出的手續費和交易稅' : '改看市值：股數 × 現價'); },
     'sheet-inv'() { ui.sheet = { kind: 'invpick' }; renderSheet(); },
     'pick-inv'() { const sh = form && form.stock; if (sh) { sh.invest = el.dataset.id; const inv = S.account(sh.invest); sh.cash = inv && S.account(inv.payAcctId) ? inv.payAcctId : ''; if (sh.kind !== 'div') sh.feeTouched = false; } ui.sheet = null; render(); },
     'invlog-toggle'() { ui.invLogOpen = !ui.invLogOpen; render(); },
@@ -2422,6 +2450,15 @@ try { localStorage.removeItem('moneybook.ai'); } catch (e) { /* ignore */ }
 
 // 打開 App、或從背景切回來時，順便看有沒有新版
 checkUpdate(true);
+// 股票分頁上面那一塊左右滑：圓點和下面的帳戶清單跟著換（不重畫整頁，滑動才不會被打斷）
+document.addEventListener('scroll', (ev) => {
+  const hp = ev.target; if (!hp || !hp.classList || !hp.classList.contains('hero-pages')) return;
+  const k = Math.round(hp.scrollLeft / Math.max(1, hp.clientWidth));
+  if (k === (ui.stockPage || 0)) return;
+  ui.stockPage = k; closeSwipe();
+  $app.querySelectorAll('.hero-dots button').forEach((b, i) => b.setAttribute('aria-selected', i === k));
+  $app.querySelectorAll('[data-page-list]').forEach((x) => { x.hidden = Number(x.dataset.pageList) !== k; });
+}, true);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(true); if (S.runRecurring() && !ui.sheet && route().path !== '/add') render(); } });
 G.start();
 S.runRecurring();   // 固定收支：補上到期的和下一期

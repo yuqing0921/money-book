@@ -609,3 +609,14 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .inv-pick .chipbtn { font-size: 14px; font-weight: 600; }
 .inv-pick .chipbtn .ell { max-width: 150px; }
 .inv-pick .pay-line { line-height: 1.4; min-width: 0; }
+
+/* 股票分頁：上面那一塊左右滑（全部／台股／美股） */
+.hero-pages { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; scrollbar-width: none; overscroll-behavior-x: contain; }
+.hero-pages::-webkit-scrollbar { display: none; }
+.hero-pages > .hero-page { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.hero-dots { display: flex; justify-content: center; gap: 6px; margin: -4px 0 -2px; }
+.hero-dots button { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 8px; border: 0; background: none; color: var(--muted); font-size: 12px; border-radius: 14px; }
+.hero-dots button i { width: 6px; height: 6px; border-radius: 3px; background: var(--line); transition: width .15s, background .15s; }
+.hero-dots button[aria-selected="true"] { color: var(--ink); font-weight: 700; }
+.hero-dots button[aria-selected="true"] i { width: 16px; background: var(--accent); }
+.inv-list[hidden] { display: none; }

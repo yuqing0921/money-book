@@ -357,8 +357,12 @@ async function fetchPricesJob(symbols) {
   await ensurePriceTab();
   const shares = {}; S.getDb().accounts.filter((a) => a.type === 'invest').forEach((a) => Object.values(S.holdings(a.id)).forEach((h) => { shares[h.sym] = (shares[h.sym] || 0) + h.shares; }));
   const rows = [['代號', '名稱', '股數', '現價', '市值', 'Google 名稱', '更新時間（台北）']];
+  // 外幣證券帳戶的匯率也一起抓（GOOGLEFINANCE("CURRENCY:USDTWD")），存成 FX:USD 這種代號
+  const fxCurs = [...new Set(S.getDb().accounts.filter((a) => a.type === 'invest' && a.cur !== 'TWD').map((a) => a.cur))];
+  symbols = [...symbols.filter((x) => !x.startsWith('FX:')), ...fxCurs.map((c) => 'FX:' + c)];
   symbols.forEach((sym, i) => {
     const r = i + 2;
+    if (sym.startsWith('FX:')) { rows.push(["'" + sym, sym.slice(3) + ' 兌新台幣匯率', '', `=IFERROR(GOOGLEFINANCE("CURRENCY:${sym.slice(3)}TWD"),"")`, '', '', '=NOW()']); return; }
     // 台股代號是數字開頭：上市用 TPE:、上櫃用 TWO:。美股先直接用代號，查不到再依序試各交易所（有些 ETF 一定要寫交易所才查得到）
     const ex = ['NASDAQ', 'NYSE', 'NYSEARCA', 'BATS', 'NYSEAMERICAN'];
     // 券商（複委託）常在代號後面加交易所代碼，例如 AVUV.P（.P＝NYSE Arca）、AAPL.O（Nasdaq）、KO.N（NYSE）。Google 不認得這種寫法，要拿掉再查
