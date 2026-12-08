@@ -1376,12 +1376,27 @@ async function checkUpdate(quiet) {
     if (ui.newVersion !== had && (p === '/' || p === '' || p === '/me') && !ui.sheet) rerenderKeepFocus();
   } catch (e) { if (!quiet) toast('檢查失敗，請確認網路'); }
 }
+// 更新到新版：直接把新版的每個檔案抓下來，換掉手機裡存的那一份，再重新載入。
+// 每個檔案網址後面加上版本號，GitHub 的伺服器快取才不會給到舊檔（以前就是卡在這裡，按了更新還是舊版）
+const APP_FILES = ['./', './index.html', './css/app.css', './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js', './js/version.js', './js/billing.js', './js/pdfbill.js', './manifest.webmanifest'];
 async function doUpdate() {
   toast('更新中…');
   try {
-    if ('serviceWorker' in navigator) { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update().catch(() => {}); }
-    if (window.caches) { const keys = await caches.keys(); await Promise.all(keys.map((k) => caches.delete(k))); }
-  } catch (e) { /* 清不掉也照樣重新載入 */ }
+    const latest = await fetchLatestVersion().catch(() => '');
+    const bust = 'v=' + encodeURIComponent(latest || 'x') + '&t=' + Date.now();
+    const got = await Promise.all(APP_FILES.map(async (f) => {
+      const r = await fetch(f + '?' + bust, { cache: 'no-store' });
+      if (!r.ok) throw new Error(f);
+      return [new URL(f, location.href).href, r];
+    }));
+    if (window.caches) {
+      for (const k of await caches.keys()) { const c = await caches.open(k); for (const [u, r] of got) await c.put(u, r.clone()); }
+    }
+    if ('serviceWorker' in navigator) { const reg = await navigator.serviceWorker.getRegistration(); if (reg) reg.update().catch(() => {}); }
+  } catch (e) {
+    // 抓不到新檔（例如沒網路）：清掉存的檔案，重新載入時直接跟網路要
+    try { if (window.caches) { const keys = await caches.keys(); await Promise.all(keys.map((k) => caches.delete(k))); } } catch (e2) { /* ignore */ }
+  }
   location.reload();
 }
 

@@ -1,5 +1,5 @@
 // 離線快取：改了檔案後把版本號加 1，使用者下次開啟就會拿到新版
-const VERSION = 'moneybook-v108';
+const VERSION = 'moneybook-v110';
 const FILES = [
   './', './index.html', './css/app.css',
   './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js', './js/version.js', './js/billing.js', './js/pdfbill.js',
@@ -8,7 +8,12 @@ const FILES = [
 
 // 裝新版：整套檔案一次抓齊放進新的快取（cache: 'reload' = 不吃瀏覽器的舊暫存），全部成功才算數
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  // 網址後面加版本號：繞過 GitHub 伺服器的快取，確定拿到的是這一版的檔案；存的時候用原本的網址
+  e.waitUntil(caches.open(VERSION).then((c) => Promise.all(FILES.map(async (f) => {
+    const res = await fetch(f + '?v=' + VERSION, { cache: 'reload' });
+    if (!res.ok) throw new Error('抓不到 ' + f);
+    await c.put(new URL(f, self.registration.scope).href, res);
+  }))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
