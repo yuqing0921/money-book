@@ -534,9 +534,9 @@ function applyTheme() {
   root.dataset.theme = theme.mode;
   root.style.setProperty('--a', c.a); root.style.setProperty('--a-dark', c.dark); root.style.setProperty('--a-soft', c.soft); root.style.setProperty('--a-tint', c.tint);
   PALETTE = dark
-    ? [c.tint, hexMix(c.tint, c.a, 0.25), hexMix(c.tint, c.a, 0.5), hexMix(c.tint, c.a, 0.72), hexMix(c.a, '#FFFFFF', 0.12), hexMix(c.a, '#1B1E22', 0.3), '#8C939B', '#5F666E']
-    : [c.dark, c.a, hexMix(c.a, c.soft, 0.3), hexMix(c.a, c.soft, 0.55), hexMix(c.a, c.soft, 0.75), hexMix(c.a, c.soft, 0.9), '#8C9A93', '#B8C2BC'];
-  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = dark ? '#101214' : '#F4F5F2';
+    ? [c.tint, hexMix(c.tint, c.a, 0.25), hexMix(c.tint, c.a, 0.5), hexMix(c.tint, c.a, 0.72), hexMix(c.a, '#FFFFFF', 0.12), hexMix(c.a, '#211D1A', 0.3), '#978E84', '#685F57']
+    : [c.dark, c.a, hexMix(c.a, c.soft, 0.3), hexMix(c.a, c.soft, 0.55), hexMix(c.a, c.soft, 0.75), hexMix(c.a, c.soft, 0.9), '#9A9186', '#C4BBAF'];
+  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = dark ? '#151210' : '#F6F1E9';
   try { localStorage.setItem('moneybook.theme', JSON.stringify(theme)); } catch (e) { /* ignore */ }
 }
 applyTheme();
