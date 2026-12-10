@@ -1156,6 +1156,8 @@ function tradeDraft(type, investId, t) {
   const d = { kind: 'trade', id: null, type, invest: investId, cash: (inv && inv.payAcctId) || (db.accounts.find((x) => (x.type === 'bank' || x.type === 'cash') && x.cur === (inv ? inv.cur : 'TWD')) || {}).id || '', date: todayISO(), sym: '', sname: '', shares: '', price: '', fee: '', tax: '', feeTouched: false, taxTouched: false, note: '' };
   if (t) Object.assign(d, { id: t.id, type: t.type, invest: S.tradeInvest(t), cash: S.tradeCash(t), date: t.date, sym: t.sym, sname: t.sname || '', shares: String(t.shares), price: String(t.price), fee: String(t.fee || 0), tax: String(t.tax || 0), feeTouched: true, taxTouched: true, note: t.note || '', opening: !!t.opening, dca: !!t.dca });
   if (t && t.opening) d.cash = (inv && inv.payAcctId) || d.cash;
+  // 原有持股如果當初是直接填總成本的（金額 ≠ 股數×均價＋手續費），編輯時把總成本帶回來
+  if (t && t.opening && Math.abs((Number(t.amount) || 0) - (t.shares * t.price + (t.fee || 0))) > 0.5) d.cost = String(t.amount);
   if (t) {
     // 存的手續費／交易稅如果跟自動算的一樣，就當成「自動」：之後改股數或成交價會跟著重算；手動改過的才固定住
     const auto = tradeCalc({ ...d, feeTouched: false, taxTouched: false });
@@ -1263,16 +1265,19 @@ function tradeCalc(sh) {
   const autoTax = tw && sh.type === 'sell' && gross > 0 ? Math.floor(gross * (/^00/.test(sh.sym) ? 0.001 : 0.003) + 1e-6) : 0;
   const fee = sh.feeTouched ? Number(sh.fee) || 0 : autoFee;
   const tax = sh.type === 'sell' ? (sh.taxTouched ? Number(sh.tax) || 0 : autoTax) : 0;
+  // 原有持股可以直接填券商顯示的「總成本／投資成本」：填了就以它為準，不用自己湊均價和手續費
+  const cost = sh.type === 'buy' && sh.opening ? Number(String(sh.cost ?? '').replace(/,/g, '')) || 0 : 0;
+  if (cost > 0 && shares > 0) return { shares, price: price > 0 ? price : round(cost / shares, 4), gross: cost, fee: 0, tax: 0, total: round(cost, dec), cur, dec, byCost: true };
   const total = round(sh.type === 'buy' ? gross + fee : gross - fee - tax, dec);
   return { shares, price, gross, fee, tax, total, cur, dec };
 }
-function tradeTotalText(sh) { const c = tradeCalc(sh); return c.gross ? `成交 ${money(c.gross, c.cur)}　${sh.type === 'buy' ? (sh.opening ? '持股成本' : '共付') : '實收'} ${money(c.total, c.cur)}` : '填股數和成交價後會自動算手續費和總金額'; }
+function tradeTotalText(sh) { const c = tradeCalc(sh); if (c.byCost) return `持股成本 ${money(c.total, c.cur)}（均價 ${round(c.total / c.shares, 2)}）`; return c.gross ? `成交 ${money(c.gross, c.cur)}　${sh.type === 'buy' ? (sh.opening ? '持股成本' : '共付') : '實收'} ${money(c.total, c.cur)}` : '填股數和成交價後會自動算手續費和總金額'; }
 function saveTrade() {
   const sh = stockSh(); const c = tradeCalc(sh);
   const sym = String(sh.sym || '').trim().toUpperCase();
   if (!sym) return toast('請填股票代號');
   if (!(c.shares > 0)) return toast('請填股數');
-  if (sh.price === '' || !(c.price >= 0)) return toast('請填成交價');
+  if (!c.byCost && (sh.price === '' || !(c.price >= 0))) return toast('請填成交價');
   const opening = sh.type === 'buy' && !!sh.opening;
   if (!opening && !S.account(sh.cash)) return toast('請選交割帳戶');
   if (sh.type === 'sell') {
@@ -1657,6 +1662,7 @@ function tradeBody(sh, inline = false) {
         <div><label for="tprice" class="form-label">成交價（${c.cur}）</label><input id="tprice" class="field" inputmode="decimal" placeholder="例如 150.5" value="${esc(sh.price)}" data-in="trade-price"></div></div>
       <div class="btn-row"><div><label for="tfee" class="form-label">手續費（${c.cur}）</label><input id="tfee" class="field" inputmode="decimal" value="${sh.feeTouched ? esc(sh.fee) : c.fee || ''}" data-in="trade-fee"></div>
         ${sh.type === 'sell' && c.cur === 'TWD' ? `<div><label for="ttax" class="form-label">交易稅</label><input id="ttax" class="field" inputmode="numeric" value="${sh.taxTouched ? esc(sh.tax) : c.tax || ''}" data-in="trade-tax"></div>` : '<div></div>'}</div>
+      ${sh.type === 'buy' && sh.opening ? `<div><label for="tcost" class="form-label">總成本（${c.cur}，可不填）</label><input id="tcost" class="field" inputmode="decimal" placeholder="券商顯示的投資成本，例如 33704" value="${esc(sh.cost ?? '')}" data-in="trade-cost"><div class="small muted" style="padding:4px 4px 0;line-height:1.5">填了就以這個數字當持股成本，成交價和手續費可以不管。</div></div>` : ''}
       <p class="small" style="margin:0;padding:0 4px" aria-live="polite"><b class="trade-total">${tradeTotalText(sh)}</b></p>
       ${inline ? '' : `<div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-trade">${sh.id ? '儲存' : '記下'}</button></div>`}
       ${sh.id && !inline ? '<button class="btn danger" data-act="del-trade">刪除這筆</button>' : ''}`;
