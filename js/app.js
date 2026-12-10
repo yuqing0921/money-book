@@ -1250,7 +1250,9 @@ function openTradeFor() { return false; }
 function tradeCalc(sh) {
   const inv = S.account(sh.invest) || {};
   const cur = inv.cur || 'TWD', dec = S.cur(cur).dec, tw = cur === 'TWD';
-  const shares = Number(String(sh.shares).replace(/,/g, '')) || 0, price = Number(String(sh.price).replace(/,/g, '')) || 0, gross = shares * price;
+  const shares = Number(String(sh.shares).replace(/,/g, '')) || 0, price = Number(String(sh.price).replace(/,/g, '')) || 0;
+  // 台股成交金額不到 1 元的部分無條件捨去（零股常見，例如 163 股 × 91.5 = 14,914.5 算 14,914）。原有持股填的是均價，不是真的成交，照原樣算
+  const gross = tw && !sh.opening ? Math.floor(shares * price + 1e-6) : shares * price;
   const baseRate = inv.brokerRate ?? (tw ? 0.1425 : 0.25);
   // 定期定額用另一組費率（很多券商最低只收 1 元）
   const dca = sh.type === 'buy' && sh.dca && !sh.opening;
