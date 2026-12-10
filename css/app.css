@@ -624,3 +624,13 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 /* 新增／編輯頁最下面的儲存鍵（右上角的勾也還在） */
 .btn.save-bottom { flex-shrink: 0; width: 100%; }
 .screen.full > .btn.save-bottom { order: 0; }
+
+/* 明細頁每天的支出／收入：放在日期下面一行，靠左，像副標題；金額再長也放得下 */
+.section-head:has(.day-totals) { flex-direction: column; align-items: flex-start; gap: 2px; }
+.day-totals { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.day-totals:empty { display: none; }
+.section-head.has-nav .day-totals { padding-left: 10px; margin-top: -4px; }
+
+/* 對話框內容比畫面高的時候：用捲的，裡面的按鈕和欄位不要被壓扁 */
+.sheet > * { flex-shrink: 0; }
+.sheet { max-height: 92dvh; }

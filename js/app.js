@@ -213,16 +213,17 @@ function viewHome() {
     const dl = dayLabel(dt);
     const dayExp = rows.reduce((s, t) => s + S.txExpenseTwd(t), 0);
     const dayInc = rows.reduce((s, t) => s + S.txIncomeTwd(t), 0);
-    let dayTotals = [dayExp ? '支出 NT$ ' + fmt(dayExp) : '', dayInc ? `<span style="color:var(--accent-text)">收入 NT$ ${fmt(dayInc)}</span>` : ''].filter(Boolean).join('　');
+    // 支出、收入各一行，金額靠右對齊，數字長也不會擠在一起
+    let dayTotals = [dayExp ? `<span>支出 NT$ ${fmt(dayExp)}</span>` : '', dayInc ? `<span style="color:var(--accent-text)">收入 NT$ ${fmt(dayInc)}</span>` : ''].join('');
     if (dt > todayISO()) {   // 還沒到的日子：金額先不算，標成「預計」
       const pe = rows.reduce((s, t) => s + S.txExpenseRaw(t), 0), pi = rows.reduce((s, t) => s + S.txIncomeRaw(t), 0);
-      dayTotals = [pe ? '預計支出 NT$ ' + fmt(pe) : '', pi ? '預計收入 NT$ ' + fmt(pi) : ''].filter(Boolean).join('　');
+      dayTotals = [pe ? `<span>預計支出 NT$ ${fmt(pe)}</span>` : '', pi ? `<span>預計收入 NT$ ${fmt(pi)}</span>` : ''].join('');
     }
     // nav：選了某一天時，標題左右各有一個箭頭，可以切到前一天／後一天（上面的日曆會跟著動）
     const title = nav
       ? `<div class="daynav"><button class="iconbtn ghost" data-act="day-nav" data-d="-1" aria-label="前一天">${icon('M15 6l-6 6 6 6', 18, 2)}</button><h2 aria-live="polite">${dl.head}・${dl.week}</h2><button class="iconbtn ghost" data-act="day-nav" data-d="1" aria-label="後一天">${icon('M9 6l6 6-6 6', 18, 2)}</button></div>`
       : `<h2>${dl.head}・${dl.week}</h2>`;
-    return `<div class="section-head ${nav ? 'has-nav' : ''}">${title}<span class="small muted">${dayTotals || (rows.length ? '' : '沒有紀錄')}</span></div>`;
+    return `<div class="section-head ${nav ? 'has-nav' : ''}">${title}<span class="small muted day-totals">${dayTotals || (rows.length ? '' : '沒有紀錄')}</span></div>`;
   };
   // 選了某一天：那天的標題固定在日曆下面，清單只放那天的紀錄；看整個月：每天各自一個標題，跟著捲
   const dayHead = ui.day ? headOf(ui.day, days[ui.day] || [], true) : '';
@@ -775,7 +776,7 @@ function viewRecurring() {
     const ended = !!(r.end && r.end < now) || !r.next && !db.tx.some((t) => t.recurId === r.id && t.date > now);
     const upcoming = db.tx.filter((t) => t.recurId === r.id && t.date > now).map((t) => t.date).sort()[0] || r.next;
     if (!ended && a) { const twd = (Number(r.amount) || 0) * (a.cur === 'TWD' ? 1 : S.rateFor(a.cur, 'TWD')) / (r.period === 'quarter' ? 3 : 1); if (r.kind === 'inc') inc += twd; else exp += twd; }
-    return `<button class="list-item" data-act="sheet-recur" data-id="${r.id}" aria-haspopup="dialog"${ended ? ' style="opacity:.55"' : ''}><span class="tile ${r.kind === 'inc' ? 'inc' : ''}">${icon(I[c?.icon] || I.other)}</span>
+    return `<button class="list-item" data-act="sheet-recur" data-id="${r.id}"${ended ? ' style="opacity:.55"' : ''}><span class="tile ${r.kind === 'inc' ? 'inc' : ''}">${icon(I[c?.icon] || I.other)}</span>
       <span class="grow"><div class="li-title">${esc(r.title || c?.name || '固定收支')}</div>
         <div class="li-meta">${recurWhen(r)}・${a ? esc(S.acctLabel(a)) : '<span style="color:var(--warn)">帳戶已刪除，點這裡重選</span>'}${c ? '・' + esc(c.name) : ''}</div>
         <div class="li-meta">${ended ? '已結束' : upcoming ? '下一次 ' + md(upcoming) + (r.end ? '・到 ' + r.end.replace(/-/g, '/') + ' 為止' : '') : ''}</div></span>
@@ -788,6 +789,39 @@ function viewRecurring() {
     <p class="small muted" style="padding:0 4px;line-height:1.6">下一期會先出現在明細裡，標「預計」，日期到了才算進餘額和統計。某一期金額或日期不一樣，直接改明細裡那一筆就好；那一期不用記就把它刪掉。每季的金額在上面是除以 3 算成每月。</p>`
     : `<div class="empty">還沒有固定收支。<br>房租、訂閱、保費、薪水這類固定的錢，設定一次，之後到期會自動記。</div><button class="btn" data-act="sheet-recur" aria-haspopup="dialog">新增固定收支</button>`}
   </main>${tabbar('me')}`;
+}
+
+// 新增／編輯固定收支（整頁）。右上角：刪除（編輯時）和儲存
+function recurDraft(id) {
+  const r = id && (S.getDb().recurring || []).find((x) => x.id === id);
+  const t = todayISO();
+  const d = r ? { key: id, id: r.id, rkind: r.kind, title: r.title || '', amount: String(r.amount), catId: r.catId, acctId: S.account(r.acctId) ? r.acctId : '', period: r.period, day: String(r.day), dayTouched: true, start: r.start, end: r.end || '', note: r.note || '' }
+    : { key: 'new', id: null, rkind: 'exp', title: '', amount: '', catId: 'home', acctId: '', period: 'month', day: String(Number(t.slice(8))), dayTouched: false, start: t, end: '', note: '' };
+  if (!S.category(d.catId)) d.catId = (S.getDb().categories.find((c) => c.kind === d.rkind) || {}).id || '';
+  return d;
+}
+function viewRecurForm() {
+  const db = S.getDb(); const sh = ui.rf;
+    const cats = db.categories.filter((c) => c.kind === sh.rkind);
+    const accts = db.accounts.filter((a) => a.type !== 'invest' && !(a.type === 'stored' && a.storedMode === 'spend'));
+    const acct = S.account(sh.acctId);
+  return `<main class="screen full recur-form">
+    <div class="sticky"><div class="topbar"><a class="iconbtn" href="#/recurring" aria-label="返回固定收支">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1 style="flex:1;text-align:center">${sh.id ? '編輯固定收支' : '新增固定收支'}</h1>
+      <div class="row" style="gap:6px">${sh.id ? `<button class="iconbtn" data-act="del-recur" aria-label="刪除這個固定收支">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>` : ''}<button class="iconbtn save-top" data-act="save-recur" aria-label="儲存">${icon('M5 12.5l4.5 4.5L19 7.5', 22, 2.4)}</button></div></div></div>
+    <div class="stock-form">
+      <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="支出或收入"><button data-act="recur-kind" data-v="exp" aria-pressed="${sh.rkind === 'exp'}">固定支出</button><button data-act="recur-kind" data-v="inc" aria-pressed="${sh.rkind === 'inc'}">固定收入</button></div>
+      <div><label for="rtitle" class="form-label">項目名稱</label><input id="rtitle" class="field" placeholder="${sh.rkind === 'inc' ? '例如：薪水' : '例如：房租、Netflix'}" value="${esc(sh.title)}" data-in="recur-title" maxlength="40"></div>
+      <div class="btn-row"><div><label for="ramt" class="form-label">金額${acct && acct.cur !== 'TWD' ? '（' + acct.cur + '）' : ''}</label><input id="ramt" class="field" inputmode="decimal" placeholder="0" value="${esc(sh.amount)}" data-in="recur-amount"></div>
+        <div><label for="rcat" class="form-label">分類</label><select id="rcat" class="field" data-in="recur-catId">${cats.map((c) => `<option value="${c.id}" ${sh.catId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div></div>
+      <div><label for="racct" class="form-label">${sh.rkind === 'inc' ? '進哪個帳戶' : '從哪個帳戶付'}</label><select id="racct" class="field" data-in="recur-acctId"><option value="">請選擇</option>${accts.map((a) => `<option value="${a.id}" ${sh.acctId === a.id ? 'selected' : ''}>${esc(S.acctLabel(a))}</option>`).join('')}</select></div>
+      <div class="btn-row"><div><span class="form-label" id="rper-l">多久一次</span><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-labelledby="rper-l"><button data-act="recur-period" data-v="month" aria-pressed="${sh.period === 'month'}">每月</button><button data-act="recur-period" data-v="quarter" aria-pressed="${sh.period === 'quarter'}">每季</button></div></div>
+        <div><label for="rday" class="form-label">幾號</label><input id="rday" class="field" inputmode="numeric" placeholder="1–31" value="${esc(sh.day)}" data-in="recur-day" maxlength="2"></div></div>
+      <div class="btn-row"><div><label for="rstart" class="form-label">開始日</label>${dateField('rstart', sh.start, 'recur-start', '請選擇')}</div>
+        <div><label for="rend" class="form-label">結束日（可不填）</label>${dateField('rend', sh.end, 'recur-end', '不填')}</div></div>
+      <p class="small muted recur-hint" style="margin:-4px 0 0;padding:0 4px;line-height:1.5">${recurHint(sh)}</p>
+      <div><label for="rnote" class="form-label">備註（可不填）</label><input id="rnote" class="field" value="${esc(sh.note)}" data-in="recur-note" maxlength="60"></div>
+      <button class="btn" data-act="save-recur">儲存</button></div>
+  </main>`;
 }
 
 // ---------------- 資產總覽 ----------------
@@ -1672,25 +1706,6 @@ function sheetHtml() {
   }
   if (sh.kind === 'trade') return wrap(sh.id ? '編輯股票紀錄' : sh.type === 'buy' ? '買進股票' : '賣出股票', tradeBody(sh));
   if (sh.kind === 'div') return wrap(sh.id ? '編輯配息配股' : '配息配股', divBody(sh));
-  if (sh.kind === 'recur') {
-    const cats = db.categories.filter((c) => c.kind === sh.rkind);
-    const accts = db.accounts.filter((a) => a.type !== 'invest' && !(a.type === 'stored' && a.storedMode === 'spend'));
-    const acct = S.account(sh.acctId);
-    return wrap(sh.id ? '編輯固定收支' : '新增固定收支', `
-      <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="支出或收入"><button data-act="recur-kind" data-v="exp" aria-pressed="${sh.rkind === 'exp'}">固定支出</button><button data-act="recur-kind" data-v="inc" aria-pressed="${sh.rkind === 'inc'}">固定收入</button></div>
-      <div><label for="rtitle" class="form-label">項目名稱</label><input id="rtitle" class="field" placeholder="${sh.rkind === 'inc' ? '例如：薪水' : '例如：房租、Netflix'}" value="${esc(sh.title)}" data-in="recur-title" maxlength="40"></div>
-      <div class="btn-row"><div><label for="ramt" class="form-label">金額${acct && acct.cur !== 'TWD' ? '（' + acct.cur + '）' : ''}</label><input id="ramt" class="field" inputmode="decimal" placeholder="0" value="${esc(sh.amount)}" data-in="recur-amount"></div>
-        <div><label for="rcat" class="form-label">分類</label><select id="rcat" class="field" data-in="recur-catId">${cats.map((c) => `<option value="${c.id}" ${sh.catId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div></div>
-      <div><label for="racct" class="form-label">${sh.rkind === 'inc' ? '進哪個帳戶' : '從哪個帳戶付'}</label><select id="racct" class="field" data-in="recur-acctId"><option value="">請選擇</option>${accts.map((a) => `<option value="${a.id}" ${sh.acctId === a.id ? 'selected' : ''}>${esc(S.acctLabel(a))}</option>`).join('')}</select></div>
-      <div class="btn-row"><div><span class="form-label" id="rper-l">多久一次</span><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-labelledby="rper-l"><button data-act="recur-period" data-v="month" aria-pressed="${sh.period === 'month'}">每月</button><button data-act="recur-period" data-v="quarter" aria-pressed="${sh.period === 'quarter'}">每季</button></div></div>
-        <div><label for="rday" class="form-label">幾號</label><input id="rday" class="field" inputmode="numeric" placeholder="1–31" value="${esc(sh.day)}" data-in="recur-day" maxlength="2"></div></div>
-      <div class="btn-row"><div><label for="rstart" class="form-label">開始日</label>${dateField('rstart', sh.start, 'recur-start', '請選擇')}</div>
-        <div><label for="rend" class="form-label">結束日（可不填）</label>${dateField('rend', sh.end, 'recur-end', '不填')}</div></div>
-      <p class="small muted recur-hint" style="margin:-4px 0 0;padding:0 4px;line-height:1.5">${recurHint(sh)}</p>
-      <div><label for="rnote" class="form-label">備註（可不填）</label><input id="rnote" class="field" value="${esc(sh.note)}" data-in="recur-note" maxlength="60"></div>
-      <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-recur">儲存</button></div>
-      ${sh.id ? '<button class="btn danger" data-act="del-recur">刪除這個固定收支</button>' : ''}`);
-  }
   if (sh.kind === 'invpick') {
     const cur = form && form.stock ? form.stock.invest : '';
     return wrap('選擇證券帳戶', db.accounts.filter((x) => x.type === 'invest').map((a) => { const pay = S.account(a.payAcctId);
@@ -1825,7 +1840,10 @@ function render() {
   } else {
     form = null;
     if (path !== '/import') ui.imp = null;
-    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/stocks' ? viewStocks() : path === '/recurring' ? viewRecurring() : path === '/stock' ? viewStock(params.get('inv'), params.get('sym')) : path === '/assets' ? viewAssets() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
+    const rfKey = path === '/recurring' ? (params.get('id') || (params.get('new') ? 'new' : '')) : '';
+    if (!rfKey) ui.rf = null; else if (!ui.rf || ui.rf.key !== rfKey) ui.rf = recurDraft(params.get('id'));
+    if (ui.rf && ui.rf.key !== 'new' && !ui.rf.id) ui.rf = null;   // 找不到那一筆（例如已經刪掉）：回清單
+    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/stocks' ? viewStocks() : path === '/recurring' ? (ui.rf ? viewRecurForm() : viewRecurring()) : path === '/stock' ? viewStock(params.get('inv'), params.get('sym')) : path === '/assets' ? viewAssets() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
   }
   if (path !== '/add') { lastPath = path; lastHash = location.hash || '#/'; }
   curHash = location.hash || '#/';
@@ -2155,18 +2173,11 @@ document.addEventListener('click', (ev) => {
     'pick-inv'() { const sh = form && form.stock; if (sh) { sh.invest = el.dataset.id; const inv = S.account(sh.invest); sh.cash = inv && S.account(inv.payAcctId) ? inv.payAcctId : ''; if (sh.kind !== 'div') sh.feeTouched = false; } ui.sheet = null; render(); },
     'invlog-toggle'() { ui.invLogOpen = !ui.invLogOpen; render(); },
     'toggle-div'() { ui.divIncl = ui.divIncl === false; render(); },
-    'sheet-recur'() {
-      const r = el.dataset.id && (S.getDb().recurring || []).find((x) => x.id === el.dataset.id);
-      const t = todayISO();
-      ui.sheet = r ? { kind: 'recur', id: r.id, rkind: r.kind, title: r.title || '', amount: String(r.amount), catId: r.catId, acctId: S.account(r.acctId) ? r.acctId : '', period: r.period, day: String(r.day), dayTouched: true, start: r.start, end: r.end || '', note: r.note || '' }
-        : { kind: 'recur', id: null, rkind: 'exp', title: '', amount: '', catId: 'home', acctId: '', period: 'month', day: String(Number(t.slice(8))), dayTouched: false, start: t, end: '', note: '' };
-      if (!S.category(ui.sheet.catId)) ui.sheet.catId = (S.getDb().categories.find((c) => c.kind === ui.sheet.rkind) || {}).id || '';
-      renderSheet();
-    },
-    'recur-kind'() { const sh = ui.sheet; sh.rkind = el.dataset.v; sh.catId = (S.getDb().categories.find((c) => c.kind === sh.rkind) || {}).id || ''; renderSheet(); },
-    'recur-period'() { ui.sheet.period = el.dataset.v; renderSheet(); },
+    'sheet-recur'() { go(el.dataset.id ? '#/recurring?id=' + encodeURIComponent(el.dataset.id) : '#/recurring?new=1'); },
+    'recur-kind'() { const sh = ui.rf; sh.rkind = el.dataset.v; sh.catId = (S.getDb().categories.find((c) => c.kind === sh.rkind) || {}).id || ''; render(); },
+    'recur-period'() { ui.rf.period = el.dataset.v; render(); },
     'save-recur'() {
-      const sh = ui.sheet;
+      const sh = ui.rf;
       const amount = parseFloat(String(sh.amount).replace(/,/g, '')), day = parseInt(sh.day, 10);
       if (!(sh.title || '').trim()) return toast('請填項目名稱');
       if (!(amount > 0)) return toast('請填金額');
@@ -2176,9 +2187,9 @@ document.addEventListener('click', (ev) => {
       if (sh.end && sh.end < sh.start) return toast('結束日不能比開始日早');
       const old = sh.id && (S.getDb().recurring || []).find((x) => x.id === sh.id);
       S.saveRecurring({ id: sh.id || S.newId(), kind: sh.rkind, title: sh.title.trim(), amount, acctId: sh.acctId, catId: sh.catId, note: (sh.note || '').trim(), period: sh.period, day, start: sh.start, end: sh.end || '', createdAt: old ? old.createdAt : Date.now() });
-      ui.sheet = null; render(); toast(sh.id ? '已更新，還沒到的那一期會照新的設定' : '已新增，下一期已經排進明細');
+      ui.rf = null; go('#/recurring'); toast(sh.id ? '已更新，還沒到的那一期會照新的設定' : '已新增，下一期已經排進明細');
     },
-    'del-recur'() { if (!confirm('確定刪除這個固定收支？已經記過的紀錄會留著，還沒到的那一期會拿掉。')) return; S.deleteRecurring(ui.sheet.id); ui.sheet = null; render(); toast('已刪除'); },
+    'del-recur'() { if (!confirm('確定刪除這個固定收支？已經記過的紀錄會留著，還沒到的那一期會拿掉。')) return; S.deleteRecurring(ui.rf.id); ui.rf = null; go('#/recurring'); toast('已刪除'); },
     'trade-to-div'() { const o = stockSh(); stockSet(Object.assign(divDraft(o.invest), { fromAdd: true, date: o.date, sym: o.sym, sname: o.sname })); stockRender(); },
     'div-to-trade'() { const o = stockSh(); stockSet(Object.assign(tradeDraft(el.dataset.v, o.invest), { fromAdd: true, date: o.date, sym: o.sym, sname: o.sname })); stockRender(); },
     'div-new'() {
@@ -2354,13 +2365,13 @@ document.addEventListener('input', (ev) => {
   else if (k === 'draft-brate') ui.sheet.draft.brokerRate = el.value;
   else if (k === 'price-val') ui.sheet.val = el.value;
   else if (k.startsWith('recur-')) {
-    const sh = ui.sheet, key = k.slice(6);
+    const sh = ui.rf, key = k.slice(6);
     sh[key] = el.value;
     if (key === 'start' || key === 'end') { const tx = el.parentElement.querySelector('.date-text'); if (tx) { tx.textContent = el.value ? ymd(el.value) : tx.dataset.empty; tx.classList.toggle('muted', !el.value); } }
     if (key === 'day') sh.dayTouched = el.value !== '';
-    if (key === 'start' && !sh.dayTouched && el.value) { sh.day = String(Number(el.value.slice(8))); const d = $sheet.querySelector('#rday'); if (d) d.value = sh.day; }   // 還沒自己填幾號：跟著開始日
-    if (key === 'acctId') { renderSheet(); return; }
-    const h = $sheet.querySelector('.recur-hint'); if (h) h.innerHTML = recurHint(sh);
+    if (key === 'start' && !sh.dayTouched && el.value) { sh.day = String(Number(el.value.slice(8))); const d = $app.querySelector('#rday'); if (d) d.value = sh.day; }   // 還沒自己填幾號：跟著開始日
+    if (key === 'acctId') { render(); return; }
+    const h = $app.querySelector('.recur-hint'); if (h) h.innerHTML = recurHint(sh);
   }
   else if (k.startsWith('div-')) {
     const sh = stockSh(), key = k.slice(4);
