@@ -965,7 +965,7 @@ const fxRate = (cur) => fxInfo(cur).rate;
 function sellCost(a, sym, gross) {
   if (!(gross > 0)) return 0;
   const tw = a.cur === 'TWD', rate = (a.brokerRate ?? (tw ? 0.1425 : 0.25)) / 100, min = a.minFee ?? (tw ? 20 : 0);
-  const fee = Math.max(min, tw ? Math.floor(gross * rate + 1e-6) : round(gross * rate, 2));
+  const fee = Math.max(min, tw ? Math.round(gross * rate) : round(gross * rate, 2));   // 預估用四捨五入：拿國泰證券 App 的「現值」對過兩筆，這樣才會一元不差
   const tax = tw ? Math.floor(gross * (/^00/.test(sym) ? 0.001 : 0.003) + 1e-6) : 0;
   return fee + tax;
 }
