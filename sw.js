@@ -1,5 +1,5 @@
 // 離線快取：改了檔案後把版本號加 1，使用者下次開啟就會拿到新版
-const VERSION = 'moneybook-v113';
+const VERSION = 'moneybook-v114';
 const FILES = [
   './', './index.html', './css/app.css',
   './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js', './js/version.js', './js/billing.js', './js/pdfbill.js',
@@ -29,14 +29,14 @@ self.addEventListener('fetch', (e) => {
   if (url.search && !nav) return;   // 帶參數的（檢查版本號用）一律直接問網路
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
-    const hit = await cache.match(nav ? './index.html' : e.request);
+    const hit = await cache.match(nav ? './index.html' : e.request, { ignoreVary: true });   // ignoreVary：有些瀏覽器會因為標頭不同而對不到存好的檔案
     if (hit) return hit;
     try {
       const res = await fetch(e.request.url, { cache: 'no-cache' });
       if (res.ok && !url.search) cache.put(e.request, res.clone());
       return res;
     } catch (err) {
-      return (await cache.match('./index.html')) || Response.error();
+      return (await cache.match('./index.html', { ignoreVary: true })) || Response.error();
     }
   })());
 });

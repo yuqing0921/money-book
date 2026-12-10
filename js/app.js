@@ -1415,23 +1415,48 @@ async function checkUpdate(quiet) {
 const APP_FILES = ['./', './index.html', './css/app.css', './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js', './js/version.js', './js/billing.js', './js/pdfbill.js', './manifest.webmanifest'];
 async function doUpdate() {
   toast('更新中…');
+  let latest = '';
   try {
-    const latest = await fetchLatestVersion().catch(() => '');
+    latest = await fetchLatestVersion().catch(() => '');
     const bust = 'v=' + encodeURIComponent(latest || 'x') + '&t=' + Date.now();
     const got = await Promise.all(APP_FILES.map(async (f) => {
       const r = await fetch(f + '?' + bust, { cache: 'no-store' });
       if (!r.ok) throw new Error(f);
-      return [new URL(f, location.href).href, r];
+      return [new URL(f, location.href).href, await r.blob(), r.headers.get('content-type') || ''];
     }));
     if (window.caches) {
-      for (const k of await caches.keys()) { const c = await caches.open(k); for (const [u, r] of got) await c.put(u, r.clone()); }
+      // 整個快取砍掉重建再放新檔（只換裡面的檔案，有些手機會留著舊的那一份）
+      const keys = await caches.keys();
+      for (const k of keys) {
+        await caches.delete(k);
+        const c = await caches.open(k);
+        for (const [u, body, type] of got) await c.put(u, new Response(body, { headers: { 'content-type': type } }));
+      }
     }
-    if ('serviceWorker' in navigator) { const reg = await navigator.serviceWorker.getRegistration(); if (reg) reg.update().catch(() => {}); }
   } catch (e) {
     // 抓不到新檔（例如沒網路）：清掉存的檔案，重新載入時直接跟網路要
     try { if (window.caches) { const keys = await caches.keys(); await Promise.all(keys.map((k) => caches.delete(k))); } } catch (e2) { /* ignore */ }
   }
+  try { if (latest) sessionStorage.setItem('mb.updating', JSON.stringify({ to: latest, step: 1 })); } catch (e) { /* ignore */ }
   location.reload();
+}
+// 重新載入之後檢查有沒有真的換成新版。沒有的話再用第二招：把離線功能整個卸掉、清掉存的檔案，直接跟網路要一次
+async function afterUpdateCheck() {
+  let u = null;
+  try { u = JSON.parse(sessionStorage.getItem('mb.updating') || 'null'); } catch (e) { /* ignore */ }
+  if (!u) return;
+  if (u.to === APP_VERSION) { sessionStorage.removeItem('mb.updating'); toast('已更新到 ' + APP_VERSION); return; }
+  if (u.step === 1) {
+    sessionStorage.setItem('mb.updating', JSON.stringify({ to: u.to, step: 2 }));
+    try {
+      if ('serviceWorker' in navigator) { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); }
+      if (window.caches) { const keys = await caches.keys(); await Promise.all(keys.map((k) => caches.delete(k))); }
+    } catch (e) { /* ignore */ }
+    location.replace('./?u=' + Date.now() + location.hash);
+    return;
+  }
+  sessionStorage.removeItem('mb.updating');
+  toast('還沒換成新版 ' + u.to + '。GitHub 可能還在發布，過 10 分鐘再按一次更新');
 }
 
 function viewMe() {
@@ -2488,6 +2513,7 @@ try { localStorage.removeItem('moneybook.ai'); } catch (e) { /* ignore */ }
 
 // 打開 App、或從背景切回來時，順便看有沒有新版
 checkUpdate(true);
+afterUpdateCheck();
 // 股票分頁上面那一塊左右滑：圓點和下面的帳戶清單跟著換（不重畫整頁，滑動才不會被打斷）
 document.addEventListener('scroll', (ev) => {
   const hp = ev.target; if (!hp || !hp.classList || !hp.classList.contains('hero-pages')) return;
