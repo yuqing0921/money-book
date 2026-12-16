@@ -21,7 +21,7 @@ export const ACCOUNT_TYPES = {
   invest: { label: '證券帳戶' }   // 股票：餘額＝持股市值（股價由 Google 試算表的 GOOGLEFINANCE 更新）
 };
 
-export const CATEGORY_ICON_CHOICES = ['food', 'bus', 'shop', 'daily', 'fun', 'home', 'med', 'wallet', 'gift', 'chart', 'percent', 'star', 'cup', 'paw', 'book', 'plane', 'shirt', 'heart', 'phone', 'car', 'baby', 'other'];
+export const CATEGORY_ICON_CHOICES = ['food', 'bowl', 'cup', 'drink', 'cake', 'wine', 'shop', 'cart', 'daily', 'box', 'shirt', 'sparkle', 'scissors', 'bus', 'train', 'car', 'fuel', 'parking', 'plane', 'bed', 'fun', 'music', 'game', 'camera', 'dumbbell', 'book', 'grad', 'home', 'wifi', 'laptop', 'wrench', 'leaf', 'med', 'pill', 'heart', 'baby', 'people', 'paw', 'gift', 'wallet', 'coin', 'briefcase', 'chart', 'percent', 'receipt', 'refund', 'other'];   // 拿掉不放在選單裡的圖示，ICONS 裡還留著，舊分類用到的照樣顯示
 export const ICONS = {
   food: 'M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1-3 3-3 6s1 4 3 4v8',
   bus: 'M6 3h12a2 2 0 0 1 2 2v12H4V5a2 2 0 0 1 2-2zM4 11h16M8 17v3M16 17v3',
@@ -45,6 +45,44 @@ export const ICONS = {
   phone: 'M8 3h8v18H8zM11 18h2',
   car: 'M5 16V11l2-5h10l2 5v5zM5 11h14M7 16v3M17 16v3',
   baby: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M9.5 11h.01M14.5 11h.01M10 15c1 .8 3 .8 4 0',
+  // 後來加的分類圖示
+  refund: 'M4 9h11a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4',
+  coin: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M12 7v10M14.5 9.5H11a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3H9.5',
+  briefcase: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
+  receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  shield: 'M12 3l8 3v6c0 4.5-3.5 7.5-8 9-4.5-1.5-8-4.5-8-9V6z',
+  repeat: 'M5 10V8a2 2 0 0 1 2-2h11l-3-3M19 14v2a2 2 0 0 1-2 2H6l3 3',
+  bolt: 'M13 3L5 13h6l-1 8 8-10h-6z',
+  drop: 'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z',
+  flame: 'M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-4 2.5-5 0 2 .5 3 1.5 3.5C10 9 10.5 6 12 3z',
+  wifi: 'M3 9a13 13 0 0 1 18 0M6 12.5a9 9 0 0 1 12 0M9 16a5 5 0 0 1 6 0M12 19.5h.01',
+  key: 'M8 11a4 4 0 1 0 0 8a4 4 0 1 0 0-8M11 12l9-9M16 7l3 3',
+  bed: 'M3 19V6M3 15h18v4M21 15v-2a3 3 0 0 0-3-3h-7v5M7 9.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3',
+  wrench: 'M20 7a4.5 4.5 0 0 1-6.3 4.2L6 19a1.8 1.8 0 0 1-2.6-2.6l7.8-7.7A4.5 4.5 0 0 1 17 3l-3 3 1 3 3 1z',
+  cart: 'M3 4h3l2 11h10l2-8H7M9 18a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3M17 18a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3',
+  box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8',
+  laptop: 'M5 5h14v10H5zM3 19h18',
+  bowl: 'M3 11h18a9 9 0 0 1-18 0zM8 20h8M9 3l1 8M14 3l-1 8',
+  drink: 'M7 5h10l-1.5 15h-7zM8 10h8M13 5l2-3',
+  cake: 'M5 12h14v8H5zM5 16c1.6 1.4 3-1.4 4.7 0s3 1.4 4.6 0 3.1-1.4 4.7 0M12 12V8M12 5v.01',
+  wine: 'M7 3h10c0 5-1.5 8-5 8s-5-3-5-8zM12 11v9M8 20h8',
+  train: 'M7 3h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 11h14M9 14h.01M15 14h.01M8 17l-2 4M16 17l2 4',
+  fuel: 'M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M4 20h11M7 8h5v3H7zM14 11h2a2 2 0 0 1 2 2v4a1.5 1.5 0 0 0 3 0V9l-3-3',
+  parking: 'M5 4h14v16H5zM10 16V8h3a2.5 2.5 0 0 1 0 5h-3',
+  sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19',
+  umbrella: 'M3 12a9 9 0 0 1 18 0zM12 12v7a2 2 0 0 1-4 0',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 10.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+  film: 'M4 5h16v14H4zM4 9h16M4 15h16M8 5v4M16 5v4M8 15v4M16 15v4',
+  music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0z',
+  game: 'M7 8h10a4 4 0 0 1 4 4v2a3 3 0 0 1-5.5 1.5L15 15H9l-.5.5A3 3 0 0 1 3 14v-2a4 4 0 0 1 4-4zM8 10.5v3M6.5 12h3M16 12h.01',
+  dumbbell: 'M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12',
+  scissors: 'M6 4a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M6 15a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M8 8l12 10M8 16L20 6',
+  sparkle: 'M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8zM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z',
+  pill: 'M4.5 13.5l9-9a4.2 4.2 0 0 1 6 6l-9 9a4.2 4.2 0 0 1-6-6zM9 9l6 6',
+  grad: 'M2 9l10-5 10 5-10 5zM6 11.5V16c2 2 10 2 12 0v-4.5M22 9v6',
+  people: 'M9 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6M3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.5M17 14.5a6 6 0 0 1 4 5.5',
+  leaf: 'M5 19c0-8 5-13 15-14 0 9-5 14-13 14zM5 19l8-8',
+  clock: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M12 8v4l3 2',
   // 帳戶類型
   cash: 'M3 7h18v10H3zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M6 10v4M18 10v4',
   card: 'M3 6h18v12H3zM3 10h18M7 15h4',

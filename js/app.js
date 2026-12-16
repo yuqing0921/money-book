@@ -1721,7 +1721,7 @@ function sheetHtml() {
     const siblings = db.categories.filter((c) => c.kind === sh.ckind).length;
     return wrap((sh.id ? '編輯' : '新增') + (sh.ckind === 'inc' ? '收入' : '支出') + '分類', `
       <div><label for="catname" class="form-label">分類名稱</label><input id="catname" class="field" maxlength="6" placeholder="例如：寵物、咖啡" value="${esc(sh.name || '')}" data-in="sheet-name"></div>
-      <div><span class="form-label">圖示</span><div class="icon-grid" role="radiogroup" aria-label="圖示">${S.CATEGORY_ICON_CHOICES.map((k) => `<button role="radio" aria-checked="${(sh.icon || 'star') === k}" aria-label="圖示 ${k}" data-act="pick-icon" data-v="${k}">${icon(I[k], 22)}</button>`).join('')}</div></div>
+      <div><span class="form-label">圖示</span><div class="icon-grid" role="radiogroup" aria-label="圖示">${S.CATEGORY_ICON_CHOICES.map((k) => `<button role="radio" aria-checked="${(sh.icon || 'other') === k}" aria-label="圖示 ${k}" data-act="pick-icon" data-v="${k}">${icon(I[k], 22)}</button>`).join('')}</div></div>
       <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-cat">${sh.id ? '儲存' : '新增'}</button></div>
       ${sh.id ? (used ? `<p class="small muted" style="padding:0 4px">有 ${used} 筆紀錄用到這個分類，所以不能刪除，但可以改名稱和圖示。</p>` : siblings <= 1 ? '<p class="small muted" style="padding:0 4px">至少要留一個分類。</p>' : '<button class="btn danger" data-act="del-cat">刪除這個分類</button>') : ''}`);
   }
@@ -2138,7 +2138,7 @@ document.addEventListener('click', (ev) => {
     },
     'catmgr-kind'() { ui.catKind = el.dataset.v; render(); },
     'edit-cat'() { const c = S.category(el.dataset.id); if (c) { ui.sheet = { kind: 'catform', id: c.id, ckind: c.kind, name: c.name, icon: c.icon, back: true }; renderSheet(); } },
-    'new-cat-mgr'() { ui.sheet = { kind: 'catform', id: null, ckind: ui.catKind || 'exp', name: '', icon: 'star', back: true }; renderSheet(); },
+    'new-cat-mgr'() { ui.sheet = { kind: 'catform', id: null, ckind: ui.catKind || 'exp', name: '', icon: 'other', back: true }; renderSheet(); },
     'del-cat'() {
       const sh = ui.sheet;
       if (!confirm('確定刪除這個分類？')) return;
@@ -2186,7 +2186,7 @@ document.addEventListener('click', (ev) => {
     'sheet-tuto'() { ui.sheet = { kind: 'acct', target: 'tuto' }; renderSheet(); },
     'sheet-cur'() { ui.sheet = { kind: 'cur' }; renderSheet(); },
     'edit-cur-cat'() { const c = S.category(f.cat[f.mode]); if (c) { ui.sheet = { kind: 'catform', id: c.id, ckind: c.kind, name: c.name, icon: c.icon }; renderSheet(); } },
-    'sheet-newcat'() { ui.sheet = { kind: 'catform', id: null, ckind: f.mode === 'inc' ? 'inc' : 'exp', name: '', icon: 'star' }; renderSheet(); },
+    'sheet-newcat'() { ui.sheet = { kind: 'catform', id: null, ckind: f.mode === 'inc' ? 'inc' : 'exp', name: '', icon: 'other' }; renderSheet(); },
     'sheet-newacct'() { const back = ui.sheet && ui.sheet.kind === 'acct' ? ui.sheet : null; ui.sheet = { kind: 'acctform', id: null, back, lockType: el.dataset.v === 'invest', draft: { type: el.dataset.v || (back && back.target === 'tuto' ? 'stored' : 'cash'), name: '', cur: 'TWD', init: 0, storedMode: 'track' } }; renderSheet(); },
     'stat-cat'() { go('#/statcat?id=' + encodeURIComponent(el.dataset.id)); },
     'open-acct'() { const a = S.account(el.dataset.id); const one = a && a.type === 'invest' && S.getDb().accounts.filter((x) => x.type === 'invest').length === 1; go(one ? '#/stocks' : '#/account?id=' + el.dataset.id); },
@@ -2277,7 +2277,7 @@ document.addEventListener('click', (ev) => {
       const sh = ui.sheet, name = (sh.name || '').trim();
       if (!name) return toast('請輸入分類名稱');
       if (sh.id) S.updateCategory(sh.id, { name, icon: sh.icon || 'other' });
-      else { const c = S.addCategory({ kind: sh.ckind, name, icon: sh.icon || 'star' }); if (form && !sh.back) form.cat[c.kind] = c.id; }
+      else { const c = S.addCategory({ kind: sh.ckind, name, icon: sh.icon || 'other' }); if (form && !sh.back) form.cat[c.kind] = c.id; }
       ui.sheet = null; render();
     },
     'draft-type'() { ui.sheet.draft.type = el.dataset.v; renderSheet(); },

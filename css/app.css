@@ -260,7 +260,7 @@ h1, h2, h3, p { margin: 0; }
 .opt[aria-pressed="true"] { background: var(--chip); }
 .opt .tile { width: 36px; height: 36px; border-radius: 10px; }
 .opt .check { color: var(--accent-text); margin-left: auto; }
-.icon-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.icon-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; max-height: 248px; overflow-y: auto; overscroll-behavior: contain; padding: 1px; }   /* 圖示多了：只露出四排半，其餘在格子裡往下滑 */
 .icon-grid button { height: 48px; border-radius: 12px; border: 1px solid transparent; background: var(--chip); display: flex; align-items: center; justify-content: center; }
 .icon-grid button[aria-checked="true"] { background: var(--accent); color: #fff; }
 .sort-row { display: flex; align-items: stretch; position: relative; background: var(--card); border-bottom: 1px solid var(--line-soft); }
