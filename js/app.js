@@ -523,6 +523,8 @@ const THEMES = {
   blue: { name: '藍', a: '#2459A6', dark: '#1A427D', soft: '#E3EDFA', tint: '#9CC3F5' },
   purple: { name: '紫', a: '#6B45A8', dark: '#4F3180', soft: '#EEE8F9', tint: '#C8B2F2' },
   orange: { name: '橘', a: '#B0521A', dark: '#853C10', soft: '#FBEBDD', tint: '#F4B88A' },
+  // 暖橘：按鈕用比較亮的橘，文字另外用深一點的（text），不然淺底上的橘字會太淡
+  warm: { name: '暖橘', a: '#CE5224', dark: '#A03C17', soft: '#FCE8DF', tint: '#F7A583', text: '#AE3F16' },
   gray: { name: '黑', a: '#3A3F45', dark: '#23272B', soft: '#E9EBEC', tint: '#C5CAD0' }
 };
 const theme = (() => { try { const t = JSON.parse(localStorage.getItem('moneybook.theme') || '{}'); return { mode: t.mode === 'dark' ? 'dark' : 'light', color: THEMES[t.color] ? t.color : 'green' }; } catch (e) { return { mode: 'light', color: 'green' }; } })();
@@ -533,6 +535,7 @@ function applyTheme() {
   const c = THEMES[theme.color], root = document.documentElement, dark = theme.mode === 'dark';
   root.dataset.theme = theme.mode;
   root.style.setProperty('--a', c.a); root.style.setProperty('--a-dark', c.dark); root.style.setProperty('--a-soft', c.soft); root.style.setProperty('--a-tint', c.tint);
+  if (c.text && !dark) root.style.setProperty('--accent-text', c.text); else root.style.removeProperty('--accent-text');
   PALETTE = dark
     ? [c.tint, hexMix(c.tint, c.a, 0.25), hexMix(c.tint, c.a, 0.5), hexMix(c.tint, c.a, 0.72), hexMix(c.a, '#FFFFFF', 0.12), hexMix(c.a, '#211D1A', 0.3), '#978E84', '#685F57']
     : [c.dark, c.a, hexMix(c.a, c.soft, 0.3), hexMix(c.a, c.soft, 0.55), hexMix(c.a, c.soft, 0.75), hexMix(c.a, c.soft, 0.9), '#9A9186', '#C4BBAF'];
