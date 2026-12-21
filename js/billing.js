@@ -60,3 +60,12 @@ export function allBills(today = todayISO()) {
 
 // 確認視窗預設帶的日期：已經到繳款日就用繳款日，還沒到就用今天
 export const defaultPayDate = (bill, today = todayISO()) => (bill.due && bill.due <= today ? bill.due : today);
+
+// 某一期帳單包含哪些紀錄：上一個結帳日之後、到這個結帳日為止入帳的消費（退款、回饋也算，會是負的）
+export function billItems(card, end, today = todayISO()) {
+  if (!end) return [];
+  const from = lastClosedEnd(card, end);
+  return S.getDb().tx.filter((t) => { const d = t.postDate || t.date; return charge(t, card) !== 0 && d > from && d <= end && t.date <= today; });
+}
+export const billStart = (card, end) => { const from = lastClosedEnd(card, end); return from ? addDays(from, 1) : ''; };
+export const chargeOf = charge;

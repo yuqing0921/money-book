@@ -271,10 +271,13 @@ h1, h2, h3, p { margin: 0; }
 .sort-row.dragging { z-index: 5; box-shadow: 0 6px 20px rgba(21, 23, 26, .18); border-radius: 12px; }
 .sort-row.dragging .drag-handle { color: var(--accent-text); cursor: grabbing; }
 .card.bill { padding: 14px 16px; border: 1px solid var(--line); }
-.card.bill.compact { padding: 4px 14px 4px 16px; }
-.card.bill.compact:has([aria-expanded="true"]) { padding-bottom: 14px; }
-.bill-row { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; padding: 0; }
-.bill-row .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card.bill.compact { padding: 4px 12px 4px 16px; }
+.bill-row { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; padding: 6px 0; }
+.bill-row .grow { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.bill-row .grow > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bill-row > svg { color: var(--muted); flex-shrink: 0; }
+.card.bill.list .bill-row + .bill-row { border-top: 1px solid var(--line-soft); }
+.late-on-dark { color: #FFA69A; font-weight: 500; }
 .card.bill.late { border-color: var(--danger-line); background: var(--late-bg); }
 .late-text { color: var(--danger); font-weight: 500; }
 .form-label { font-size: 12px; color: var(--muted); padding-left: 4px; display: block; margin-bottom: 6px; }

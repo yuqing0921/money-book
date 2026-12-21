@@ -281,32 +281,54 @@ function effective() {
   return { acct, isTr, trF, trT, lock, base, target, result, amt, hasFx, fxKey, rate, out };
 }
 
-// 信用卡帳單提醒。明細頁只在繳款日當天（和過期之後）顯示，而且先縮成一行，點了才展開；帳戶頁全部顯示完整的
+// 信用卡帳單提醒：每張卡一行，點進去看那一期的明細。明細頁只在繳款日當天（和過期之後）顯示；帳戶頁全部顯示
+function billStatus(b) {
+  const late = b.days !== null && b.days < 0;
+  const verb = b.card.autoPay ? '扣款' : '繳款';
+  return { late, text: !b.due ? '還沒設定繳款日' : late ? `已過繳款日 ${-b.days} 天` : b.days === 0 ? '今天' + verb : `${md(b.due)} ${verb}・還有 ${b.days} 天` };
+}
+function billRow(b) {
+  const st = billStatus(b);
+  return `<a class="bill-row" href="#/bill?id=${b.card.id}" aria-label="${esc(S.acctLabel(b.card))} 帳單，應繳 ${money(b.amount, b.card.cur)}，看明細">
+    <span class="grow"><b>${esc(S.acctLabel(b.card))}</b><span class="small ${st.late ? 'late-text' : 'muted'}">${st.text}</span></span>
+    <b style="white-space:nowrap">${money(b.amount, b.card.cur)}</b>${icon('M9 6l6 6-6 6', 18, 2)}
+  </a>`;
+}
 function billCards(soonOnly) {
-  return B.allBills().filter((b) => !soonOnly || (b.days !== null && b.days <= 0)).map((b) => {
-    const late = b.days !== null && b.days < 0;
-    const when = !b.due ? '還沒設定繳款日' : late ? `繳款日 ${md(b.due)} 已過 ${-b.days} 天` : b.days === 0 ? `今天 ${md(b.due)} 是繳款日` : `繳款日 ${md(b.due)}（週${WEEK[fromISO(b.due).getDay()]}），還有 ${b.days} 天`;
-    const how = b.payAcct ? (b.card.autoPay ? '會從' : '預計從') + S.acctLabel(b.payAcct) + (b.card.autoPay ? '自動扣款' : '繳款') : (b.card.autoPay ? '自動扣款（還沒選扣款帳戶）' : '');
-    const payBtn = `<button class="btn ${late ? '' : 'secondary'}" style="height:44px;margin-top:10px" data-act="sheet-paybill" data-id="${b.card.id}">${b.card.autoPay ? '已扣款，記一筆' : '我繳了，記一筆'}</button>`;
-    if (soonOnly) {
-      const open = !!(ui.billOpen && ui.billOpen[b.card.id]);
-      const short = late ? `已過繳款日 ${-b.days} 天` : b.card.autoPay ? '今天扣款' : '今天繳款';
-      return `<div class="card bill compact ${late ? 'late' : ''}">
-      <button class="bill-row" data-act="bill-toggle" data-id="${b.card.id}" aria-expanded="${open}">
-        <span class="grow"><b>${esc(S.acctLabel(b.card))}</b> <span class="small ${late ? 'late-text' : 'muted'}">${short}</span></span>
-        <b style="white-space:nowrap">${money(b.amount, b.card.cur)}</b>${icon(open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6', 18, 2)}
-      </button>
-      ${open ? `<div class="small muted" style="line-height:1.5;margin-top:8px">結帳日 ${md(b.end)}・<span class="${late ? 'late-text' : ''}">${when}</span>${how ? '<br>' + esc(how) : ''}</div>${payBtn}` : ''}
-    </div>`;
-    }
-    return `<div class="card bill ${late ? 'late' : ''}">
-      <div class="row" style="align-items:flex-start;gap:12px">${accountTile(b.card)}
-        <div class="grow"><div class="li-title">${esc(S.acctLabel(b.card))} 帳單</div><div class="small muted" style="line-height:1.5">結帳日 ${md(b.end)}・<span class="${late ? 'late-text' : ''}">${when}</span>${how ? '<br>' + esc(how) : ''}</div></div>
-        <div style="text-align:right"><div class="small muted">應繳</div><b style="font-size:17px;white-space:nowrap">${money(b.amount, b.card.cur)}</b></div>
-      </div>
-      ${payBtn}
-    </div>`;
-  }).join('');
+  const bills = B.allBills().filter((b) => !soonOnly || (b.days !== null && b.days <= 0));
+  if (!bills.length) return '';
+  if (soonOnly) return bills.map((b) => `<div class="card bill compact ${billStatus(b).late ? 'late' : ''}">${billRow(b)}</div>`).join('');
+  return `<section><div class="section-head"><h2>信用卡帳單</h2><span class="small muted">點進去看明細</span></div><div class="card bill compact list">${bills.map(billRow).join('')}</div></section>`;
+}
+// 某張卡這一期帳單的明細
+function viewBill(id) {
+  const card = S.account(id);
+  if (!card || card.type !== 'card') return viewAccounts();
+  const b = B.billFor(card);
+  const end = B.lastClosedEnd(card);
+  const items = B.billItems(card, end);
+  const sum = round(items.reduce((s, t) => s + B.chargeOf(t, card), 0), 2);
+  const amount = b ? b.amount : 0;
+  const carry = round(amount - sum, 2);
+  const due = B.dueDate(card, end);
+  const st = b ? billStatus(b) : null;
+  const how = b && b.payAcct ? (card.autoPay ? '會從' : '預計從') + S.acctLabel(b.payAcct) + (card.autoPay ? '自動扣款' : '繳款') : '';
+  const period = end ? `${md(B.billStart(card, end))} – ${md(end)}` : '';
+  return `<main class="screen">
+    <div class="sticky"><div class="topbar"><button class="iconbtn" data-act="hist-back" aria-label="返回">${icon('M15 6l-6 6 6 6', 20, 2)}</button><h1 style="flex:1;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.acctLabel(card))} 帳單</h1><span style="width:44px"></span></div>
+      <div class="hero compact"><div>
+        <div class="label">${b ? '這期應繳' : '這期已經繳清'}</div>
+        <div class="big">${money(amount, card.cur)}</div>
+        <div class="label" style="margin-top:2px;line-height:1.5">${end ? `消費期間 ${period}${due ? `・繳款日 ${md(due)}（週${WEEK[fromISO(due).getDay()]}）` : ''}` : '還沒設定結帳日，到帳戶裡編輯這張卡就可以設'}${st ? `<br><span class="${st.late ? 'late-on-dark' : ''}">${st.text}</span>${how ? '・' + esc(how) : ''}` : ''}</div>
+      </div></div>
+    </div>
+    ${b ? `<button class="btn ${st.late ? '' : 'secondary'}" data-act="sheet-paybill" data-id="${card.id}">${card.autoPay ? '已扣款，記一筆' : '我繳了，記一筆'}</button>` : ''}
+    ${end ? `<div class="card" style="padding:12px 16px;display:flex;flex-direction:column;gap:6px">
+      <div class="row" style="justify-content:space-between"><span class="muted">這期消費 ${items.length} 筆</span><b>${money(sum, card.cur)}</b></div>
+      ${b && Math.abs(carry) > 0.5 ? `<div class="row" style="justify-content:space-between"><span class="muted">${carry > 0 ? '之前幾期還沒繳的' : '已經先繳的'}</span><b>${carry > 0 ? '' : '-'}${money(Math.abs(carry), card.cur)}</b></div>` : ''}
+    </div>` : ''}
+    ${dayGroups(items) || (end ? '<div class="empty">這一期沒有消費紀錄。</div>' : '')}
+  </main>${tabbar('accounts')}`;
 }
 
 function accountTile(a) { return `<span class="tile">${icon(I[a?.type] || I.wallet, 18)}</span>`; }
@@ -1891,7 +1913,7 @@ function render() {
     const rfKey = path === '/recurring' ? (params.get('id') || (params.get('new') ? 'new' : '')) : '';
     if (!rfKey) ui.rf = null; else if (!ui.rf || ui.rf.key !== rfKey) ui.rf = recurDraft(params.get('id'));
     if (ui.rf && ui.rf.key !== 'new' && !ui.rf.id) ui.rf = null;   // 找不到那一筆（例如已經刪掉）：回清單
-    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/stocks' ? viewStocks() : path === '/recurring' ? (ui.rf ? viewRecurForm() : viewRecurring()) : path === '/stock' ? viewStock(params.get('inv'), params.get('sym')) : path === '/assets' ? viewAssets() : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
+    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/stocks' ? viewStocks() : path === '/recurring' ? (ui.rf ? viewRecurForm() : viewRecurring()) : path === '/stock' ? viewStock(params.get('inv'), params.get('sym')) : path === '/assets' ? viewAssets() : path === '/bill' ? viewBill(params.get('id')) : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
   }
   if (path !== '/add') { lastPath = path; lastHash = location.hash || '#/'; }
   curHash = location.hash || '#/';
@@ -2212,7 +2234,7 @@ document.addEventListener('click', (ev) => {
       go('#/add?stock=' + (el.dataset.v || 'buy') + '&inv=' + encodeURIComponent(invId) + (el.dataset.sym ? '&sym=' + encodeURIComponent(el.dataset.sym) : ''));
     },
     'trade-type'() { const sh = stockSh(); sh.type = el.dataset.v; sh.taxTouched = false; stockRender(); },
-    'bill-toggle'() { ui.billOpen = ui.billOpen || {}; ui.billOpen[el.dataset.id] = !ui.billOpen[el.dataset.id]; render(); },
+    'hist-back'() { if (history.length > 1) history.back(); else go('#/accounts'); },
     'trade-opening'() { const sh = stockSh(); sh.opening = !sh.opening; if (sh.opening) sh.dca = false; stockRender(); },
     'trade-dca'() { const sh = stockSh(); sh.dca = !sh.dca; sh.dcaTouched = true; sh.feeTouched = false; stockRender(); },
     'save-trade'() { saveTrade(); },
