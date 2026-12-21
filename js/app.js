@@ -281,18 +281,30 @@ function effective() {
   return { acct, isTr, trF, trT, lock, base, target, result, amt, hasFx, fxKey, rate, out };
 }
 
-// 信用卡帳單提醒。首頁只顯示快到期（7 天內）或已過期的；帳戶頁全部顯示
+// 信用卡帳單提醒。明細頁只在繳款日當天（和過期之後）顯示，而且先縮成一行，點了才展開；帳戶頁全部顯示完整的
 function billCards(soonOnly) {
-  return B.allBills().filter((b) => !soonOnly || (b.days !== null && b.days <= 7)).map((b) => {
+  return B.allBills().filter((b) => !soonOnly || (b.days !== null && b.days <= 0)).map((b) => {
     const late = b.days !== null && b.days < 0;
     const when = !b.due ? '還沒設定繳款日' : late ? `繳款日 ${md(b.due)} 已過 ${-b.days} 天` : b.days === 0 ? `今天 ${md(b.due)} 是繳款日` : `繳款日 ${md(b.due)}（週${WEEK[fromISO(b.due).getDay()]}），還有 ${b.days} 天`;
     const how = b.payAcct ? (b.card.autoPay ? '會從' : '預計從') + S.acctLabel(b.payAcct) + (b.card.autoPay ? '自動扣款' : '繳款') : (b.card.autoPay ? '自動扣款（還沒選扣款帳戶）' : '');
+    const payBtn = `<button class="btn ${late ? '' : 'secondary'}" style="height:44px;margin-top:10px" data-act="sheet-paybill" data-id="${b.card.id}">${b.card.autoPay ? '已扣款，記一筆' : '我繳了，記一筆'}</button>`;
+    if (soonOnly) {
+      const open = !!(ui.billOpen && ui.billOpen[b.card.id]);
+      const short = late ? `已過繳款日 ${-b.days} 天` : b.card.autoPay ? '今天扣款' : '今天繳款';
+      return `<div class="card bill compact ${late ? 'late' : ''}">
+      <button class="bill-row" data-act="bill-toggle" data-id="${b.card.id}" aria-expanded="${open}">
+        <span class="grow"><b>${esc(S.acctLabel(b.card))}</b> <span class="small ${late ? 'late-text' : 'muted'}">${short}</span></span>
+        <b style="white-space:nowrap">${money(b.amount, b.card.cur)}</b>${icon(open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6', 18, 2)}
+      </button>
+      ${open ? `<div class="small muted" style="line-height:1.5;margin-top:8px">結帳日 ${md(b.end)}・<span class="${late ? 'late-text' : ''}">${when}</span>${how ? '<br>' + esc(how) : ''}</div>${payBtn}` : ''}
+    </div>`;
+    }
     return `<div class="card bill ${late ? 'late' : ''}">
       <div class="row" style="align-items:flex-start;gap:12px">${accountTile(b.card)}
         <div class="grow"><div class="li-title">${esc(S.acctLabel(b.card))} 帳單</div><div class="small muted" style="line-height:1.5">結帳日 ${md(b.end)}・<span class="${late ? 'late-text' : ''}">${when}</span>${how ? '<br>' + esc(how) : ''}</div></div>
         <div style="text-align:right"><div class="small muted">應繳</div><b style="font-size:17px;white-space:nowrap">${money(b.amount, b.card.cur)}</b></div>
       </div>
-      <button class="btn ${late ? '' : 'secondary'}" style="height:44px;margin-top:10px" data-act="sheet-paybill" data-id="${b.card.id}">${b.card.autoPay ? '已扣款，記一筆' : '我繳了，記一筆'}</button>
+      ${payBtn}
     </div>`;
   }).join('');
 }
@@ -2200,6 +2212,7 @@ document.addEventListener('click', (ev) => {
       go('#/add?stock=' + (el.dataset.v || 'buy') + '&inv=' + encodeURIComponent(invId) + (el.dataset.sym ? '&sym=' + encodeURIComponent(el.dataset.sym) : ''));
     },
     'trade-type'() { const sh = stockSh(); sh.type = el.dataset.v; sh.taxTouched = false; stockRender(); },
+    'bill-toggle'() { ui.billOpen = ui.billOpen || {}; ui.billOpen[el.dataset.id] = !ui.billOpen[el.dataset.id]; render(); },
     'trade-opening'() { const sh = stockSh(); sh.opening = !sh.opening; if (sh.opening) sh.dca = false; stockRender(); },
     'trade-dca'() { const sh = stockSh(); sh.dca = !sh.dca; sh.dcaTouched = true; sh.feeTouched = false; stockRender(); },
     'save-trade'() { saveTrade(); },
