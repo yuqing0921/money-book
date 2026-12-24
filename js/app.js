@@ -1439,11 +1439,13 @@ function updateBanner() {
 // 直接問 GitHub 現在的版本號（不吃任何暫存）
 async function fetchLatestVersion() {
   const res = await fetch('./js/version.js?t=' + Date.now(), { cache: 'no-store' });
-  if (!res.ok) throw new Error('連不上');
+  if (!res.ok) { const err = new Error('網站回應 ' + res.status); err.status = res.status; throw err; }   // 有連上，但網站說沒有這個檔案
   const m = (await res.text()).match(/APP_VERSION\s*=\s*'([^']+)'/);
   if (!m) throw new Error('讀不到版本號');
   return m[1];
 }
+// 連不到網路，跟網站本身打不開（例如 GitHub 的 repo 被改成私人，網站會關掉），是兩回事，要分開講
+const updateErrText = (e) => (e && e.status ? `網站打不開（${e.status}），不是你的網路問題。到 GitHub 看一下 Pages 有沒有開著` : '檢查失敗，請確認網路');
 async function checkUpdate(quiet) {
   try {
     const latest = await fetchLatestVersion();
@@ -1452,22 +1454,28 @@ async function checkUpdate(quiet) {
     if (!quiet) toast(ui.newVersion ? '有新版本 ' + latest : '已經是最新版');
     const p = route().path;
     if (ui.newVersion !== had && (p === '/' || p === '' || p === '/me') && !ui.sheet) rerenderKeepFocus();
-  } catch (e) { if (!quiet) toast('檢查失敗，請確認網路'); }
+  } catch (e) { if (!quiet) toast(updateErrText(e)); }
 }
 // 更新到新版：直接把新版的每個檔案抓下來，換掉手機裡存的那一份，再重新載入。
 // 每個檔案網址後面加上版本號，GitHub 的伺服器快取才不會給到舊檔（以前就是卡在這裡，按了更新還是舊版）
 const APP_FILES = ['./', './index.html', './css/app.css', './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js', './js/version.js', './js/billing.js', './js/pdfbill.js', './manifest.webmanifest'];
 async function doUpdate() {
   toast('更新中…');
-  let latest = '';
+  let latest = '', got;
   try {
-    latest = await fetchLatestVersion().catch(() => '');
-    const bust = 'v=' + encodeURIComponent(latest || 'x') + '&t=' + Date.now();
-    const got = await Promise.all(APP_FILES.map(async (f) => {
+    latest = await fetchLatestVersion();
+    const bust = 'v=' + encodeURIComponent(latest) + '&t=' + Date.now();
+    got = await Promise.all(APP_FILES.map(async (f) => {
       const r = await fetch(f + '?' + bust, { cache: 'no-store' });
-      if (!r.ok) throw new Error(f);
+      if (!r.ok) { const err = new Error(f); err.status = r.status; throw err; }
       return [new URL(f, location.href).href, await r.blob(), r.headers.get('content-type') || ''];
     }));
+  } catch (e) {
+    // 新檔沒抓齊：手機裡存的這一版不能動，不然網站打不開時整個 App 會變成空白頁
+    toast(updateErrText(e));
+    return;
+  }
+  try {
     if (window.caches) {
       // 整個快取砍掉重建再放新檔（只換裡面的檔案，有些手機會留著舊的那一份）
       const keys = await caches.keys();
@@ -1478,10 +1486,10 @@ async function doUpdate() {
       }
     }
   } catch (e) {
-    // 抓不到新檔（例如沒網路）：清掉存的檔案，重新載入時直接跟網路要
-    try { if (window.caches) { const keys = await caches.keys(); await Promise.all(keys.map((k) => caches.delete(k))); } } catch (e2) { /* ignore */ }
+    // 檔案抓得到，但存不進手機：清掉存的檔案，重新載入時直接跟網路要
+    try { const keys = await caches.keys(); await Promise.all(keys.map((k) => caches.delete(k))); } catch (e2) { /* ignore */ }
   }
-  try { if (latest) sessionStorage.setItem('mb.updating', JSON.stringify({ to: latest, step: 1 })); } catch (e) { /* ignore */ }
+  try { sessionStorage.setItem('mb.updating', JSON.stringify({ to: latest, step: 1 })); } catch (e) { /* ignore */ }
   location.reload();
 }
 // 重新載入之後檢查有沒有真的換成新版。沒有的話再用第二招：把離線功能整個卸掉、清掉存的檔案，直接跟網路要一次
