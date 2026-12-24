@@ -1,20 +1,20 @@
 /* 顏色都走這些變數。主題色（綠、粉、藍…）由 JS 設定 --a 開頭的四個值；深色模式在下面 [data-theme="dark"] 覆寫 */
 :root {
   --a: #1F6F54; --a-dark: #15513D; --a-soft: #E3F1EA; --a-tint: #8FE0B8;
-  --bg: #F6F1E9;
-  --card: #FFFDF9;
+  --bg: #F3E9D2;
+  --card: #FBF4E3;
   --ink: #1F1A16;
-  --muted: #6A6058;
-  --line: #E6DED2;
-  --line-soft: #F0EAE0;
-  --chip: #F2ECE2;
-  --seg: #EAE3D7;
-  --seg-on: #FFFDF9;
-  --key: #FFFDF9;
+  --muted: #675D52;
+  --line: #E4D8BC;
+  --line-soft: #EEE4CB;
+  --chip: #F1E6CC;
+  --seg: #E8DCBF;
+  --seg-on: #FBF4E3;
+  --key: #FBF4E3;
   --hero: #241D18;          /* 黑色大區塊的底色 */
   --hero-2: #352C25;        /* 黑色區塊裡的小格子 */
-  --dash: #C2B8AA;
-  --knob: #CFC6B8;
+  --dash: #C4B691;
+  --knob: #CFC2A0;
   --accent: var(--a);
   --accent-dark: var(--a-dark);
   --accent-soft: var(--a-soft);
@@ -29,8 +29,8 @@
   --danger-line: #F1C7C2;
   --up: #C62828;      /* 台股習慣：漲紅 */
   --down: #1B7F4B;    /* 台股習慣：跌綠 */
-  --late-bg: #FFF6F1;
-  --disabled: #B0A89C;
+  --late-bg: #FBEADB;
+  --disabled: #B3A88C;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
   color-scheme: light;

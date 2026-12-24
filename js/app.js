@@ -573,7 +573,7 @@ function applyTheme() {
   PALETTE = dark
     ? [c.tint, hexMix(c.tint, c.a, 0.25), hexMix(c.tint, c.a, 0.5), hexMix(c.tint, c.a, 0.72), hexMix(c.a, '#FFFFFF', 0.12), hexMix(c.a, '#211D1A', 0.3), '#978E84', '#685F57']
     : [c.dark, c.a, hexMix(c.a, c.soft, 0.3), hexMix(c.a, c.soft, 0.55), hexMix(c.a, c.soft, 0.75), hexMix(c.a, c.soft, 0.9), '#9A9186', '#C4BBAF'];
-  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = dark ? '#151210' : '#F6F1E9';
+  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = dark ? '#151210' : '#F3E9D2';
   try { localStorage.setItem('moneybook.theme', JSON.stringify(theme)); } catch (e) { /* ignore */ }
 }
 applyTheme();
