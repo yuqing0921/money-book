@@ -1,10 +1,10 @@
 // 離線快取：改了檔案後把版本號加 1，使用者下次開啟就會拿到新版
-const VERSION = 'moneybook-v137';
+const VERSION = 'moneybook-v139';
 const FILES = [
   './', './index.html', './css/app.css', './css/skins.css',
   './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js', './js/version.js', './js/billing.js', './js/pdfbill.js', './js/season.js', './js/cats.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
-  './img/pets/orange.webp', './img/pets/white.webp', './img/pets/calico.webp', './img/pets/ragdoll.webp', './img/pets/maine.webp', './img/pets/forest.webp', './img/pets/shiba.webp', './img/pets/corgi.webp', './img/pets/westie.webp', './img/pets/samoyed.webp', './img/pets/husky.webp', './img/pets/fox.webp', './img/pets/snow.webp', './img/pets/barbet.webp', './img/pets/magpie.webp',
+  './img/pets/orange.webp', './img/pets/white.webp', './img/pets/calico.webp', './img/pets/ragdoll.webp', './img/pets/maine.webp', './img/pets/forest.webp', './img/pets/shiba.webp', './img/pets/corgi.webp', './img/pets/westie.webp', './img/pets/samoyed.webp', './img/pets/husky.webp', './img/pets/fox.webp', './img/pets/snow.webp', './img/pets/barbet.webp', './img/pets/magpie.webp', './img/pets/heron.webp', './img/pets/sibia.webp', './img/pets/tit.webp', './img/pets/barbet-fly.webp', './img/pets/magpie-fly.webp', './img/pets/heron-fly.webp', './img/pets/sibia-fly.webp', './img/pets/tit-fly.webp', './img/pets/orange-jump.webp', './img/pets/white-jump.webp', './img/pets/calico-jump.webp', './img/pets/ragdoll-jump.webp', './img/pets/maine-jump.webp', './img/pets/forest-jump.webp',
   './fonts/techo.woff2', './fonts/cute.woff2'
 ];
 
