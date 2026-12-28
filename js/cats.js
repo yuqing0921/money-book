@@ -1,46 +1,18 @@
-// 「可愛」風格：兩隻貓在下面的選單上走來走去，走一段就坐下來，偶爾睡個覺。
-// 貓只是裝飾，點不到，不會擋按鈕；手機開了「減少動態效果」時就乖乖坐著不動。
-// 長相和動作（腳、尾巴、眨眼）在 css/skins.css 的「貓貓」那一段；這裡只決定走去哪、什麼時候坐下。
+// 「可愛」風格：動物在下面的選單上走來走去，走一段就停下來，偶爾睡個覺。
+// 六種貓、五種狗、兩種狐狸，加上五色鳥、台灣藍雀，每次打開 App 隨機來兩隻不一樣的。
+// 圖在 img/pets/：一種一張，橫排三格，依序是走路、坐著、睡覺（一格 240 × 180，臉朝右）。
+// 動物只是裝飾，點不到，不會擋按鈕；手機開了「減少動態效果」時就乖乖待著不動。
+// 動作（走路的彈跳、呼吸、zz）在 css/skins.css 的「動物散步」那一段；這裡決定誰來、走去哪、什麼時候停下。
 
-const W = 58;            // 一隻貓的寬度（px）
+const W = 64;            // 一隻的寬度（px），要跟 css 的 .cat-pet 一樣
 const SPEED = 26;        // 每秒走多少 px
-const EDGE = 16;         // 選單的左右角是圓的，不要走到最邊邊
-const KINDS = ['orange', 'white'];
-
-const FACE = (x, y) => `<g class="c-head">
-  <path class="c-fur" d="M${x - 14} ${y - 4}L${x - 12.5} ${y - 17}L${x - 3} ${y - 11}H${x + 3}L${x + 12.5} ${y - 17}L${x + 14} ${y - 4}"/>
-  <path class="c-ear" d="M${x - 11} ${y - 9}l.6-4.600 3.800 2.600zM${x + 11} ${y - 9}l-.6-4.600-3.800 2.600z"/>
-  <ellipse class="c-fur" cx="${x}" cy="${y}" rx="15" ry="12.500"/>
-  <path class="c-mark" d="M${x - 4} ${y - 11.600}v4.600M${x} ${y - 12}v5.600M${x + 4} ${y - 11.600}v4.600"/>
-  <g class="c-eyes"><circle cx="${x - 5.500}" cy="${y + 0.500}" r="1.900"/><circle cx="${x + 6.500}" cy="${y + 0.500}" r="1.900"/></g>
-  <path class="c-shut" d="M${x - 8} ${y + 0.500}q2.500 2.400 5 0M${x + 4} ${y + 0.500}q2.500 2.400 5 0"/>
-  <ellipse class="c-blush" cx="${x - 9.500}" cy="${y + 4.500}" rx="2.400" ry="1.500"/><ellipse class="c-blush" cx="${x + 10.500}" cy="${y + 4.500}" rx="2.400" ry="1.500"/>
-  <path class="c-line" d="M${x - 2} ${y + 5}q1.250 1.600 2.500 0q1.250 1.600 2.500 0"/><path class="c-nose" d="M${x - 0.900} ${y + 3}h2.800l-1.400 1.700z"/>
-</g>`;
-const SVG = `<svg viewBox="0 0 72 54" aria-hidden="true">
-  <g class="c-walk">
-    <path class="c-tail" d="M14 33C5 32 3 24 7 17"/><path class="c-tail in" d="M14 33C5 32 3 24 7 17"/>
-    <rect class="c-fur c-leg far a" x="19" y="36" width="7" height="16" rx="3.500"/><rect class="c-fur c-leg far b" x="41" y="36" width="7" height="16" rx="3.500"/>
-    <rect class="c-fur" x="10" y="23" width="42" height="21" rx="10.500"/>
-    <path class="c-mark" d="M20 24v6M26 23.800v7.400M32 24v6"/>
-    <rect class="c-fur c-leg b" x="13" y="36" width="7" height="16" rx="3.500"/><rect class="c-fur c-leg a" x="35" y="36" width="7" height="16" rx="3.500"/>
-    <path class="c-patch" d="M14.500 39.500h4M36.500 39.500h4"/>
-    ${FACE(53, 21)}
-  </g>
-  <g class="c-sit">
-    <path class="c-tail" d="M45 49C58 51 61 43 56 38"/><path class="c-tail in" d="M45 49C58 51 61 43 56 38"/>
-    <path class="c-fur" d="M22 52C19 38 27 26 36 26S53 38 50 52Z"/>
-    <ellipse class="c-fur" cx="31" cy="50" rx="5" ry="3.200"/><ellipse class="c-fur" cx="41" cy="50" rx="5" ry="3.200"/>
-    ${FACE(36, 20)}
-  </g>
-  <g class="c-sleep">
-    <path class="c-fur" d="M8 52C5 36 16 30 30 30S56 36 54 52Z"/>
-    <path class="c-mark" d="M20 32.500v6M27 31v7M34 31v6"/>
-    ${FACE(50, 39)}
-    <path class="c-tail" d="M11 50C18 54 28 51 33 50"/><path class="c-tail in" d="M11 50C18 54 28 51 33 50"/>
-    <text class="c-z" x="60" y="20">z</text><text class="c-z two" x="65" y="12">z</text>
-  </g>
-</svg>`;
+const EDGE = 14;         // 選單的左右角是圓的，不要走到最邊邊
+const AWAY = 10 * 60e3;  // App 放在背景超過 10 分鐘再打開，也算重新打開，換一批
+export const KINDS = [   // 名字就是圖檔名；要加一種：放圖、加在這裡、sw.js 的 FILES 也要加
+  'orange', 'white', 'calico', 'ragdoll', 'maine', 'forest',      // 橘貓、白貓、三花、布偶、緬因、挪威森林
+  'shiba', 'corgi', 'westie', 'samoyed', 'husky',                 // 柴犬、柯基、西高地、薩摩耶、哈士奇
+  'fox', 'snow', 'barbet', 'magpie',                              // 赤狐、白狐、五色鳥、台灣藍雀
+];
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 let box = null, cats = [];
@@ -72,10 +44,11 @@ function rest(cat) {
 }
 
 export function stop() { cats.forEach((c) => clearTimeout(c.timer)); cats = []; if (box) box.remove(); box = null; }
+function pick() { const a = [...KINDS], out = []; while (out.length < 2) out.push(...a.splice(Math.floor(Math.random() * a.length), 1)); return out; }
 function start() {
   box = document.createElement('div');
   box.className = 'pet-road'; box.setAttribute('aria-hidden', 'true');
-  box.innerHTML = KINDS.map((k) => `<div class="cat-pet ${k}" data-pose="sit"><div>${SVG}</div></div>`).join('');
+  box.innerHTML = pick().map((k) => `<div class="cat-pet" data-kind="${k}" data-pose="sit"><div style="background-image:url(img/pets/${k}.webp)"></div></div>`).join('');
   document.body.appendChild(box);
   const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   cats = [...box.children].map((el, i) => ({ el, x: 0, pace: i ? 0.8 : 1.1, timer: 0 }));
@@ -86,3 +59,9 @@ function start() {
 }
 // 每次換畫面都會叫一次：該出現就出現（已經在走的不打斷），不該出現就收起來
 export function sync(on) { if (on && !box) start(); else if (!on && box) stop(); }
+
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (box && hiddenAt && Date.now() - hiddenAt > AWAY) { stop(); start(); }
+});

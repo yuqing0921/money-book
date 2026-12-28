@@ -1,9 +1,10 @@
 // 離線快取：改了檔案後把版本號加 1，使用者下次開啟就會拿到新版
-const VERSION = 'moneybook-v130';
+const VERSION = 'moneybook-v134';
 const FILES = [
   './', './index.html', './css/app.css', './css/skins.css',
   './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js', './js/version.js', './js/billing.js', './js/pdfbill.js', './js/season.js', './js/cats.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
+  './img/pets/orange.webp', './img/pets/white.webp', './img/pets/calico.webp', './img/pets/ragdoll.webp', './img/pets/maine.webp', './img/pets/forest.webp', './img/pets/shiba.webp', './img/pets/corgi.webp', './img/pets/westie.webp', './img/pets/samoyed.webp', './img/pets/husky.webp', './img/pets/fox.webp', './img/pets/snow.webp', './img/pets/barbet.webp', './img/pets/magpie.webp',
   './fonts/techo.woff2', './fonts/cute.woff2'
 ];
 
