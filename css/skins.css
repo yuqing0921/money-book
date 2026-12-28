@@ -534,27 +534,27 @@
   background: #403860;
 }
 
-/* ---------- 4-3 動物散步：在下面的選單上走來走去（只有「可愛」有；誰來、走去哪由 js/cats.js 決定） ---------- */
+/* ---------- 4-3 動物散步：在下面的選單上走來走去（三種風格都有；誰來、走去哪由 js/cats.js 決定） ---------- */
 .pet-road { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(69px + var(--safe-b)); width: 100%; max-width: 480px; height: 56px; z-index: 9; pointer-events: none; overflow: hidden; }
 .cat-pet { position: absolute; left: 0; bottom: 0; width: 64px; height: 48px; will-change: transform; }
-/* 圖橫排三格：走路、坐著、睡覺 */
-.cat-pet > div { width: 100%; height: 100%; background: 0 0 / 300% 100% no-repeat; transform-origin: 50% 100%; }
-.cat-pet[data-pose="sit"] > div { background-position-x: 50%; }
+/* 圖橫排十格：前八格是走路一圈，第九格坐著，第十格睡覺 */
+.cat-pet > div { width: 100%; height: 100%; background: 0 0 / 1000% 100% no-repeat; transform-origin: 50% 100%; }
+.cat-pet[data-pose="sit"] > div { background-position-x: 88.889%; }
 .cat-pet[data-pose="sleep"] > div { background-position-x: 100%; }
 .cat-pet.left > div { scale: -1 1; }
-.cat-pet[data-pose="walk"] > div { animation: pet-hop .34s cubic-bezier(.3, .1, .5, 1) infinite alternate; }
+.cat-pet[data-pose="walk"] > div { animation: pet-walk var(--step, .9s) steps(8) infinite; }
 .cat-pet[data-pose="sit"] > div { animation: pet-breathe 1.3s ease-in-out infinite alternate; }
 .cat-pet[data-pose="sleep"] > div { animation: pet-breathe 1.9s ease-in-out infinite alternate; }
-.cat-pet[data-pose="sleep"]::before, .cat-pet[data-pose="sleep"]::after { content: "z"; position: absolute; right: 4px; top: 3px; font: 700 10px/1 'mb-cute', sans-serif; color: var(--muted); opacity: 0; animation: pet-z 3s ease-in-out infinite; }
+.cat-pet[data-pose="sleep"]::before, .cat-pet[data-pose="sleep"]::after { content: "z"; position: absolute; right: 4px; top: 3px; font: 700 10px/1 var(--font, sans-serif); color: var(--muted); opacity: 0; animation: pet-z 3s ease-in-out infinite; }
 .cat-pet[data-pose="sleep"]::after { right: -1px; top: -3px; font-size: 8px; animation-delay: 1s; }
 .cat-pet.left[data-pose="sleep"]::before { right: auto; left: 4px; }
 .cat-pet.left[data-pose="sleep"]::after { right: auto; left: -1px; }
-@keyframes pet-hop { from { transform: translateY(0) rotate(2deg); } to { transform: translateY(-4.5px) rotate(-3deg); } }
+@keyframes pet-walk { from { background-position-x: 0; } to { background-position-x: 88.889%; } }
 @keyframes pet-breathe { from { transform: scaleY(1); } to { transform: scaleY(1.025); } }
 @keyframes pet-z { 0% { opacity: 0; transform: translateY(5px); } 40% { opacity: .9; } 100% { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .cat-pet > div, .cat-pet::before, .cat-pet::after { animation: none !important; } }
 /* 最下面多留一點空間，捲到底時動物不會擋住最後一筆 */
-:root[data-skin="cute"] .screen:has(+ .tabbar):not(.full) { padding-bottom: calc(136px + var(--safe-b)); }
+body:has(> .pet-road) .screen:has(+ .tabbar):not(.full) { padding-bottom: calc(136px + var(--safe-b)); }
 
 /* 字的對比：底色比較深的風格，主題色和漲跌紅綠要再深（深色模式是再亮）一點才看得清楚 */
 

@@ -1558,7 +1558,7 @@ function viewMe() {
         <div class="skin-pick" role="radiogroup" aria-labelledby="themeskin-l">${Object.entries(SKINS).map(([id, k]) => `<button role="radio" aria-checked="${theme.skin === id}" data-act="theme-skin" data-v="${id}"><i class="pv pv-${id}" aria-hidden="true"><b>128</b></i><span>${k.name}</span></button>`).join('')}</div></div>
       <div><div class="form-label" id="themecolor-l">主題色</div>
         <div class="swatches" role="radiogroup" aria-labelledby="themecolor-l">${Object.entries(THEMES).map(([id, c]) => `<button role="radio" aria-checked="${theme.color === id}" aria-label="${c.name}色" data-act="theme-color" data-v="${id}"><i style="background:linear-gradient(135deg, ${c.a} 0 50%, ${theme.mode === 'dark' ? c.tint : c.soft} 50% 100%)"></i></button>`).join('')}</div></div>
-      ${theme.skin === 'cute' ? `<button class="switch" role="switch" aria-checked="${theme.cats}" data-act="theme-cats"><span class="grow"><b style="font-size:14px;font-weight:500">動物散步</b><div class="small muted">貓、狗、狐狸和鳥共 15 種，每次打開隨機來兩隻</div></span><span class="knob"></span></button>` : ''}
+      <button class="switch" role="switch" aria-checked="${theme.cats}" data-act="theme-cats"><span class="grow"><b style="font-size:14px;font-weight:500">動物散步</b><div class="small muted">貓、狗、狐狸和鳥共 15 種，每次打開隨機來兩隻</div></span><span class="knob"></span></button>
       <button class="switch" role="switch" aria-checked="${theme.fx}" data-act="theme-fx"><span class="grow"><b style="font-size:14px;font-weight:500">節日和季節動畫</b><div class="small muted">打開 App 時依日期播一次，約 20 秒</div></span><span class="knob"></span></button>
       <div><div class="form-label" id="fx-l">試看</div>
         <div class="fx-try" role="group" aria-labelledby="fx-l">${Object.entries(FX.EFFECTS).map(([id, k]) => `<button class="pill" data-act="fx-play" data-v="${id}"><b>${k.name}</b><span>${k.when}</span></button>`).join('')}</div></div>
@@ -1970,7 +1970,7 @@ function render() {
   if (hp) { hp.style.scrollBehavior = 'auto'; hp.scrollLeft = (ui.stockPage || 0) * hp.clientWidth; hp.style.scrollBehavior = ''; }
   if (['/accounts', '/account', '/stocks', '/stock', '/assets'].includes(path)) G.autoPrices(() => { if (['/accounts', '/account', '/stocks', '/stock', '/assets'].includes(route().path) && !ui.sheet) render(); });
   renderSheet();
-  CATS.sync(theme.skin === 'cute' && theme.cats && !!$app.querySelector('.tabbar'));   // 動物走在下面的選單上；沒有選單的頁面（新增記帳）就收起來
+  CATS.sync(theme.cats && !!$app.querySelector('.tabbar'));   // 動物走在下面的選單上；沒有選單的頁面（新增記帳）就收起來
   if (path === '/me' || G.info().connected) G.preload();
 }
 

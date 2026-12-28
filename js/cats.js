@@ -1,13 +1,15 @@
-// 「可愛」風格：動物在下面的選單上走來走去，走一段就停下來，偶爾睡個覺。
+// 動物散步：在下面的選單上走來走去，走一段就停下來，偶爾睡個覺（暖黃、手帳、可愛都有）。
 // 六種貓、五種狗、兩種狐狸，加上五色鳥、台灣藍雀，每次打開 App 隨機來兩隻不一樣的。
-// 圖在 img/pets/：一種一張，橫排三格，依序是走路、坐著、睡覺（一格 240 × 180，臉朝右）。
+// 圖在 img/pets/：一種一張，橫排十格，前八格是走路一圈，再來是坐著、睡覺（一格 208 × 156，臉朝右）。
 // 動物只是裝飾，點不到，不會擋按鈕；手機開了「減少動態效果」時就乖乖待著不動。
-// 動作（走路的彈跳、呼吸、zz）在 css/skins.css 的「動物散步」那一段；這裡決定誰來、走去哪、什麼時候停下。
+// 動作（換走路的格子、呼吸、zz）在 css/skins.css 的「動物散步」那一段；這裡決定誰來、走去哪、什麼時候停下。
 
 const W = 64;            // 一隻的寬度（px），要跟 css 的 .cat-pet 一樣
 const SPEED = 26;        // 每秒走多少 px
 const EDGE = 14;         // 選單的左右角是圓的，不要走到最邊邊
 const AWAY = 10 * 60e3;  // App 放在背景超過 10 分鐘再打開，也算重新打開，換一批
+// 走一圈（八格）要幾秒：照腳跨的距離和走路速度算的，腳踩在地上才不會滑。腿短的、鳥，步子小，踏得比較快
+const STEP = { corgi: 0.7, westie: 0.7, barbet: 0.46, magpie: 0.46 };
 export const KINDS = [   // 名字就是圖檔名；要加一種：放圖、加在這裡、sw.js 的 FILES 也要加
   'orange', 'white', 'calico', 'ragdoll', 'maine', 'forest',      // 橘貓、白貓、三花、布偶、緬因、挪威森林
   'shiba', 'corgi', 'westie', 'samoyed', 'husky',                 // 柴犬、柯基、西高地、薩摩耶、哈士奇
@@ -52,6 +54,7 @@ function start() {
   document.body.appendChild(box);
   const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   cats = [...box.children].map((el, i) => ({ el, x: 0, pace: i ? 0.8 : 1.1, timer: 0 }));
+  cats.forEach((c) => c.el.style.setProperty('--step', `${((STEP[c.el.dataset.kind] || 0.9) / c.pace).toFixed(2)}s`));
   cats.forEach((cat, i) => {
     place(cat, EDGE + room() * (i ? 0.86 : 0.1), 0);
     if (!still) cat.timer = setTimeout(() => walk(cat), 900 + i * 2600);
