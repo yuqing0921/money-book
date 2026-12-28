@@ -4,7 +4,8 @@
 // 鳥會在整個畫面上飛，累了停在下面的選單上，或停在卡片上緣沒有字的地方；一捲動、換頁擋到字就飛走。
 // 圖在 img/pets/：一種一張，橫排十格，前八格是走路一圈，再來是坐著、睡覺（一格 208 × 156；走路是側臉朝右，往左走時整張左右翻）。
 // 鳥另外有一張「名字-fly.webp」，橫排八格，拍一次翅膀；貓另外有一張「名字-jump.webp」，橫排三格：蹲低、跳起、落下。
-// 狗、狐狸會突然衝刺（偶爾跌倒再爬起來）、原地轉圈追尾巴；貓會翻肚躺著扭。圖是「名字-play.webp」：狗和狐狸九格（跑四格、跌倒兩格、回頭、正面、背面），貓三格都是翻肚。
+// 狗、狐狸會突然衝刺（偶爾跌倒再爬起來）、原地轉圈追尾巴；貓會翻肚躺著扭。圖是「名字-play.webp」：狗和狐狸九格（跑四格、跌倒兩格、回頭、正面、背面），貓七格（翻肚三格、跑四格）。
+// 兩隻都在下面時偶爾會打鬧：滾成一團煙塵（brawl.webp，橫排四格），打完和好、認輸，或一隻追一隻；鳥是啄一下就飛走。
 // 動物只是裝飾，點不到，不會擋按鈕；手機開了「減少動態效果」時就乖乖待著不動。
 // 動作（換走路的格子、呼吸、zz）在 css/skins.css 的「動物散步」那一段；這裡決定誰來、走去哪、什麼時候停下。
 
@@ -28,7 +29,7 @@ export const KINDS = [   // 名字就是圖檔名；要加一種：放圖、加�
 ];
 
 const rnd = (a, b) => a + Math.random() * (b - a);
-let box = null, cats = [];
+let box = null, cats = [], calm = 0;   // calm＝什麼時候之後才可以再打鬧
 
 function setPose(cat, pose) { cat.el.dataset.pose = pose; }
 function place(cat, x, sec, y = 0) {   // y＝離地多高
@@ -57,6 +58,7 @@ function rest(cat) {
   cat.timer = setTimeout(() => next(cat), (nap ? rnd(9, 16) : cat.y ? (cat.goal > 0 || (cat.goal < 0 && cat.moves > 1) ? rnd(0.5, 1.2) : rnd(2.5, 5)) : rnd(2, 5) * still) * 1000);
 }
 function next(cat) {
+  if (!cat.y && tease(cat)) return;
   if (cat.bird) { if (cat.y || Math.random() < cat.bird.fly) fly(cat); else walk(cat); return; }
   if (cat.y && cat.goal > 0) {   // 往最上面跳：還有更高的就繼續，沒有就是到了，坐一會
     const up = perch(cat, 1);
@@ -108,6 +110,66 @@ function spin(cat) {
   if (!box) return;
   setPose(cat, 'spin');
   cat.timer = setTimeout(() => { if (Math.random() < 0.25) flop(cat); else rest(cat); }, (2 + Math.floor(Math.random() * 3)) * 640);   // 一圈 0.64 秒，要跟 css 的 pet-spin 一樣
+}
+/* ---- 兩隻打鬧 ---- */
+const GAP = 46;   // 面對面時兩隻離多遠
+function run(cat, to, then, v = 150) {   // 在下面跑（鳥用走的）到 to，到了做 then
+  const sec = Math.max(0.05, Math.abs(to - cat.x) / v);
+  cat.el.classList.toggle('left', to < cat.x); setPose(cat, cat.bird ? 'walk' : 'dash'); void cat.el.offsetWidth;
+  place(cat, to, sec);
+  cat.timer = setTimeout(then, sec * 1000);
+}
+// 剛好兩隻都在下面、另一隻閒著，偶爾就去鬧牠。有鬧成就回傳 true
+function tease(a) {
+  const b = cats.find((c) => c !== a), now = Date.now();
+  if (!b || now < calm || Math.random() > (a.bird ? 0.45 : 0.22) || b.y || b.air || b.anim || !['sit', 'sleep', 'belly'].includes(b.el.dataset.pose)) return false;
+  let s = a.x < b.x ? -1 : 1;                                  // 從哪一邊靠過去；那邊沒位置就換邊
+  if (b.x + s * GAP < EDGE || b.x + s * GAP > EDGE + room()) s = -s;
+  const to = b.x + s * GAP, face = (c, left) => c.el.classList.toggle('left', left);
+  if (a.bird && Math.abs(to - a.x) > 240) return false;        // 鳥走過去太遠就算了
+  calm = now + rnd(45, 80) * 1000;
+  clearTimeout(b.timer); setPose(b, 'sit');
+  run(a, to, () => {
+    if (!box) return;
+    face(a, s > 0); face(b, s < 0);
+    if (a.bird) {                                              // 鳥：啄兩下就飛走，被啄的嚇一跳
+      setPose(a, 'peck');
+      b.timer = setTimeout(() => startle(b), 380);
+      a.timer = setTimeout(() => fly(a), 900);
+    } else if (b.bird) { rest(a); fly(b); }                    // 去鬧鳥：鳥直接飛走
+    else brawl(a, b);
+  }, a.bird ? 60 : 150);
+  return true;
+}
+function startle(cat) {
+  if (cat.bird) return fly(cat);
+  const at = (y, r) => ({ transform: `translate(${cat.x}px, ${-y}px) rotate(${r}deg)` });
+  cat.anim = cat.el.animate([at(0, 0), at(16, -5), at(0, 0), at(6, 3), at(0, 0)], { duration: 520, easing: 'ease-out' });
+  cat.anim.onfinish = () => { cat.anim = null; if (box) rest(cat); };
+}
+// 滾成一團，兩秒多後散開
+function brawl(a, b) {
+  const mid = Math.min(EDGE + room() - 32, Math.max(EDGE + 32, (a.x + b.x) / 2)), [l, r] = a.x < b.x ? [a, b] : [b, a], fog = document.createElement('div');
+  fog.className = 'pet-brawl'; fog.style.left = `${mid + W / 2 - 50}px`;
+  box.appendChild(fog);
+  [l, r].forEach((c, i) => { setPose(c, 'brawl'); place(c, mid + (i ? 32 : -32), 0.15); });
+  let n = 0; const sec = rnd(2, 2.8);
+  const flip = () => { [l, r].forEach((c, i) => c.el.classList.toggle('left', (n + i) % 2 === 0)); n++; b.timer = setTimeout(flip, 420); };   // 一下露出頭、一下露出尾巴
+  flip();
+  a.timer = setTimeout(() => {
+    if (!box) return;
+    clearTimeout(b.timer); fog.classList.add('gone'); setTimeout(() => fog.remove(), 350);
+    const luck = Math.random(), win = Math.random() < 0.5 ? l : r, lose = win === l ? r : l;
+    l.el.classList.remove('left'); r.el.classList.add('left');
+    if (luck < 0.35) [l, r].forEach((c) => { setPose(c, 'love'); c.timer = setTimeout(() => rest(c), rnd(2.2, 3.4) * 1000); });   // 和好，冒愛心
+    else if (luck < 0.65) { if (lose.dog) flop(lose); else belly(lose); rest(win); }   // 一隻認輸：狗趴著冒星星，貓翻肚
+    else {                                                     // 一隻跑、一隻追：往比較空的那邊跑
+      const right = mid - EDGE < room() / 2, first = right ? r : l, then = right ? l : r, end = right ? EDGE + room() : EDGE;
+      run(first, end, () => rest(first), 165);
+      setPose(then, 'sit');
+      then.timer = setTimeout(() => run(then, end + (right ? -1 : 1) * (W + 4), () => rest(then), 165), 260);
+    }
+  }, sec * 1000);
 }
 function belly(cat) {
   if (!box) return;
@@ -256,7 +318,7 @@ function start() {
   box = document.createElement('div');
   box.className = 'pet-road'; box.setAttribute('aria-hidden', 'true');
   box.innerHTML = pick().map((k) => `<div class="cat-pet" data-kind="${k}" data-pose="sit"><div style="background-image:url(img/pets/${k}.webp)"></div>${BIRDS[k] ? `<div class="fly" style="background-image:url(img/pets/${k}-fly.webp)"></div>` : ''}${CATS6.includes(k) ? `<div class="jump" style="background-image:url(img/pets/${k}-jump.webp)"></div>` : ''}${BIRDS[k] ? '' : `<div class="play" style="background-image:url(img/pets/${k}-play.webp)"></div>`}</div>`).join('');
-  document.body.appendChild(box);
+  document.body.appendChild(box); calm = Date.now() + 12e3;
   const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   cats = [...box.children].map((el, i) => { const kind = el.dataset.kind, bird = BIRDS[kind]; return { el, kind, bird, x: 0, y: 0, pace: (i ? 0.8 : 1.1) * (bird ? bird.slow : 1), timer: 0, anim: null, air: false, moves: 0, goal: 0, jumps: CATS6.includes(kind), dog: DOGS.includes(kind) }; });
   cats.forEach((c) => c.el.style.setProperty('--step', `${((STEP[c.kind] || 0.9) / c.pace).toFixed(2)}s`));

@@ -570,12 +570,13 @@
 .cat-pet[data-pose="crouch"] > .jump { background-position-x: 0; }
 .cat-pet[data-pose="leap"] > .jump { background-position-x: 50%; }
 .cat-pet[data-pose="drop"] > .jump { background-position-x: 100%; }
-/* 狗、狐狸：衝刺、跌倒、轉圈（橫排九格）；貓：翻肚（橫排三格） */
+/* 狗、狐狸：衝刺、跌倒、轉圈（橫排九格）；貓：翻肚、跑（橫排七格） */
 .cat-pet > .play { position: absolute; inset: 0; background-size: 900% 100%; visibility: hidden; }
-.cat-pet:has(> .jump) > .play { background-size: 300% 100%; }
-.cat-pet:is([data-pose="dash"], [data-pose="trip"], [data-pose="flop"], [data-pose="spin"], [data-pose="belly"]) > div { visibility: hidden; }
-.cat-pet:is([data-pose="dash"], [data-pose="trip"], [data-pose="flop"], [data-pose="spin"], [data-pose="belly"]) > .play { visibility: visible; animation: none; }
+.cat-pet:has(> .jump) > .play { background-size: 700% 100%; }
+.cat-pet:is([data-pose="dash"], [data-pose="trip"], [data-pose="flop"], [data-pose="spin"], [data-pose="belly"], [data-pose="brawl"]) > div { visibility: hidden; }
+.cat-pet:is([data-pose="dash"], [data-pose="trip"], [data-pose="flop"], [data-pose="spin"], [data-pose="belly"], [data-pose="brawl"]) > .play { visibility: visible; animation: none; }
 .cat-pet[data-pose="dash"] > .play { animation: pet-dash .34s steps(4) infinite; }
+.cat-pet:has(> .jump)[data-pose="dash"] > .play { animation-name: pet-dash-cat; }
 .cat-pet[data-pose="trip"] > .play { background-position-x: 12.5%; }
 .cat-pet[data-pose="flop"] > .play { animation: pet-flop .5s steps(2) infinite, pet-squash .3s ease-out; }
 .cat-pet[data-pose="spin"] > .play { animation: pet-spin .64s step-end infinite; }
@@ -586,7 +587,22 @@
 @keyframes pet-flop { from { background-position-x: 50%; } to { background-position-x: 75%; } }
 @keyframes pet-squash { 0% { transform: scale(1.12, .8); } 60% { transform: scale(.97, 1.05); } 100% { transform: none; } }
 @keyframes pet-spin { 0% { background-position-x: 75%; scale: 1 1; } 25% { background-position-x: 87.5%; scale: 1 1; } 50% { background-position-x: 75%; scale: -1 1; } 75% { background-position-x: 100%; scale: 1 1; } }
-@keyframes pet-belly { 0%, 50% { background-position-x: 0; } 25%, 62% { background-position-x: 50%; } 75% { background-position-x: 100%; } }
+@keyframes pet-belly { 0%, 50% { background-position-x: 0; } 25%, 62% { background-position-x: 16.667%; } 75% { background-position-x: 33.333%; } }
+@keyframes pet-dash-cat { from { background-position-x: 50%; } to { background-position-x: 116.667%; } }
+/* 兩隻打鬧：滾成一團煙塵，頭和尾巴從兩邊露出來；和好時冒愛心；鳥啄人時身體往前點 */
+.pet-brawl { position: absolute; bottom: -3px; width: 100px; height: 72px; background: url(../img/pets/brawl.webp) 0 0 / 400% 100% no-repeat; animation: pet-brawl .52s steps(4) infinite, pet-roll .7s ease-in-out infinite alternate; }
+.pet-brawl.gone { animation: pet-puff .35s ease-out forwards; }
+.cat-pet[data-pose="brawl"] > .play { animation: pet-dash .28s steps(4) infinite, pet-shake .16s linear infinite alternate; }
+.cat-pet:has(> .jump)[data-pose="brawl"] > .play { animation-name: pet-dash-cat, pet-shake; }
+.cat-pet[data-pose="love"] > div { background-position-x: 88.889%; animation: pet-breathe .5s ease-in-out infinite alternate; }
+.cat-pet[data-pose="love"]::before { content: "♥\FE0E"; position: absolute; right: 4px; top: -4px; font: 700 13px/1 sans-serif; color: #FF8F8A; animation: pet-z 1.4s ease-in-out infinite; }
+.cat-pet.left[data-pose="love"]::before { right: auto; left: 4px; }
+.cat-pet[data-pose="peck"] > div { animation: pet-peck .38s ease-in-out 2; }
+@keyframes pet-brawl { from { background-position-x: 0; } to { background-position-x: 133.333%; } }
+@keyframes pet-roll { from { transform: translateX(-7px) rotate(-5deg); } to { transform: translateX(7px) rotate(5deg) scale(1.05); } }
+@keyframes pet-puff { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(1.35); } }
+@keyframes pet-shake { from { transform: translateY(0) rotate(-7deg); } to { transform: translateY(-5px) rotate(7deg); } }
+@keyframes pet-peck { 0%, 100% { transform: none; } 50% { transform: translateX(6px) rotate(26deg); } }
 @keyframes pet-wiggle { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
 @keyframes pet-dust { 0% { opacity: .5; transform: none; } 100% { opacity: 0; transform: translateY(-4px) scale(1.4); } }
 @keyframes pet-fly { from { background-position-x: 0; } to { background-position-x: 114.286%; } }
