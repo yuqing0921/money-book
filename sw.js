@@ -1,10 +1,10 @@
 // 離線快取：改了檔案後把版本號加 1，使用者下次開啟就會拿到新版
-const VERSION = 'moneybook-v129';
+const VERSION = 'moneybook-v130';
 const FILES = [
   './', './index.html', './css/app.css', './css/skins.css',
-  './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js', './js/version.js', './js/billing.js', './js/pdfbill.js', './js/season.js',
+  './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/config.js', './js/version.js', './js/billing.js', './js/pdfbill.js', './js/season.js', './js/cats.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
-  './fonts/passbook.woff2', './fonts/passbook-bold.woff2', './fonts/receipt.woff2', './fonts/calendar.woff2', './fonts/techo.woff2', './fonts/calc.woff2', './fonts/lcd.woff2', './fonts/cute.woff2'
+  './fonts/techo.woff2', './fonts/cute.woff2'
 ];
 
 // 裝新版：整套檔案一次抓齊放進新的快取（cache: 'reload' = 不吃瀏覽器的舊暫存），全部成功才算數

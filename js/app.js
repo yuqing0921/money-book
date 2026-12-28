@@ -5,6 +5,7 @@ import * as G from './gsync.js';
 import * as B from './billing.js';
 import { APP_VERSION } from './version.js';
 import * as FX from './season.js';
+import * as CATS from './cats.js';
 
 const $app = document.getElementById('app');
 const $sheet = document.getElementById('sheet');
@@ -226,7 +227,7 @@ function viewHome() {
     const title = nav
       ? `<div class="daynav"><button class="iconbtn ghost" data-act="day-nav" data-d="-1" aria-label="前一天">${icon('M15 6l-6 6 6 6', 18, 2)}</button><h2 aria-live="polite">${dl.head}・${dl.week}</h2><button class="iconbtn ghost" data-act="day-nav" data-d="1" aria-label="後一天">${icon('M9 6l6 6-6 6', 18, 2)}</button></div>`
       : `<h2>${dl.head}・${dl.week}</h2>`;
-    return `<div class="section-head ${nav ? 'has-nav' : ''}" data-dd="${Number(dt.slice(8))}">${title}<span class="small muted day-totals">${dayTotals || (rows.length ? '' : '沒有紀錄')}</span></div>`;
+    return `<div class="section-head ${nav ? 'has-nav' : ''}">${title}<span class="small muted day-totals">${dayTotals || (rows.length ? '' : '沒有紀錄')}</span></div>`;
   };
   // 選了某一天：那天的標題固定在日曆下面，清單只放那天的紀錄；看整個月：每天各自一個標題，跟著捲
   const dayHead = ui.day ? headOf(ui.day, days[ui.day] || [], true) : '';
@@ -576,11 +577,7 @@ function saveForm(again = false) {
 // 暖黃＝原本的樣子，不會套用 skins.css 的任何風格
 const SKINS = {
   warm: { name: '暖黃', bg: ['#F3E9D2', '#151210'] },
-  passbook: { name: '存摺', bg: ['#E1EDDB', '#101813'] },
-  receipt: { name: '發票', bg: ['#DAD9D4', '#111111'] },
-  calendar: { name: '日曆', bg: ['#F7F4F1', '#171313'] },
   techo: { name: '手帳', bg: ['#F5F5F1', '#17181C'] },
-  calc: { name: '計算機', bg: ['#CFD1CD', '#15171A'] },
   cute: { name: '可愛', bg: ['#FFEFF3', '#20181D'] }
 };
 // 每個主題色四個值：主色、較深、很淺的底、深色底上用的亮色
@@ -594,7 +591,7 @@ const THEMES = {
   warm: { name: '暖橘', a: '#CE5224', dark: '#A03C17', soft: '#FCE8DF', tint: '#F7A583', text: '#AE3F16' },
   gray: { name: '黑', a: '#3A3F45', dark: '#23272B', soft: '#E9EBEC', tint: '#C5CAD0' }
 };
-const theme = (() => { try { const t = JSON.parse(localStorage.getItem('moneybook.theme') || '{}'); return { mode: t.mode === 'dark' ? 'dark' : 'light', color: THEMES[t.color] ? t.color : 'green', skin: SKINS[t.skin] ? t.skin : 'warm', fx: t.fx !== false }; } catch (e) { return { mode: 'light', color: 'green', skin: 'warm', fx: true }; } })();
+const theme = (() => { try { const t = JSON.parse(localStorage.getItem('moneybook.theme') || '{}'); return { mode: t.mode === 'dark' ? 'dark' : 'light', color: THEMES[t.color] ? t.color : 'green', skin: SKINS[t.skin] ? t.skin : 'warm', fx: t.fx !== false, cats: t.cats !== false }; } catch (e) { return { mode: 'light', color: 'green', skin: 'warm', fx: true, cats: true }; } })();
 const hexMix = (x, y, t) => { const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); const a = p(x), b = p(y); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
 // 圓餅圖和排行用的色階：同一個色相由深到淺，最後兩個是中性灰（給排在很後面的分類）
 let PALETTE = [];
@@ -743,7 +740,7 @@ function barCard({ list, value, r, all, word, total, daysSoFar }) {
 function dayGroups(list) {
   const days = {};
   list.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0)).forEach((t) => { (days[t.date] = days[t.date] || []).push(t); });
-  return Object.keys(days).sort().reverse().map((dt) => { const dl = dayLabel(dt); return `<section><div class="section-head" data-dd="${Number(dt.slice(8))}"><h2>${dl.head}・${dl.week}</h2></div><div class="card">${days[dt].map(txRow).join('')}</div></section>`; }).join('');
+  return Object.keys(days).sort().reverse().map((dt) => { const dl = dayLabel(dt); return `<section><div class="section-head"><h2>${dl.head}・${dl.week}</h2></div><div class="card">${days[dt].map(txRow).join('')}</div></section>`; }).join('');
 }
 
 // ---------------- 統計：某個分類的明細 ----------------
@@ -809,7 +806,7 @@ function viewProjects(id) {
       ${segs.length ? `<section class="card" style="padding:8px 16px"><h2 style="font-size:14px;margin:8px 0 4px">花在哪裡</h2>
         ${segs.map((s) => `<div class="rank"><div class="row" style="gap:10px"><span class="sw" style="background:${s.color}"></span><span class="grow" style="font-size:14px;font-weight:500">${esc(s.name)}</span><span class="small muted" style="width:40px;text-align:right">${Math.round(s.v / total * 100)}%</span><b style="width:96px;text-align:right;font-size:14px;white-space:nowrap">NT$ ${fmt(s.v)}</b></div><div class="track"><i style="width:${Math.round(s.v / segs[0].v * 100)}%;background:${s.color}"></i></div></div>`).join('')}
       </section>` : ''}
-      ${Object.keys(days).sort().reverse().map((dt) => { const dl = dayLabel(dt); return `<section><div class="section-head" data-dd="${Number(dt.slice(8))}"><h2>${dl.head}・${dl.week}</h2></div><div class="card">${days[dt].map(txRow).join('')}</div></section>`; }).join('') || `<div class="empty">這個專案還沒有紀錄。<br>記帳時點「專案」選「${esc(p.name)}」就會出現在這裡。</div>`}
+      ${Object.keys(days).sort().reverse().map((dt) => { const dl = dayLabel(dt); return `<section><div class="section-head"><h2>${dl.head}・${dl.week}</h2></div><div class="card">${days[dt].map(txRow).join('')}</div></section>`; }).join('') || `<div class="empty">這個專案還沒有紀錄。<br>記帳時點「專案」選「${esc(p.name)}」就會出現在這裡。</div>`}
     </main>${tabbar('me')}`;
   }
   const rows = (db.projects || []).map((pr) => {
@@ -1561,6 +1558,7 @@ function viewMe() {
         <div class="skin-pick" role="radiogroup" aria-labelledby="themeskin-l">${Object.entries(SKINS).map(([id, k]) => `<button role="radio" aria-checked="${theme.skin === id}" data-act="theme-skin" data-v="${id}"><i class="pv pv-${id}" aria-hidden="true"><b>128</b></i><span>${k.name}</span></button>`).join('')}</div></div>
       <div><div class="form-label" id="themecolor-l">主題色</div>
         <div class="swatches" role="radiogroup" aria-labelledby="themecolor-l">${Object.entries(THEMES).map(([id, c]) => `<button role="radio" aria-checked="${theme.color === id}" aria-label="${c.name}色" data-act="theme-color" data-v="${id}"><i style="background:linear-gradient(135deg, ${c.a} 0 50%, ${theme.mode === 'dark' ? c.tint : c.soft} 50% 100%)"></i></button>`).join('')}</div></div>
+      ${theme.skin === 'cute' ? `<button class="switch" role="switch" aria-checked="${theme.cats}" data-act="theme-cats"><span class="grow"><b style="font-size:14px;font-weight:500">貓貓散步</b><div class="small muted">兩隻貓在下面的選單上走來走去</div></span><span class="knob"></span></button>` : ''}
       <button class="switch" role="switch" aria-checked="${theme.fx}" data-act="theme-fx"><span class="grow"><b style="font-size:14px;font-weight:500">節日和季節動畫</b><div class="small muted">打開 App 時依日期播一次，約 20 秒</div></span><span class="knob"></span></button>
       <div><div class="form-label" id="fx-l">試看</div>
         <div class="fx-try" role="group" aria-labelledby="fx-l">${Object.entries(FX.EFFECTS).map(([id, k]) => `<button class="pill" data-act="fx-play" data-v="${id}"><b>${k.name}</b><span>${k.when}</span></button>`).join('')}</div></div>
@@ -1972,6 +1970,7 @@ function render() {
   if (hp) { hp.style.scrollBehavior = 'auto'; hp.scrollLeft = (ui.stockPage || 0) * hp.clientWidth; hp.style.scrollBehavior = ''; }
   if (['/accounts', '/account', '/stocks', '/stock', '/assets'].includes(path)) G.autoPrices(() => { if (['/accounts', '/account', '/stocks', '/stock', '/assets'].includes(route().path) && !ui.sheet) render(); });
   renderSheet();
+  CATS.sync(theme.skin === 'cute' && theme.cats && !!$app.querySelector('.tabbar'));   // 貓貓走在下面的選單上；沒有選單的頁面（新增記帳）就收起來
   if (path === '/me' || G.info().connected) G.preload();
 }
 
@@ -2207,6 +2206,7 @@ document.addEventListener('click', (ev) => {
     'theme-mode'() { theme.mode = el.dataset.v; applyTheme(); render(); },
     'theme-skin'() { theme.skin = el.dataset.v; applyTheme(); render(); },
     'theme-fx'() { theme.fx = !theme.fx; applyTheme(); if (!theme.fx) FX.stop(); render(); },
+    'theme-cats'() { theme.cats = !theme.cats; applyTheme(); render(); },
     'fx-play'() { FX.play(el.dataset.v); },
     'theme-color'() { theme.color = el.dataset.v; applyTheme(); render(); },
     'nw-toggle'() { ui.nwOpen = !ui.nwOpen; render(); },

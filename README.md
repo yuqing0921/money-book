@@ -110,8 +110,9 @@ python3 -m http.server 8000
 ```
 index.html            入口
 css/app.css           樣式
+js/cats.js            「可愛」風格裡走來走去的貓
 js/season.js          節日和季節動畫（下雪、鞭炮、櫻花、楓葉）和日期範圍
-css/skins.css         外觀風格（存摺、發票、日曆、手帳、計算機、可愛）；暖黃不受影響
+css/skins.css         外觀風格（手帳、可愛）；暖黃不受影響
 fonts/                風格用的英數字字體（授權見 fonts/LICENSE.txt）
 js/app.js             畫面與操作
 js/store.js           資料（localStorage）、帳戶餘額計算

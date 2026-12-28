@@ -1,27 +1,11 @@
 這個資料夾的字體都是 SIL Open Font License 1.1 授權。只保留英數字和常用符號，並改了檔名。
 These fonts are subsets (modified versions) of the following fonts, licensed under the SIL Open Font License 1.1.
 
-passbook, passbook-bold.woff2 — courier-prime
-Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime).
-
-receipt.woff2 — vt323
-Copyright 2011, The VT323 Project Authors (peter.hull@oikoi.com)
-
-calendar.woff2 — oswald
-Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)
-
 techo.woff2 — patrick-hand
 Copyright (c) 2010-2012 Patrick Wagesreiter (mail@patrickwagesreiter.at)
 
-calc.woff2 — share-tech-mono
-Copyright (c) 2012, Carrois Type Design, Ralph du Carrois (post@carrois.com www.carrois.com), with Reserved Font Name 'Share'
-
 cute.woff2 — fredoka
 Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
-
-lcd.woff2 — DSEG7 Classic
-Copyright (c) 2017, keshikan (http://www.keshikan.net),
-with Reserved Font Name "DSEG".
 
 ------------------------------------------------------------
 
