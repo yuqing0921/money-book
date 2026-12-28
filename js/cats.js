@@ -1,6 +1,6 @@
 // 動物散步：在下面的選單上走來走去，走一段就停下來，偶爾睡個覺（暖黃、手帳、可愛都有）。
 // 六種貓、五種狗、兩種狐狸，加上五種鳥，每次打開 App 隨機來兩隻不一樣的。
-// 貓偶爾會跳到卡片上緣，待一下再跳下來。
+// 貓偶爾會跳到卡片上緣，待一下再跳下來；有時候一張一張往上跳到最上面那張，坐一會再一路跳下來。
 // 鳥會在整個畫面上飛，累了停在下面的選單上，或停在卡片上緣沒有字的地方；一捲動、換頁擋到字就飛走。
 // 圖在 img/pets/：一種一張，橫排十格，前八格是走路一圈，再來是坐著、睡覺（一格 208 × 156；走路是側臉朝右，往左走時整張左右翻）。
 // 鳥另外有一張「名字-fly.webp」，橫排八格，拍一次翅膀；貓另外有一張「名字-jump.webp」，橫排三格：蹲低、跳起、落下。
@@ -51,26 +51,35 @@ function rest(cat) {
   if (!box) return;
   const nap = !cat.y && Math.random() < 0.3, still = cat.kind === 'heron' ? 2 : 1;   // 停在高的地方不睡覺，待一下就走
   setPose(cat, nap ? 'sleep' : 'sit');
-  cat.timer = setTimeout(() => next(cat), (nap ? rnd(9, 16) : cat.y ? rnd(2.5, 5) : rnd(3, 7) * still) * 1000);
+  cat.timer = setTimeout(() => next(cat), (nap ? rnd(9, 16) : cat.y ? (cat.goal > 0 || (cat.goal < 0 && cat.moves > 1) ? rnd(0.5, 1.2) : rnd(2.5, 5)) : rnd(3, 7) * still) * 1000);
 }
 function next(cat) {
   if (cat.bird) { if (cat.y || Math.random() < cat.bird.fly) fly(cat); else walk(cat); return; }
+  if (cat.y && cat.goal > 0) {   // 往最上面跳：還有更高的就繼續，沒有就是到了，坐一會
+    const up = perch(cat, 1);
+    if (up) return jump(cat, up);
+    cat.goal = -1; cat.timer = setTimeout(() => next(cat), rnd(3, 6) * 1000); return;
+  }
+  if (cat.y && cat.goal < 0) {   // 到過最上面了：先走幾步也可以，再一張一張跳下來
+    if (!cat.moves++ && Math.random() < 0.5 && stroll(cat)) return;
+    return jump(cat, perch(cat, -1));
+  }
   if (cat.y) { if (cat.moves++ || Math.random() > 0.4 || !stroll(cat)) jump(cat, cat.moves < 2 && Math.random() < 0.25 ? perch(cat) : null); return; }   // 在上面頂多再走一段或換一張卡片，就下來
-  cat.moves = 0;
-  const spot = cat.jumps && Math.random() < 0.4 && perch(cat);
+  cat.moves = 0; cat.goal = cat.jumps && Math.random() < 0.5 ? 1 : 0;   // 要跳的話，一半機會一路跳到最上面
+  const spot = cat.jumps && Math.random() < 0.4 && perch(cat, cat.goal);
   if (spot) jump(cat, spot); else walk(cat);
 }
 // 現在真的在哪（走到一半時，cat.x 記的是要走去的地方）
 const here = (cat) => { const m = new DOMMatrixReadOnly(getComputedStyle(cat.el).transform); return [m.e, Math.max(0, -m.f)]; };
 
 /* ---- 找地方停（鳥和貓共用） ---- */
-// 畫面上有字、圖示、按鈕的地方（停下來時要避開；固定在上面的區塊會蓋住動物，也避開）
+// 畫面上有字、圖示、按鈕的地方（停下來時要避開）
 function busy() {
   const out = [], root = document.querySelector('.screen'); if (!root) return out;
   const add = (r) => { if (r.width && r.height && r.bottom > 0 && r.top < innerHeight) out.push(r); };
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), range = document.createRange();
   while (w.nextNode()) if (w.currentNode.data.trim()) { range.selectNodeContents(w.currentNode); [...range.getClientRects()].forEach(add); }
-  root.querySelectorAll('button, input, select, textarea, svg, img, .sticky').forEach((e) => add(e.getBoundingClientRect()));
+  root.querySelectorAll('button, input, select, textarea, svg, img').forEach((e) => add(e.getBoundingClientRect()));
   return out;
 }
 const free = (x, y, list = busy()) => {   // 站在這裡會不會擋到東西（x、y 跟 place() 一樣的算法）
@@ -78,26 +87,33 @@ const free = (x, y, list = busy()) => {   // 站在這裡會不會擋到東西�
   return !list.some((r) => r.left < l + W - 2 && r.right > l + 2 && r.top < t + H && r.bottom > t + 2);
 };
 const CARDS = '.screen .card, .screen .hero, .screen .donut-card, .screen .bar-card';
+const notch = () => parseFloat(getComputedStyle(box).scrollMarginTop) || 0;   // iPhone 上面狀態列、瀏海的高度，不要站進去
+// 這張卡片在 x 這個位置的上緣看得到嗎（可能滑到畫面外，或捲到上面固定的區塊後面）
+const shown = (c, r, x) => { const e = document.elementFromPoint(box.getBoundingClientRect().left + x + W / 2, r.top + 4); return !!e && c.contains(e); };
 // 腳下還有沒有卡片（捲動、換頁後卡片會跑掉），又沒有擋到字
 const stands = (x, y) => {
   const b = box.getBoundingClientRect();
-  return [...document.querySelectorAll(CARDS)].some((c) => { const r = c.getBoundingClientRect(); return Math.abs(b.bottom - r.top - y) < 3 && r.left < b.left + x + 20 && r.right > b.left + x + W - 20; }) && free(x, y);
+  return [...document.querySelectorAll(CARDS)].some((c) => { const r = c.getBoundingClientRect(); return Math.abs(b.bottom - r.top - y) < 3 && r.left < b.left + x + 20 && r.right > b.left + x + W - 20 && shown(c, r, x); }) && free(x, y);
 };
 // 找一張卡片的上緣停；找不到空的就回傳 null（改停在下面的選單上）
-function perch(cat) {
-  const b = box.getBoundingClientRect(), list = busy(), spots = [], low = cat.jumps ? 30 : H * 2.5, high = cat.jumps ? 360 : 1e4;   // 貓跳不了太高
+// 貓：way 是 1 只找比較高的、-1 只找比較低的。一次跳不了太高，真的沒有近的才一口氣跳上去
+function perch(cat, way = 0) {
+  const b = box.getBoundingClientRect(), list = busy(), spots = [], roof = notch(), [x0, y0] = cat.jumps ? here(cat) : [cat.x, 0];
   document.querySelectorAll(CARDS).forEach((c) => {
-    const r = c.getBoundingClientRect(), y = b.bottom - r.top;
-    if (r.top < H + 24 || y < low || y > high) return;
+    const r = c.getBoundingClientRect(), y = b.bottom - r.top, up = y - y0;
+    if (r.top - H < roof || y < (cat.jumps ? 30 : H * 2.5) || (way && up * way < 20) || (cat.jumps && Math.abs(up) > 760)) return;
     const lo = Math.max(EDGE, r.left - b.left), hi = Math.min(EDGE + room(), r.right - b.left - W);
     if (hi < lo) return;   // 左右滑的卡片，有些在畫面外面
-    for (let i = 0; i < 12; i++) {
-      const x = rnd(lo, hi);
-      const d = Math.abs(x - cat.x);
-      if (d > (cat.jumps ? 24 : 50) && (!cat.jumps || d < 220) && free(x, y, list) && !cats.some((o) => o !== cat && o.y && Math.abs(o.x - x) < W && Math.abs(o.y - y) < H)) { spots.push([x, y]); break; }
+    for (let i = 0; i < 16; i++) {
+      const x = rnd(lo, hi), d = Math.abs(x - x0);
+      if (d > (cat.jumps ? 24 : 50) && (!cat.jumps || d < 280) && free(x, y, list) && shown(c, r, x) && !cats.some((o) => o !== cat && o.y && Math.abs(o.x - x) < W && Math.abs(o.y - y) < H)) { spots.push([x, y, Math.abs(up)]); break; }
     }
   });
-  return spots.length ? spots[Math.floor(Math.random() * spots.length)] : null;
+  if (!cat.jumps && spots.length && Math.random() < 0.4) return spots.sort((p, q) => q[1] - p[1])[0];   // 鳥喜歡停最上面
+  if (!cat.jumps) return spots.length ? spots[Math.floor(Math.random() * spots.length)] : null;
+  const near = spots.filter((s) => s[2] <= 330);
+  if (near.length) return near[Math.floor(Math.random() * near.length)];
+  return way && spots.length ? spots.sort((p, q) => p[2] - q[2])[0] : null;
 }
 function ground(cat) {
   const other = cats.find((c) => c !== cat); let x, n = 0;
@@ -123,6 +139,7 @@ function stroll(cat) {
 function jump(cat, spot) {
   if (!box) return;
   clearTimeout(cat.timer);
+  if (!spot) cat.goal = 0;
   const [x0, y0] = here(cat), other = cats.find((c) => c !== cat); let [x1, y1] = spot || [0, 0], n = 0;
   if (!spot) do { x1 = Math.min(EDGE + room(), Math.max(EDGE, x0 + (Math.random() < 0.5 ? -1 : 1) * rnd(40, 130))); n++; } while (n < 20 && (Math.abs(x1 - x0) < 30 || (other && !other.y && Math.abs(x1 - other.x) < W)));
   const s = x1 < x0 ? -1 : 1, G = 1700, top = Math.max(y0, y1) + 22, up = Math.sqrt(2 * (top - y0) / G), all = up + Math.sqrt(2 * (top - y1) / G), F = [];
@@ -152,8 +169,7 @@ function jump(cat, spot) {
 function fly(cat, home) {
   if (!box) return;
   clearTimeout(cat.timer); cat.air = true;
-  const head = document.querySelector('.screen .sticky'), roof = Math.max(56, head ? head.getBoundingClientRect().bottom : 0);   // 固定在上面的區塊會蓋住鳥，飛在它下面就好
-  const max = room(), top = Math.max(H * 2, box.getBoundingClientRect().bottom - H - roof), path = [];
+  const max = room(), top = Math.max(H * 2, box.getBoundingClientRect().bottom - H - notch() - 8), path = [];
   cat.top = top;
   let x = cat.x;
   for (let i = home ? 0 : Math.floor(rnd(1, 4)); i > 0; i--) {
@@ -197,7 +213,7 @@ function start() {
   box.innerHTML = pick().map((k) => `<div class="cat-pet" data-kind="${k}" data-pose="sit"><div style="background-image:url(img/pets/${k}.webp)"></div>${BIRDS[k] ? `<div class="fly" style="background-image:url(img/pets/${k}-fly.webp)"></div>` : ''}${CATS6.includes(k) ? `<div class="jump" style="background-image:url(img/pets/${k}-jump.webp)"></div>` : ''}</div>`).join('');
   document.body.appendChild(box);
   const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  cats = [...box.children].map((el, i) => { const kind = el.dataset.kind, bird = BIRDS[kind]; return { el, kind, bird, x: 0, y: 0, pace: (i ? 0.8 : 1.1) * (bird ? bird.slow : 1), timer: 0, anim: null, air: false, moves: 0, jumps: CATS6.includes(kind) }; });
+  cats = [...box.children].map((el, i) => { const kind = el.dataset.kind, bird = BIRDS[kind]; return { el, kind, bird, x: 0, y: 0, pace: (i ? 0.8 : 1.1) * (bird ? bird.slow : 1), timer: 0, anim: null, air: false, moves: 0, goal: 0, jumps: CATS6.includes(kind) }; });
   cats.forEach((c) => c.el.style.setProperty('--step', `${((STEP[c.kind] || 0.9) / c.pace).toFixed(2)}s`));
   cats.forEach((cat, i) => {
     place(cat, EDGE + room() * (i ? 0.86 : 0.1), 0);
