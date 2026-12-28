@@ -577,7 +577,7 @@ function saveForm(again = false) {
 // 暖黃＝原本的樣子，不會套用 skins.css 的任何風格
 const SKINS = {
   warm: { name: '暖黃', bg: ['#F3E9D2', '#151210'] },
-  techo: { name: '手帳', bg: ['#F5F5F1', '#17181C'] },
+  techo: { name: '手帳', bg: ['#FAEBC0', '#1C1811'] },
   cute: { name: '可愛', bg: ['#FFEFF3', '#20181D'] }
 };
 // 每個主題色四個值：主色、較深、很淺的底、深色底上用的亮色
@@ -997,7 +997,7 @@ function netWorthCard(open = ui.nwOpen) {
   const zero = lo < 0 && hi > 0 ? `<line x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#C9CDC5" stroke-width="1" stroke-dasharray="3 3"/>` : '';
   return `<section class="card nw">${head}${seg}
     <div class="nw-read" aria-live="polite"><div><div class="stat-k">${esc(cur.name)}</div><div class="stat-v">${signed(cur.v)}</div></div>
-      ${sel > 0 ? `<div style="text-align:right"><div class="stat-k">比 ${esc(base.name)}</div><div class="stat-v" style="color:${diff < 0 ? 'var(--danger)' : 'var(--accent)'}">${diff > 0 ? '+' : diff < 0 ? '−' : ''}NT$ ${fmt(Math.abs(diff))}</div></div>` : ''}</div>
+      ${sel > 0 ? `<div style="text-align:right"><div class="stat-k">比 ${esc(base.name)}</div><div class="stat-v" style="color:${diff < 0 ? 'var(--danger)' : 'var(--accent-text)'}">${diff > 0 ? '+' : diff < 0 ? '−' : ''}NT$ ${fmt(Math.abs(diff))}</div></div>` : ''}</div>
     <div class="nw-plot">
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="淨資產趨勢折線圖，從 ${esc(base.name)} 的 ${signed(base.v)} 到 ${esc(pts[pts.length - 1].name)} 的 ${signed(pts[pts.length - 1].v)}">
         <path d="${area}" fill="var(--accent-soft)" opacity=".7"/>${zero}

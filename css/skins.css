@@ -27,27 +27,27 @@
 /* --page 整頁底色和底紋；--panel 開頭是上方總覽區塊（總覽、明細頁日曆、新增記帳的金額區）；--r 開頭是圓角 */
 
 :root[data-skin=techo] {
-  --bg: #F5F5F1;
-  --card: #FFFFFF;
-  --ink: #33373F;
-  --muted: #62666F;
-  --line: #C6C8CC;
-  --line-soft: #DCDDE0;
-  --chip: #F0F0EE;
-  --seg: #E8E8E4;
-  --seg-on: #FFFFFF;
-  --key: #FFFFFF;
-  --hero: #33373F;
-  --hero-2: #4A4F59;
-  --dash: #A5A8AE;
-  --knob: #BFC1C6;
-  --disabled: #A0A2A8;
-  --page: radial-gradient(circle, #C2C5CB 1px, transparent 1.4px) 0 0 / 16px 16px, #F5F5F1;
-  --panel: #FFFFFF;
-  --panel-ink: #33373F;
-  --panel-sub: #62666F;
-  --panel-cell: #F5F5F1;
-  --panel-line: #C6C8CC;
+  --bg: #FAEBC0;
+  --card: #FFF9E8;
+  --ink: #3B3226;
+  --muted: #6A5B45;
+  --line: #DCC48E;
+  --line-soft: #EBDBB2;
+  --chip: #FBF0D2;
+  --seg: #F0DDA9;
+  --seg-on: #FFF9E8;
+  --key: #FFF9E8;
+  --hero: #3B3226;
+  --hero-2: #54483A;
+  --dash: #BC9F62;
+  --knob: #CDB680;
+  --disabled: #AD9A72;
+  --page: radial-gradient(circle, #D9BE80 1px, transparent 1.4px) 0 0 / 16px 16px, #FAEBC0;
+  --panel: #FFF9E8;
+  --panel-ink: #3B3226;
+  --panel-sub: #6A5B45;
+  --panel-cell: #FBF0D2;
+  --panel-line: #DCC48E;
   --panel-acc: var(--accent-text);
   --tape: color-mix(in srgb, var(--a-tint) 62%, transparent);
   --tape-2: color-mix(in srgb, var(--a) 30%, var(--a-tint));
@@ -59,28 +59,28 @@
 }
 
 :root[data-skin=techo][data-theme=dark] {
-  --bg: #17181C;
-  --card: #23252B;
-  --ink: #ECEDF1;
-  --muted: #A9ACB5;
-  --line: #474A54;
-  --line-soft: #363942;
-  --chip: #30333B;
-  --seg: #2A2C33;
-  --seg-on: #474A55;
-  --key: #30333B;
-  --hero: #33363F;
-  --hero-2: #434752;
-  --dash: #636772;
-  --knob: #5A5E69;
-  --disabled: #555963;
-  --accent-soft: color-mix(in srgb, var(--a) 34%, #23252B);
-  --page: radial-gradient(circle, #3B3E47 1px, transparent 1.4px) 0 0 / 16px 16px, #17181C;
-  --panel: #23252B;
-  --panel-ink: #ECEDF1;
-  --panel-sub: #A9ACB5;
-  --panel-cell: #2D3037;
-  --panel-line: #474A54;
+  --bg: #1C1811;
+  --card: #2A241A;
+  --ink: #F5EEDF;
+  --muted: #B8AC94;
+  --line: #534732;
+  --line-soft: #3E3526;
+  --chip: #383023;
+  --seg: #322A1E;
+  --seg-on: #574B37;
+  --key: #383023;
+  --hero: #3D3426;
+  --hero-2: #4F4432;
+  --dash: #75664A;
+  --knob: #6B5D44;
+  --disabled: #655A46;
+  --accent-soft: color-mix(in srgb, var(--a) 34%, #2A241A);
+  --page: radial-gradient(circle, #483D29 1px, transparent 1.4px) 0 0 / 16px 16px, #1C1811;
+  --panel: #2A241A;
+  --panel-ink: #F5EEDF;
+  --panel-sub: #B8AC94;
+  --panel-cell: #352D21;
+  --panel-line: #534732;
   --tape: color-mix(in srgb, var(--a) 72%, transparent);
   --tape-2: color-mix(in srgb, var(--a) 60%, var(--a-tint));
 }
@@ -253,13 +253,21 @@
   background: var(--bg);
 }
 
+/* 底色變深一點，紅綠字和主題色的字也跟著深一點才清楚 */
+:root[data-skin=techo][data-theme=light] {
+  --accent-text: color-mix(in srgb, var(--a) 78%, #000) !important;
+  --up: #B21F1F;
+  --danger: #A82015;
+  --down: #14663C;
+}
+
 /* ---------- 4-1 手帳：點點紙、紙膠帶、手寫數字 ---------- */
 :root[data-skin=techo] {
   --washi: repeating-linear-gradient(45deg, transparent 0 5px, var(--tape-2) 5px 8px), var(--tape);
 }
 :root[data-skin=techo] .card, :root[data-skin=techo] .donut-card, :root[data-skin=techo] .bar-card, :root[data-skin=techo] .flow {
   border: 1.5px solid var(--line);
-  box-shadow: 2px 3px 0 rgba(40, 44, 54, 0.1);
+  box-shadow: 2px 3px 0 rgba(110, 80, 20, 0.14);
 }
 :root[data-skin=techo] .list-item, :root[data-skin=techo] .swipe, :root[data-skin=techo] .kv, :root[data-skin=techo] button.rank, :root[data-skin=techo] .rank, :root[data-skin=techo] .sort-row {
   border-bottom: 2px dotted var(--line);
@@ -299,7 +307,7 @@
 }
 :root[data-skin=techo] .hero, :root[data-skin=techo] .card.homecal, :root[data-skin=techo] .amt-card {
   border: 1.5px solid var(--line);
-  box-shadow: 2px 3px 0 rgba(40, 44, 54, 0.1);
+  box-shadow: 2px 3px 0 rgba(110, 80, 20, 0.14);
   border-radius: 6px;
 }
 :root[data-skin=techo] .hero, :root[data-skin=techo] .card.homecal {
@@ -650,12 +658,12 @@ body:has(> .pet-road) .screen:has(+ .tabbar):not(.full) { padding-bottom: calc(1
 }
 
 .pv-techo {
-  background: radial-gradient(circle, #B4B7BE 1px, transparent 1.4px) 0 0 / 9px 9px, #F5F5F1;
+  background: radial-gradient(circle, #CDAE68 1px, transparent 1.4px) 0 0 / 9px 9px, #FAEBC0;
 }
 .pv-techo b {
   height: 24px;
   transform: rotate(-3deg);
-  color: #33373F;
+  color: #3B3226;
   font-family: "mb-techo", sans-serif;
   background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(255, 255, 255, 0.45) 4px 7px), var(--a-tint);
 }
