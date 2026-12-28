@@ -229,6 +229,8 @@ h1, h2, h3, p { margin: 0; }
 .btn:disabled { background: var(--disabled); }
 
 .pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pills.meals { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; flex-shrink: 0; }
+.pills.meals .pill { height: 38px; font-size: 14px; padding: 0; }
 .pill { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 15px; font-weight: 500; }
 .pill[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 

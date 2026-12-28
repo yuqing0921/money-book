@@ -21,6 +21,10 @@ const ACCT_NAME = { cash: '現金', card: '信用卡', bank: '銀行帳戶', sto
 const ACCT_ID = { 現金: 'cash', 信用卡: 'card', 銀行帳戶: 'bank', 儲值卡: 'stored', 證券帳戶: 'invest' };
 // 股價分頁：每次更新股價時由 App 寫入代號和 GOOGLEFINANCE 公式，再把算出來的股價讀回來（不在整份覆蓋的範圍裡）
 const PRICE_TAB = '股價';
+// 記到飲食：把餐飲寫到 Diet Book 那份試算表的「記帳帶入」分頁，Diet Book 再自己讀走。只往下加，不動其他分頁
+const DIET_SHEET = '飲食紀錄 App 資料';
+const DIET_TAB = '記帳帶入';
+const DIET_HEAD = ['日期', '餐別', '品項', '備註', '編號', '建立時間'];
 
 let st = load();
 // status: off（沒連線）/ idle（已同步）/ pending（有變更等同步）/ syncing / need-login / conflict / error
@@ -178,6 +182,44 @@ async function uploadPhotos() {
   S.save({ silent: true });
 }
 
+// ---------------- 記到飲食（Diet Book） ----------------
+// st.diet = { queue: [{ id, meal }] 還沒送出的, sent: [編號] 送過的 }。內容在送出那一刻才從明細拿，送出前改過或刪掉都會跟著變
+const diet = () => { st.diet = { queue: [], sent: [], ...(st.diet || {}) }; return st.diet; };
+export const dietState = (id) => (!id ? '' : diet().sent.includes(id) ? 'sent' : diet().queue.some((q) => q.id === id) ? 'queued' : '');
+export const dietMeal = (id) => (diet().queue.find((q) => q.id === id) || {}).meal || '';
+// meal 給空的就是取消（還沒送出的才能取消）
+export function setDiet(id, meal) {
+  const d = diet();
+  if (d.sent.includes(id)) return;
+  d.queue = d.queue.filter((q) => q.id !== id);
+  if (meal) d.queue.push({ id, meal });
+  persist();
+}
+async function sendDiet() {
+  const d = diet();
+  const txs = S.getDb().tx;
+  const batch = d.queue.map((q) => ({ q, t: txs.find((x) => x.id === q.id) }));
+  const gone = batch.filter((b) => !b.t).map((b) => b.q.id);   // 送出前就刪掉的
+  if (gone.length) { d.queue = d.queue.filter((q) => !gone.includes(q.id)); persist(); }
+  const live = batch.filter((b) => b.t);
+  if (!live.length) return;
+  const sheet = await findFile(DIET_SHEET, 'application/vnd.google-apps.spreadsheet');
+  if (!sheet) throw new Error('記帳已同步，但找不到飲食的試算表。請先在 Diet Book 用同一個 Google 帳號連接試算表');
+  const info = await api(`${SHEETS}/${sheet}?fields=sheets.properties.title`);
+  if (!(info.sheets || []).some((s) => s.properties.title === DIET_TAB)) {
+    await api(`${SHEETS}/${sheet}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: [{ addSheet: { properties: { title: DIET_TAB, gridProperties: { frozenRowCount: 1 } } } }] }) });
+  }
+  const head = encodeURIComponent(DIET_TAB + '!A1:F1');
+  await api(`${SHEETS}/${sheet}/values/${head}?valueInputOption=RAW`, { method: 'PUT', body: JSON.stringify({ values: [DIET_HEAD] }) });
+  const values = live.map(({ q, t }) => [t.date, q.meal, t.title || '', t.note || '', t.id, new Date(t.createdAt || Date.now()).toISOString()]);
+  await api(`${SHEETS}/${sheet}/values/${head}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { method: 'POST', body: JSON.stringify({ values }) });
+  const ids = live.map((b) => b.q.id);
+  const now = diet();
+  now.queue = now.queue.filter((q) => !ids.includes(q.id));
+  now.sent = now.sent.concat(ids).slice(-1000);
+  persist();
+}
+
 // ---------------- 資料 ↔ 表格 ----------------
 const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號', '連動編號', '項目', '股票代號', '股票名稱', '股數', '成交價', '手續費', '交易稅', '原有持股', '定期定額', '固定收支編號'];
 const HEAD_PROJ = ['名稱', '支出合計', '筆數', '編號', '建立時間', '開始日', '結束日', '預算', '目標'];
@@ -261,6 +303,8 @@ async function push(force) {
     ]
   }) });
   st.lastSync = t.now; st.pending = false; persist();
+  // 飲食沒送成功：記帳本身已經同步好了，留著「等待同步」下次再送
+  try { await sendDiet(); } catch (e) { st.pending = true; persist(); throw e; }
 }
 
 function normDate(v) {
@@ -462,7 +506,7 @@ export const syncNow = (force = false) => run(() => push(force), { interactive: 
 export const restore = () => run(() => pull(), { interactive: true });
 export function disconnect() {
   const token = st.token;
-  st = { deviceId: st.deviceId, clientId: st.clientId };
+  st = { deviceId: st.deviceId, clientId: st.clientId, diet: st.diet };
   persist(); setStatus('off');
   if (token && window.google?.accounts?.oauth2) { try { window.google.accounts.oauth2.revoke(token); } catch (e) { /* ignore */ } }
 }
