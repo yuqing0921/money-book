@@ -4,6 +4,7 @@ import { parseCSV, normalizeRows, classify, sampleCSV } from './importer.js';
 import * as G from './gsync.js';
 import * as B from './billing.js';
 import { APP_VERSION } from './version.js';
+import * as FX from './season.js';
 
 const $app = document.getElementById('app');
 const $sheet = document.getElementById('sheet');
@@ -223,7 +224,7 @@ function viewHome() {
     const title = nav
       ? `<div class="daynav"><button class="iconbtn ghost" data-act="day-nav" data-d="-1" aria-label="前一天">${icon('M15 6l-6 6 6 6', 18, 2)}</button><h2 aria-live="polite">${dl.head}・${dl.week}</h2><button class="iconbtn ghost" data-act="day-nav" data-d="1" aria-label="後一天">${icon('M9 6l6 6-6 6', 18, 2)}</button></div>`
       : `<h2>${dl.head}・${dl.week}</h2>`;
-    return `<div class="section-head ${nav ? 'has-nav' : ''}">${title}<span class="small muted day-totals">${dayTotals || (rows.length ? '' : '沒有紀錄')}</span></div>`;
+    return `<div class="section-head ${nav ? 'has-nav' : ''}" data-dd="${Number(dt.slice(8))}">${title}<span class="small muted day-totals">${dayTotals || (rows.length ? '' : '沒有紀錄')}</span></div>`;
   };
   // 選了某一天：那天的標題固定在日曆下面，清單只放那天的紀錄；看整個月：每天各自一個標題，跟著捲
   const dayHead = ui.day ? headOf(ui.day, days[ui.day] || [], true) : '';
@@ -549,7 +550,18 @@ function saveForm(again = false) {
 }
 
 // ---------------- 統計 ----------------
-// ---------------- 外觀：淺色／深色、主題色 ----------------
+// ---------------- 外觀：風格、淺色／深色、主題色 ----------------
+// 風格（形狀、字體、線條、上方總覽區塊）：樣子都寫在 css/skins.css，這裡只放名稱和手機狀態列的底色 [淺, 深]
+// 暖黃＝原本的樣子，不會套用 skins.css 的任何風格
+const SKINS = {
+  warm: { name: '暖黃', bg: ['#F3E9D2', '#151210'] },
+  passbook: { name: '存摺', bg: ['#E1EDDB', '#101813'] },
+  receipt: { name: '發票', bg: ['#DAD9D4', '#111111'] },
+  calendar: { name: '日曆', bg: ['#F7F4F1', '#171313'] },
+  techo: { name: '手帳', bg: ['#F5F5F1', '#17181C'] },
+  calc: { name: '計算機', bg: ['#CFD1CD', '#15171A'] },
+  cute: { name: '可愛', bg: ['#FFEFF3', '#20181D'] }
+};
 // 每個主題色四個值：主色、較深、很淺的底、深色底上用的亮色
 const THEMES = {
   green: { name: '綠', a: '#1F6F54', dark: '#15513D', soft: '#E3F1EA', tint: '#8FE0B8' },
@@ -561,19 +573,21 @@ const THEMES = {
   warm: { name: '暖橘', a: '#CE5224', dark: '#A03C17', soft: '#FCE8DF', tint: '#F7A583', text: '#AE3F16' },
   gray: { name: '黑', a: '#3A3F45', dark: '#23272B', soft: '#E9EBEC', tint: '#C5CAD0' }
 };
-const theme = (() => { try { const t = JSON.parse(localStorage.getItem('moneybook.theme') || '{}'); return { mode: t.mode === 'dark' ? 'dark' : 'light', color: THEMES[t.color] ? t.color : 'green' }; } catch (e) { return { mode: 'light', color: 'green' }; } })();
+const theme = (() => { try { const t = JSON.parse(localStorage.getItem('moneybook.theme') || '{}'); return { mode: t.mode === 'dark' ? 'dark' : 'light', color: THEMES[t.color] ? t.color : 'green', skin: SKINS[t.skin] ? t.skin : 'warm', fx: t.fx !== false }; } catch (e) { return { mode: 'light', color: 'green', skin: 'warm', fx: true }; } })();
 const hexMix = (x, y, t) => { const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); const a = p(x), b = p(y); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
 // 圓餅圖和排行用的色階：同一個色相由深到淺，最後兩個是中性灰（給排在很後面的分類）
 let PALETTE = [];
 function applyTheme() {
   const c = THEMES[theme.color], root = document.documentElement, dark = theme.mode === 'dark';
   root.dataset.theme = theme.mode;
+  if (theme.skin === 'warm') delete root.dataset.skin; else root.dataset.skin = theme.skin;
+  theme.bg = SKINS[theme.skin].bg[dark ? 1 : 0];   // 一起存起來，index.html 開啟時先用這個顏色
   root.style.setProperty('--a', c.a); root.style.setProperty('--a-dark', c.dark); root.style.setProperty('--a-soft', c.soft); root.style.setProperty('--a-tint', c.tint);
   if (c.text && !dark) root.style.setProperty('--accent-text', c.text); else root.style.removeProperty('--accent-text');
   PALETTE = dark
     ? [c.tint, hexMix(c.tint, c.a, 0.25), hexMix(c.tint, c.a, 0.5), hexMix(c.tint, c.a, 0.72), hexMix(c.a, '#FFFFFF', 0.12), hexMix(c.a, '#211D1A', 0.3), '#978E84', '#685F57']
     : [c.dark, c.a, hexMix(c.a, c.soft, 0.3), hexMix(c.a, c.soft, 0.55), hexMix(c.a, c.soft, 0.75), hexMix(c.a, c.soft, 0.9), '#9A9186', '#C4BBAF'];
-  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = dark ? '#151210' : '#F3E9D2';
+  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = theme.bg;
   try { localStorage.setItem('moneybook.theme', JSON.stringify(theme)); } catch (e) { /* ignore */ }
 }
 applyTheme();
@@ -708,7 +722,7 @@ function barCard({ list, value, r, all, word, total, daysSoFar }) {
 function dayGroups(list) {
   const days = {};
   list.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0)).forEach((t) => { (days[t.date] = days[t.date] || []).push(t); });
-  return Object.keys(days).sort().reverse().map((dt) => { const dl = dayLabel(dt); return `<section><div class="section-head"><h2>${dl.head}・${dl.week}</h2></div><div class="card">${days[dt].map(txRow).join('')}</div></section>`; }).join('');
+  return Object.keys(days).sort().reverse().map((dt) => { const dl = dayLabel(dt); return `<section><div class="section-head" data-dd="${Number(dt.slice(8))}"><h2>${dl.head}・${dl.week}</h2></div><div class="card">${days[dt].map(txRow).join('')}</div></section>`; }).join('');
 }
 
 // ---------------- 統計：某個分類的明細 ----------------
@@ -758,9 +772,9 @@ function viewProjects(id) {
     return `<main class="screen">
       <div class="topbar"><a class="iconbtn" href="#/projects" aria-label="返回專案列表">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1>${esc(p.name)}</h1><button class="iconbtn" data-act="edit-proj" data-id="${p.id}" aria-label="編輯專案">${icon(I.edit, 20, 2)}</button></div>
       <div class="hero">
-        <div><div class="label">專案支出</div><div class="big">NT$ ${fmt(total)}</div>${p.goal ? `<div class="label" style="margin-top:4px;color:#E4E6E1">目標：${esc(p.goal)}</div>` : ''}</div>
+        <div><div class="label">專案支出</div><div class="big">NT$ ${fmt(total)}</div>${p.goal ? `<div class="label" style="margin-top:4px;color:var(--hero-sub, #E4E6E1)">目標：${esc(p.goal)}</div>` : ''}</div>
         ${budget ? `<div style="display:flex;flex-direction:column;gap:8px">
-          <div class="row label" style="justify-content:space-between"><span>預算 NT$ ${fmt(budget)}</span><span>${total > budget ? '超過 <b style="color:#FF8A80">NT$ ' + fmt(total - budget) + '</b>' : '剩 <b style="color:var(--accent-on-dark)">NT$ ' + fmt(budget - total) + '</b>'}</span></div>
+          <div class="row label" style="justify-content:space-between"><span>預算 NT$ ${fmt(budget)}</span><span>${total > budget ? '超過 <b style="color:var(--hero-debt, #FF8A80)">NT$ ' + fmt(total - budget) + '</b>' : '剩 <b style="color:var(--accent-on-dark)">NT$ ' + fmt(budget - total) + '</b>'}</span></div>
           <div class="bar ${total > budget ? 'over' : ''}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="預算使用"><i style="width:${pct}%"></i></div>
         </div>` : ''}
         <div class="hero-grid">
@@ -774,7 +788,7 @@ function viewProjects(id) {
       ${segs.length ? `<section class="card" style="padding:8px 16px"><h2 style="font-size:14px;margin:8px 0 4px">花在哪裡</h2>
         ${segs.map((s) => `<div class="rank"><div class="row" style="gap:10px"><span class="sw" style="background:${s.color}"></span><span class="grow" style="font-size:14px;font-weight:500">${esc(s.name)}</span><span class="small muted" style="width:40px;text-align:right">${Math.round(s.v / total * 100)}%</span><b style="width:96px;text-align:right;font-size:14px;white-space:nowrap">NT$ ${fmt(s.v)}</b></div><div class="track"><i style="width:${Math.round(s.v / segs[0].v * 100)}%;background:${s.color}"></i></div></div>`).join('')}
       </section>` : ''}
-      ${Object.keys(days).sort().reverse().map((dt) => { const dl = dayLabel(dt); return `<section><div class="section-head"><h2>${dl.head}・${dl.week}</h2></div><div class="card">${days[dt].map(txRow).join('')}</div></section>`; }).join('') || `<div class="empty">這個專案還沒有紀錄。<br>記帳時點「專案」選「${esc(p.name)}」就會出現在這裡。</div>`}
+      ${Object.keys(days).sort().reverse().map((dt) => { const dl = dayLabel(dt); return `<section><div class="section-head" data-dd="${Number(dt.slice(8))}"><h2>${dl.head}・${dl.week}</h2></div><div class="card">${days[dt].map(txRow).join('')}</div></section>`; }).join('') || `<div class="empty">這個專案還沒有紀錄。<br>記帳時點「專案」選「${esc(p.name)}」就會出現在這裡。</div>`}
     </main>${tabbar('me')}`;
   }
   const rows = (db.projects || []).map((pr) => {
@@ -901,7 +915,7 @@ function viewAssets() {
           <div class="label" style="margin-top:2px">${hasPrev && show ? `比上個月底 ${diff > 0 ? '+' : diff < 0 ? '−' : ''}NT$ ${fmt(Math.abs(diff))}` : '全部資產減掉全部負債'}</div></div>
         <div class="hero-grid">
           <div><div class="label">總資產</div><div class="v">${num(assets)}</div></div>
-          <div><div class="label">總負債</div><div class="v" style="color:${show && debt > 0 ? '#FF8A80' : '#fff'}">${num(debt)}</div></div>
+          <div><div class="label">總負債</div><div class="v" style="color:${show && debt > 0 ? 'var(--hero-debt, #FF8A80)' : 'var(--hero-ink, #fff)'}">${num(debt)}</div></div>
         </div>
         ${foreign ? '<div class="label">外幣用最近一次記帳的匯率換算成新台幣。</div>' : ''}
       </div></div>
@@ -1065,8 +1079,8 @@ function viewInvest(a, root = false) {
         <div><div class="row" style="justify-content:space-between"><div class="label">${valueLabel('股票市值')}</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div>
           <div class="big">${m(st.value)}</div><div class="label" style="margin-top:2px">${a.cur !== 'TWD' ? S.cur(a.cur).name + ' ' + a.cur + '・' : ''}${esc(priceAge())}${st.missing ? `・${st.missing} 檔查不到股價，先用成本算` : ''}</div></div>
         <div class="hero-grid">
-          <div><div class="label">未實現損益${show && st.cost ? `<span>(${plPct(st.unreal, st.cost)})</span>` : ''}</div><div class="v" style="color:${show ? plColor(st.unreal) : '#fff'}">${show ? plText(st.unreal, a.cur) : MASK}</div></div>
-          <div><div class="label">已實現損益</div><div class="v" style="color:${show ? plColor(st.realized) : '#fff'}">${show ? plText(st.realized, a.cur) : MASK}</div></div>
+          <div><div class="label">未實現損益${show && st.cost ? `<span>(${plPct(st.unreal, st.cost)})</span>` : ''}</div><div class="v" style="color:${show ? plColor(st.unreal) : 'var(--hero-ink, #fff)'}">${show ? plText(st.unreal, a.cur) : MASK}</div></div>
+          <div><div class="label">已實現損益</div><div class="v" style="color:${show ? plColor(st.realized) : 'var(--hero-ink, #fff)'}">${show ? plText(st.realized, a.cur) : MASK}</div></div>
           <div><div class="label">已領股利</div><div class="v">${show ? money(st.divs, a.cur) : MASK}</div></div>
           ${retCell(st.total, st.divs, a.cur, show)}
         </div>
@@ -1168,7 +1182,7 @@ function viewStocks() {
         <div><div class="row" style="justify-content:space-between"><div class="label">${valueLabel(pg.title, many ? (pg.key === 'all' ? '全部' : marketOf(pg.cur)) : '')}</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div>
           <div class="big">${show ? money(rnd(pg.value), pg.cur) : MASK}</div><div class="label" style="margin-top:2px">${sub}</div></div>
         <div class="hero-grid">
-          <div><div class="label">未實現損益${show && pg.cost ? `<span>(${plPct(unreal, pg.cost)})</span>` : ''}</div><div class="v" style="color:${show ? plColor(unreal) : '#fff'}">${show ? plText(rnd(unreal), pg.cur) : MASK}</div></div>
+          <div><div class="label">未實現損益${show && pg.cost ? `<span>(${plPct(unreal, pg.cost)})</span>` : ''}</div><div class="v" style="color:${show ? plColor(unreal) : 'var(--hero-ink, #fff)'}">${show ? plText(rnd(unreal), pg.cur) : MASK}</div></div>
           ${retCell(rnd(pg.total), rnd(pg.divs), pg.cur, show)}
         </div>
       </div>`;
@@ -1522,8 +1536,13 @@ function viewMe() {
     </section>
     <section><div class="section-head"><h2>外觀</h2></div><div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
       <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="淺色或深色"><button data-act="theme-mode" data-v="light" aria-pressed="${theme.mode === 'light'}">淺色</button><button data-act="theme-mode" data-v="dark" aria-pressed="${theme.mode === 'dark'}">深色</button></div>
+      <div><div class="form-label" id="themeskin-l">風格</div>
+        <div class="skin-pick" role="radiogroup" aria-labelledby="themeskin-l">${Object.entries(SKINS).map(([id, k]) => `<button role="radio" aria-checked="${theme.skin === id}" data-act="theme-skin" data-v="${id}"><i class="pv pv-${id}" aria-hidden="true"><b>128</b></i><span>${k.name}</span></button>`).join('')}</div></div>
       <div><div class="form-label" id="themecolor-l">主題色</div>
         <div class="swatches" role="radiogroup" aria-labelledby="themecolor-l">${Object.entries(THEMES).map(([id, c]) => `<button role="radio" aria-checked="${theme.color === id}" aria-label="${c.name}色" data-act="theme-color" data-v="${id}"><i style="background:linear-gradient(135deg, ${c.a} 0 50%, ${theme.mode === 'dark' ? c.tint : c.soft} 50% 100%)"></i></button>`).join('')}</div></div>
+      <button class="switch" role="switch" aria-checked="${theme.fx}" data-act="theme-fx"><span class="grow"><b style="font-size:14px;font-weight:500">節日和季節動畫</b><div class="small muted">打開 App 時依日期播一次，約 20 秒</div></span><span class="knob"></span></button>
+      <div><div class="form-label" id="fx-l">試看</div>
+        <div class="fx-try" role="group" aria-labelledby="fx-l">${Object.entries(FX.EFFECTS).map(([id, k]) => `<button class="pill" data-act="fx-play" data-v="${id}"><b>${k.name}</b><span>${k.when}</span></button>`).join('')}</div></div>
     </div></section>
     ${syncSection()}
     <section><div class="section-head"><h2>管理</h2></div><div class="card">
@@ -1891,6 +1910,7 @@ function render() {
   swOpen = null; drag = null;
   const { path, params } = route();
   if (path === '/add') {
+    FX.stop();   // 記帳時不要有東西飄來飄去
     if (!form) {
       const id = params.get('id'), copyId = params.get('copy');
       const t = id && S.getDb().tx.find((x) => x.id === id);
@@ -2159,6 +2179,9 @@ document.addEventListener('click', (ev) => {
     'range-clear'() { const b = ui.sheet.back; b.start = ''; b.end = ''; ui.sheet = b; renderSheet(); },
     'range-ok'() { const sh = ui.sheet, b = sh.back; b.start = sh.start; b.end = sh.start ? (sh.end || sh.start) : ''; ui.sheet = b; renderSheet(); },
     'theme-mode'() { theme.mode = el.dataset.v; applyTheme(); render(); },
+    'theme-skin'() { theme.skin = el.dataset.v; applyTheme(); render(); },
+    'theme-fx'() { theme.fx = !theme.fx; applyTheme(); if (!theme.fx) FX.stop(); render(); },
+    'fx-play'() { FX.play(el.dataset.v); },
     'theme-color'() { theme.color = el.dataset.v; applyTheme(); render(); },
     'nw-toggle'() { ui.nwOpen = !ui.nwOpen; render(); },
     'nw-range'() { ui.nwRange = el.dataset.v; ui.nwSel = -1; render(); },
@@ -2582,6 +2605,14 @@ G.start();
 S.runRecurring();   // 固定收支：補上到期的和下一期
 G.onStatus(() => { const p = route().path; if ((p === '/' || p === '' || p === '/me') && !ui.sheet) rerenderKeepFocus(); });
 render();
+// 節日和季節動畫：打開 App 播一次；放到背景超過 10 分鐘再回來，也再播一次
+const playSeason = () => { if (theme.fx && route().path !== '/add') FX.autoPlay(todayISO()); };
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); FX.stop(); }
+  else if (hiddenAt && Date.now() - hiddenAt > 600000) playSeason();
+});
+playSeason();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
