@@ -570,6 +570,25 @@
 .cat-pet[data-pose="crouch"] > .jump { background-position-x: 0; }
 .cat-pet[data-pose="leap"] > .jump { background-position-x: 50%; }
 .cat-pet[data-pose="drop"] > .jump { background-position-x: 100%; }
+/* 狗、狐狸：衝刺、跌倒、轉圈（橫排九格）；貓：翻肚（橫排三格） */
+.cat-pet > .play { position: absolute; inset: 0; background-size: 900% 100%; visibility: hidden; }
+.cat-pet:has(> .jump) > .play { background-size: 300% 100%; }
+.cat-pet:is([data-pose="dash"], [data-pose="trip"], [data-pose="flop"], [data-pose="spin"], [data-pose="belly"]) > div { visibility: hidden; }
+.cat-pet:is([data-pose="dash"], [data-pose="trip"], [data-pose="flop"], [data-pose="spin"], [data-pose="belly"]) > .play { visibility: visible; animation: none; }
+.cat-pet[data-pose="dash"] > .play { animation: pet-dash .34s steps(4) infinite; }
+.cat-pet[data-pose="trip"] > .play { background-position-x: 12.5%; }
+.cat-pet[data-pose="flop"] > .play { animation: pet-flop .5s steps(2) infinite, pet-squash .3s ease-out; }
+.cat-pet[data-pose="spin"] > .play { animation: pet-spin .64s step-end infinite; }
+.cat-pet[data-pose="belly"] > .play { animation: pet-belly 2.6s step-end infinite, pet-wiggle .65s ease-in-out infinite alternate; }
+.cat-pet[data-pose="dash"]::after { content: ""; position: absolute; left: -6px; bottom: 1px; width: 16px; height: 8px; background: radial-gradient(circle at 4px 5px, var(--muted) 0 2.5px, transparent 3px), radial-gradient(circle at 11px 4px, var(--muted) 0 3px, transparent 3.5px); opacity: 0; animation: pet-dust .34s ease-out infinite; }
+.cat-pet.left[data-pose="dash"]::after { left: auto; right: -6px; }
+@keyframes pet-dash { from { background-position-x: 0; } to { background-position-x: 50%; } }
+@keyframes pet-flop { from { background-position-x: 50%; } to { background-position-x: 75%; } }
+@keyframes pet-squash { 0% { transform: scale(1.12, .8); } 60% { transform: scale(.97, 1.05); } 100% { transform: none; } }
+@keyframes pet-spin { 0% { background-position-x: 75%; scale: 1 1; } 25% { background-position-x: 87.5%; scale: 1 1; } 50% { background-position-x: 75%; scale: -1 1; } 75% { background-position-x: 100%; scale: 1 1; } }
+@keyframes pet-belly { 0%, 50% { background-position-x: 0; } 25%, 62% { background-position-x: 50%; } 75% { background-position-x: 100%; } }
+@keyframes pet-wiggle { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
+@keyframes pet-dust { 0% { opacity: .5; transform: none; } 100% { opacity: 0; transform: translateY(-4px) scale(1.4); } }
 @keyframes pet-fly { from { background-position-x: 0; } to { background-position-x: 114.286%; } }
 @keyframes pet-breathe { from { transform: scaleY(1); } to { transform: scaleY(1.025); } }
 @keyframes pet-z { 0% { opacity: 0; transform: translateY(5px); } 40% { opacity: .9; } 100% { opacity: 0; transform: translateY(-4px); } }
