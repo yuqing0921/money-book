@@ -6,7 +6,7 @@
 // 鳥另外有一張「名字-fly.webp」，橫排八格，拍一次翅膀；貓另外有一張「名字-jump.webp」，橫排三格：蹲低、跳起、落下。
 // 狗、狐狸會突然衝刺（偶爾跌倒再爬起來）、原地轉圈追尾巴；貓會翻肚躺著扭。圖是「名字-play.webp」：狗和狐狸九格（跑四格、跌倒兩格、回頭、正面、背面），貓也是九格（翻肚三格、跑四格、撥東西兩格）。
 // 狗和狐狸會玩球（ball.webp）：追出去、叼回來；貓會玩毛線球（yarn.webp）：撥幾下、滾走了再撲上去。
-// 兩隻都在下面時偶爾會打鬧：滾成一團煙塵（brawl.webp，橫排四格），打完和好、認輸，或一隻追一隻；或是咬著繩子拔河（rope.webp）；鳥是啄一下就飛走。
+// 兩隻都在下面時偶爾會打鬧：滾成一團煙塵（brawl.webp，橫排四格），打完和好、認輸，或一隻追一隻；或是咬著繩子拔河（rope.webp）、一起玩球或毛線球；鳥是啄一下就飛走。
 // 動物只是裝飾，點不到，不會擋按鈕；手機開了「減少動態效果」時就乖乖待著不動。
 // 動作（換走路的格子、呼吸、zz）在 css/skins.css 的「動物散步」那一段；這裡決定誰來、走去哪、什麼時候停下。
 
@@ -219,14 +219,15 @@ function run(cat, to, then, v = 150) {   // 在下面跑（鳥用走的）到 to
 // 剛好兩隻都在下面、另一隻閒著，偶爾就去鬧牠。有鬧成就回傳 true
 function tease(a) {
   const b = cats.find((c) => c !== a), now = Date.now();
-  if (!b || now < calm || Math.random() > (a.bird ? 0.45 : 0.3) || b.y || b.air || b.anim || b.play || !['sit', 'sleep', 'belly'].includes(b.el.dataset.pose)) return false;
+  if (!b || now < calm || Math.random() > (a.bird ? 0.45 : 0.36) || b.y || b.air || b.anim || b.play || !['sit', 'sleep', 'belly'].includes(b.el.dataset.pose)) return false;
   let s = a.x < b.x ? -1 : 1;                                  // 從哪一邊靠過去；那邊沒位置就換邊
   if (b.x + s * GAP < EDGE || b.x + s * GAP > EDGE + room()) s = -s;
   const to = b.x + s * GAP, face = (c, left) => c.el.classList.toggle('left', left);
   if (a.bird && Math.abs(to - a.x) > 240) return false;        // 鳥走過去太遠就算了
   calm = now + rnd(45, 80) * 1000;
   clearTimeout(b.timer); setPose(b, 'sit');
-  if (!a.bird && !b.bird && Math.random() < 0.5) { tug(a, b); return true; }
+  const luck = a.bird || b.bird ? 1 : Math.random();          // 三種各三分之一：咬繩子、一起玩球、打鬧
+  if (luck < 0.66) { (luck < 0.33 ? tug : share)(a, b); return true; }
   run(a, to, () => {
     if (!box) return;
     face(a, s > 0); face(b, s < 0);
@@ -244,6 +245,52 @@ function startle(cat) {
   const at = (y, r) => ({ transform: `translate(${cat.x}px, ${-y}px) rotate(${r}deg)` });
   cat.anim = cat.el.animate([at(0, 0), at(16, -5), at(0, 0), at(6, 3), at(0, 0)], { duration: 520, easing: 'ease-out' });
   cat.anim.onfinish = () => { cat.anim = null; if (box) rest(cat); };
+}
+// 一起玩：狗先開始就玩球，貓先開始就玩毛線球。面對面傳幾次，最後一下彈太遠，兩隻一起追
+function share(a, b) {
+  const [l, r] = a.x < b.x ? [a, b] : [b, a], kind = a.dog ? 'ball' : 'yarn', wide = box.clientWidth;
+  const dir = l.x + r.x < EDGE * 2 + room() ? 1 : -1, xl = dir > 0 ? EDGE + 4 : EDGE + room() - 144, xr = xl + 140;   // 兩隻靠一邊，另一邊留給球彈出去
+  const end = [xl + W / 2 + 34, xr + W / 2 - 34], hits = 4 + Math.floor(Math.random() * 3);
+  a.play = b.play = true;
+  let ready = 0, t = null, n = 0;
+  const go = () => {
+    if (!box || ++ready < 2) return;
+    let i = dir > 0 ? (hits % 2 ? 1 : 0) : (hits % 2 ? 0 : 1);   // 最後一下要由離空地比較遠的那隻打
+    t = toy(kind, end[i]); t.go(end[i] + 0.1, 0.55, [8], 50);
+    wait(a, 0.6, () => hit(i));
+  };
+  const hit = (i) => {
+    const c = i ? r : l, s = i ? -1 : 1, last = n++ === hits;
+    if (c.dog) c.el.animate([0, 1, 0].map((k) => ({ transform: `translate(${c.x + s * 7 * k}px, 0px) rotate(${s * 9 * k}deg)` })), { duration: 360, easing: 'ease-in-out' });   // 狗用鼻子頂
+    else setPose(c, 'bat');
+    wait(a, 0.2, () => {
+      if (last) return chase(c, i ? l : r);
+      t.go(end[1 - i], 0.62, kind === 'ball' ? [rnd(12, 24)] : [rnd(3, 9)]);
+      wait(a, 0.24, () => { setPose(c, 'watch'); wait(a, 0.3, () => hit(1 - i)); });
+    });
+  };
+  const chase = (far, near) => {
+    const goal = keepIn(dir > 0 ? rnd(xr + W + 50, wide) : rnd(0, xl - 50), 14), first = Math.random() < 0.5 ? near : far, second = first === near ? far : near;
+    t.go(goal, 1.1, [44, 16, 6]);                              // 從對面那隻頭上飛過去
+    const to = Math.min(EDGE + room(), Math.max(EDGE, goal - W / 2 - dir * 24));
+    [l, r].forEach((c) => { setPose(c, 'watch'); c.el.classList.toggle('left', dir < 0); });
+    wait(second, first === near ? 0.5 : 0.95, () => run(second, to - dir * (W + 2), () => { if (box) { setPose(second, 'love'); wait(second, rnd(2.4, 3.4), () => rest(second)); } }, 165));
+    wait(first, 0.3, () => run(first, to, () => { if (box) got(first); }, 165));
+  };
+  const got = (c) => {                                         // 先到的：狗叼起來，貓抱著翻肚
+    if (c.dog) {
+      t.el.remove(); const size = kind === 'ball' ? 13 : 15, bite = hold(c, kind, size, size); setPose(c, 'watch');
+      wait(c, 1.6, () => {
+        bite.remove(); const s = c.el.classList.contains('left') ? -1 : 1, [mx, my] = mouth(c), d = toy(kind, keepIn(c.x + W / 2 + s * (mx - W / 2), 10));
+        d.go(d.x + 0.1, 0.5, [4], my); setPose(c, 'love');
+        wait(c, 2, () => { d.end(); rest(c); });
+      });
+    } else {
+      setPose(c, 'crouch'); t.tap(dir * 3);
+      wait(c, 0.4, () => { setPose(c, 'belly'); t.go(c.x + W / 2 - dir * 5, 0.3); t.el.classList.add('hug'); wait(c, rnd(2.6, 3.6), () => { t.end(); rest(c); }); });
+    }
+  };
+  [[l, xl], [r, xr]].forEach(([c, x], i) => run(c, x, () => { if (!box) return; setPose(c, 'watch'); c.el.classList.toggle('left', !!i); go(); }, 120));
 }
 // 咬繩子：a 叼著繩子過去，兩隻面對面咬住，來回拉幾秒
 const ROPE = 62, HOLD = 44;   // 繩子多長、兩張嘴離多遠（px）
