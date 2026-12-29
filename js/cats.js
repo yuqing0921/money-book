@@ -1,5 +1,5 @@
 // 動物散步：在下面的選單上走來走去，走一段就停下來，偶爾睡個覺（暖黃、手帳、可愛都有）。
-// 六種貓、六種狗、兩種狐狸，加上五種鳥，每次打開 App 隨機來兩隻不一樣的。
+// 六種貓、六種狗、兩種狐狸，加上七種鳥，每次打開 App 隨機來兩隻不一樣的。
 // 貓偶爾會跳到卡片上緣，待一下再跳下來；有時候一張一張往上跳到最上面那張，坐一會再一路跳下來。
 // 鳥會在整個畫面上飛，累了停在下面的選單上，或停在卡片上緣沒有字的地方；一捲動、換頁擋到字就飛走。
 // 圖在 img/pets/：一種一張，橫排十格，前八格是走路一圈，再來是坐著、睡覺（一格 208 × 156；走路是側臉朝右，往左走時整張左右翻）。
@@ -15,10 +15,11 @@ const SPEED = 26;        // 每秒走多少 px
 const EDGE = 14;         // 選單的左右角是圓的，不要走到最邊邊
 const AWAY = 10 * 60e3;  // App 放在背景超過 10 分鐘再打開，也算重新打開，換一批
 // 走一圈（八格）要幾秒：照腳跨的距離和走路速度算的，腳踩在地上才不會滑。腿短的、鳥，步子小，踏得比較快
-const STEP = { husky: 0.72, wolf: 0.72, corgi: 0.7, westie: 0.7, barbet: 0.46, magpie: 0.46, heron: 0.51, sibia: 0.46, tit: 0.44 };
+const STEP = { husky: 0.72, wolf: 0.72, corgi: 0.7, westie: 0.7, barbet: 0.46, magpie: 0.46, heron: 0.51, sibia: 0.46, tit: 0.44, night: 0.51, cormorant: 0.5 };
 // 鳥：fly＝休息完有多少機率用飛的，v＝飛多快（px／秒），slow＝走路放慢幾倍。黑冠麻鷺平常慢慢走、站著定住不動，偶爾才飛
 const BIRDS = { barbet: { fly: 0.8, v: 115, slow: 1 }, magpie: { fly: 0.8, v: 130, slow: 1 }, heron: { fly: 0.2, v: 95, slow: 0.5 },
-  sibia: { fly: 0.8, v: 125, slow: 1 }, tit: { fly: 0.85, v: 120, slow: 1 } };
+  sibia: { fly: 0.8, v: 125, slow: 1 }, tit: { fly: 0.85, v: 120, slow: 1 },
+  night: { fly: 0.35, v: 100, slow: 0.6 }, cormorant: { fly: 0.5, v: 120, slow: 0.8 } };   // 夜鷺也愛站著不動；鸕鶿坐著的那張是張開翅膀晾乾
 const CATS6 = ['orange', 'white', 'calico', 'ragdoll', 'maine', 'forest'];   // 會跳上跳下的
 const DOGS = ['shiba', 'corgi', 'westie', 'samoyed', 'husky', 'wolf', 'fox', 'snow'];   // 會衝刺、跌倒、轉圈的（狐狸也算）
 // 嘴巴在哪（離左邊、離地，px），叼球、咬繩子用；沒寫的用 54、20（貓用 53、22）
@@ -29,7 +30,7 @@ export const KINDS = [   // 名字就是圖檔名；要加一種：放圖、加�
   'orange', 'white', 'calico', 'ragdoll', 'maine', 'forest',      // 橘貓、白貓、三花、布偶、緬因、挪威森林
   'shiba', 'corgi', 'westie', 'samoyed', 'husky', 'wolf',         // 柴犬、柯基、西高地、薩摩耶、哈士奇、捷克狼犬
   'fox', 'snow',                                                  // 赤狐、白狐
-  'barbet', 'magpie', 'heron', 'sibia', 'tit',                    // 五色鳥、台灣藍雀、黑冠麻鷺、白耳畫眉、北長尾山雀
+  'barbet', 'magpie', 'heron', 'sibia', 'tit', 'night', 'cormorant',   // 五色鳥、台灣藍雀、黑冠麻鷺、白耳畫眉、北長尾山雀、夜鷺、鸕鶿
 ];
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -59,7 +60,7 @@ function rest(cat) {
   if (!box) return;
   cat.play = false;
   if (cat.jumps && !cat.y && Math.random() < 0.3) return belly(cat);
-  const nap = !cat.y && Math.random() < 0.2, still = cat.kind === 'heron' ? 2 : 1;   // 停在高的地方不睡覺，待一下就走
+  const nap = !cat.y && Math.random() < 0.2, still = cat.kind === 'heron' || cat.kind === 'night' ? 2 : 1;   // 停在高的地方不睡覺，待一下就走
   setPose(cat, nap ? 'sleep' : 'sit');
   cat.timer = setTimeout(() => next(cat), (nap ? rnd(9, 16) : cat.y ? (cat.goal > 0 || (cat.goal < 0 && cat.moves > 1) ? rnd(0.5, 1.2) : rnd(2.5, 5)) : rnd(2, 5) * still) * 1000);
 }

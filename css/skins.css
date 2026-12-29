@@ -554,7 +554,7 @@
 .cat-pet > .fly { position: absolute; inset: 0; background-size: 800% 100%; visibility: hidden; }
 .cat-pet[data-pose="fly"] > div { visibility: hidden; }
 .cat-pet[data-pose="fly"] > .fly { visibility: visible; animation: pet-fly .46s steps(8) infinite; }
-.cat-pet[data-kind="heron"][data-pose="fly"] > .fly { animation-duration: .62s; }
+.cat-pet:is([data-kind="heron"], [data-kind="night"], [data-kind="cormorant"])[data-pose="fly"] > .fly { animation-duration: .62s; }
 .cat-pet[data-pose="walk"] > div { animation: pet-walk var(--step, .9s) steps(8) infinite; }
 .cat-pet[data-pose="sit"] > div { animation: pet-breathe 1.3s ease-in-out infinite alternate; }
 .cat-pet[data-pose="sleep"] > div { animation: pet-breathe 1.9s ease-in-out infinite alternate; }
