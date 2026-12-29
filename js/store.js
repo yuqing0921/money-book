@@ -123,13 +123,24 @@ function seed() {
       { id: 'bonus', kind: 'inc', name: '獎金', icon: 'gift' },
       { id: 'invest', kind: 'inc', name: '投資', icon: 'chart' },
       { id: 'div', kind: 'inc', name: '股利', icon: 'chart' },
+      { id: 'reward', kind: 'inc', name: '回饋', icon: 'coin' },
       { id: 'other-in', kind: 'inc', name: '其他', icon: 'other' }
     ],
+    points: [],   // 信用卡回饋點數的進出
     projects: [],
     recurring: [],
     tx: [],
-    settings: { budget: 25000, rates: {}, feeCatAdded: true, divCatAdded: true }
+    settings: { budget: 25000, rates: {}, feeCatAdded: true, divCatAdded: true, rewardCatAdded: true }
   };
+}
+
+// 回饋用的收入分類：內建的那個，或使用者自己建的「…回饋」
+function findRewardCat(cats) { return cats.find((c) => c.id === 'reward') || cats.find((c) => c.kind === 'inc' && /回饋/.test(c.name)); }
+function addRewardCat(cats) {
+  const i = cats.findIndex((c) => c.id === 'other-in');
+  const cat = { id: 'reward', kind: 'inc', name: '回饋', icon: 'coin' };
+  if (i >= 0) cats.splice(i, 0, cat); else cats.push(cat);
+  return cat;
 }
 
 let db = load();
@@ -161,6 +172,12 @@ function load() {
             const cat = { id: 'div', kind: 'inc', name: '股利', icon: 'chart' };
             if (i >= 0) d.categories.splice(i, 0, cat); else (d.categories = d.categories || []).push(cat);
           }
+        }
+        // 新增「回饋」收入分類（只加一次；自己已經建過有「回饋」的收入分類就用那一個）
+        if (!d.settings.rewardCatAdded) {
+          d.settings.rewardCatAdded = true; cleaned = true;
+          d.categories = d.categories || [];
+          if (!findRewardCat(d.categories)) addRewardCat(d.categories);
         }
         // 證券帳戶的幣別要跟著交割帳戶（之前版本都存成 TWD）：還沒有買賣紀錄的就直接改過來
         (d.accounts || []).forEach((a) => {
@@ -235,7 +252,7 @@ export const feeRateOf = (a) => (a && a.type === 'card' ? (a.feeRate ?? 1.5) : 0
 
 export function addAccount(a) { const acc = { id: uid(), init: 0, ...a }; db.accounts.push(acc); save(); return acc; }
 export function updateAccount(id, patch) { const a = account(id); if (a) Object.assign(a, patch); save(); }
-export function accountInUse(id) { return db.tx.some((t) => t.acctId === id || t.toAcctId === id); }
+export function accountInUse(id) { return db.tx.some((t) => t.acctId === id || t.toAcctId === id || t.cardId === id) || (db.points || []).some((p) => p.cardId === id); }
 export function deleteAccount(id) { db.accounts = db.accounts.filter((a) => a.id !== id); save(); }
 
 // 手續費分類被刪掉時，記手續費前再建回來
@@ -399,6 +416,27 @@ export function deleteRecurring(id) {
   db.recurring = (db.recurring || []).filter((x) => x.id !== id);
   save();
 }
+
+// ---------------- 信用卡回饋 ----------------
+// 每張卡設定 reward：'points' 點數／'bill' 扣卡費／'cash' 匯進帳戶（rewardAcctId）／沒有設＝不記
+// 扣卡費、匯進帳戶：記成一筆「回饋」收入。扣卡費的掛在卡上（待繳會變少）；匯進帳戶的掛在銀行帳戶上，用 cardId 記住是哪張卡給的
+// 點數：另外放在 db.points，不算錢。{ id, cardId, date, kind:'earn'｜'use'｜'adj', pts（使用的是負的）, note, createdAt }
+export const REWARDS = { points: '點數', bill: '扣卡費', cash: '匯進帳戶' };
+export const rewardCatId = () => (findRewardCat(db.categories) || {}).id || 'reward';
+export function ensureRewardCategory() { return (findRewardCat(db.categories) || addRewardCat(db.categories)).id; }
+export const isRewardTx = (t) => t.type === 'inc' && t.catId === rewardCatId();
+export const rewardCardId = (t) => t.cardId || (account(t.acctId)?.type === 'card' ? t.acctId : '');
+// 這張卡的回饋（錢）紀錄；from 是起始日期
+export const rewardTx = (cardId, from = '') => db.tx.filter((t) => isRewardTx(t) && rewardCardId(t) === cardId && t.date >= from && !isFuture(t));
+export const pointsOf = (cardId) => (db.points || []).filter((p) => p.cardId === cardId).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
+export const pointBalance = (cardId, exceptId = '') => pointsOf(cardId).reduce((s, p) => s + (p.id === exceptId ? 0 : Number(p.pts) || 0), 0);
+export function savePoint(p) {
+  db.points = db.points || [];
+  const i = db.points.findIndex((x) => x.id === p.id);
+  if (i >= 0) db.points[i] = p; else db.points.push(p);
+  return save();
+}
+export function deletePoint(id) { db.points = (db.points || []).filter((p) => p.id !== id); save(); }
 
 // ---------------- 股票 ----------------
 // 買進 {type:'buy', acctId: 交割帳戶, toAcctId: 證券帳戶, sym, sname, shares, price, fee, amount=成交金額+手續費}

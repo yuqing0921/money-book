@@ -312,14 +312,15 @@ h1, h2, h3, p { margin: 0; }
 .notice.info { background: var(--card); color: var(--muted); border: 1px solid var(--line); }
 .badge { height: 20px; padding: 0 7px; border-radius: 10px; display: inline-flex; align-items: center; font-weight: 500; font-size: 12px; }
 .b-new { background: var(--accent-soft); color: var(--accent-dark); }
-.b-topup { background: var(--blue-soft); color: var(--blue); }
+.b-topup, .b-fx { background: var(--blue-soft); color: var(--blue); }
 .b-dup { background: var(--line-soft); color: var(--muted); }
 .b-maybe, .b-payment { background: var(--warn-soft); color: var(--warn); }
-.b-refund { background: var(--accent-soft); color: var(--accent-dark); }
+.b-refund, .b-reward { background: var(--accent-soft); color: var(--accent-dark); }
 .imp-row { display: flex; align-items: flex-start; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line-soft); }
 .imp-row:last-child { border-bottom: 0; }
 .imp-row.dim { opacity: .6; }
 .cb { width: 44px; height: 44px; margin: -10px -6px -10px -12px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.cb[aria-checked="false"] svg { visibility: hidden; }
 .cb span { width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--dash); background: var(--card); color: #fff; display: flex; align-items: center; justify-content: center; }
 .cb[aria-checked="true"] span { border: 0; background: var(--accent); }
 .cat-select { height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); font-size: 16px; padding: 0 4px; }

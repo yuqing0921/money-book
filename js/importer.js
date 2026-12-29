@@ -105,38 +105,75 @@ const CAT_RULES = [
   [/醫院|診所|藥局|牙醫/i, 'med'],
   [/amazon|momo|蝦皮|shopee|pchome|博客來|誠品|uniqlo|zara|百貨|apple/i, 'shop']
 ];
+// 帳單上的負數是不是回饋（現金回饋、紅利／點數折抵、刷卡金），不是的話就當退款
+export const isRewardText = (s) => /回饋|紅利|刷卡金|點數|折抵|cash ?back|reward/i.test(s) && !/退款|退貨|刷退/.test(s);
 export function guessCategory(text) {
   for (const [re, id] of CAT_RULES) if (re.test(text)) return id;
   return 'other';
 }
 
-// 為每一筆算出狀態：new / dup（已記錄）/ maybe（可能重複）/ topup / payment / refund
-export function classify(items, cardId) {
+// 為每一筆算出狀態：new / dup（已記錄）/ maybe（可能重複）/ topup / payment / refund / reward（回饋）
+// opts.fx（帳單匯入才開）：外幣金額對得上、新台幣不一樣的標成 fx，用帳單的入帳金額更新原本那筆
+export function classify(items, cardId, opts = {}) {
   const db = getDb();
   const used = new Set();
   // 一份帳單可能有好幾張卡：每一筆可以自己帶 cardId（沒有就用 cardId 這個預設的卡）
   const all = db.tx.filter((t) => t.type === 'exp' || t.type === 'topup' || t.type === 'tr');
   const stored = db.accounts.find((a) => a.type === 'stored');
-  return items.map((it, i) => {
+  // 帳單上的日期有時是消費日、有時是入帳日，兩個都比，取比較近的
+  const gapOf = (t, it) => Math.min(Math.abs(diffDays(t.date, it.date)), t.postDate ? Math.abs(diffDays(t.postDate, it.date)) : 99);
+  // 外幣先配對：同一張卡、同幣別、外幣金額一樣、3 天內。整份一起排，日期最近的先配，才不會搶到別天同金額的那筆
+  const fxPair = new Map();
+  if (opts.fx) {
+    const pairs = [];
+    items.forEach((it) => {
+      if (!(it.twd > 0) || !it.fcur || it.fcur === 'TWD' || !(it.famt > 0)) return;
+      all.forEach((t) => {
+        if (t.type !== 'exp' || t.acctId !== (it.cardId || cardId) || t.cur !== it.fcur || Math.abs(t.amount - it.famt) > 0.005) return;
+        const gap = gapOf(t, it);
+        if (gap <= 3) pairs.push({ it, t, gap, diff: Math.abs(t.twd - it.twd) });
+      });
+    });
+    pairs.sort((a, b) => a.gap - b.gap || a.diff - b.diff).forEach((p) => {
+      if (fxPair.has(p.it) || used.has(p.t.id)) return;
+      fxPair.set(p.it, p); used.add(p.t.id);
+    });
+  }
+  const nt = (n) => 'NT$ ' + n.toLocaleString('en-US'), rateOf = (twd, amt) => Number((twd / amt).toPrecision(4));
+  const rows = items.map((it, i) => {
     const guess = guessCategory(it.merchant);
     const rowCard = it.cardId || cardId;
     const candidates = all.filter((t) => t.acctId === rowCard);
     let status = 'new', note = '', match = null;
-    if (it.twd < 0) {
+    if (it.twd < 0 && isRewardText(it.merchant)) {
+      const card = account(rowCard);
+      // 同一張卡已經記過一樣金額的（自己先記的，或這份帳單匯過了）就不要再記一次
+      match = db.tx.find((t) => t.type === 'inc' && !used.has(t.id) && (t.acctId === rowCard || t.cardId === rowCard) && Math.abs(t.twd + it.twd) <= 0.5
+        && Math.min(Math.abs(diffDays(t.date, it.date)), it.postDate ? Math.abs(diffDays(t.date, it.postDate)) : 99) <= 3) || null;
+      if (match) { used.add(match.id); status = 'dup'; note = `已有紀錄：${match.date.slice(5).replace('-', '/')} ${match.title || match.note || '回饋'} NT$${match.twd.toLocaleString('en-US')}`; }
+      else {
+        status = 'reward';
+        note = card && card.reward === 'cash' ? '這張卡設定成回饋匯進帳戶，所以先不勾。如果這筆真的有從卡費扣掉，再勾起來。' : '這是回饋，匯入後會從這張卡的應繳金額扣掉。';
+      }
+    } else if (it.twd < 0) {
       status = guess === 'payment' ? 'payment' : 'refund';
       note = status === 'payment' ? '這是繳卡費，不用匯入（繳卡費請用「轉帳」記）。' : '這是退款，匯入後會記成收入。';
     } else {
       // 找同一張卡、金額相同、日期差 3 天內的紀錄
-      let best = null, bestGap = 99;
-      candidates.forEach((t) => {
+      const pair = fxPair.get(it);
+      let best = pair ? pair.t : null, bestGap = pair ? pair.gap : 99;
+      if (!pair) candidates.forEach((t) => {
         if (used.has(t.id)) return;
         const amt = t.type === 'exp' ? t.twd : t.amount;
         if (Math.abs(amt - it.twd) > 0.5) return;
-        // 帳單上的日期有時是消費日、有時是入帳日，兩個都比，取比較近的
-        const gap = Math.min(Math.abs(diffDays(t.date, it.date)), t.postDate ? Math.abs(diffDays(t.postDate, it.date)) : 99);
+        const gap = gapOf(t, it);
         if (gap <= 3 && gap < bestGap) { best = t; bestGap = gap; }
       });
-      if (best) {
+      if (pair && pair.diff >= 0.01) {
+        match = best;
+        status = 'fx';
+        note = `${it.fcur} ${it.famt.toLocaleString('en-US')}：你在 ${best.date.slice(5).replace('-', '/')} 記 ${nt(best.twd)}（匯率 ${rateOf(best.twd, it.famt)}），帳單入帳 ${nt(it.twd)}（匯率 ${rateOf(it.twd, it.famt)}）。`;
+      } else if (best) {
         used.add(best.id);
         match = best;
         status = bestGap === 0 ? 'dup' : 'maybe';
@@ -150,12 +187,31 @@ export function classify(items, cardId) {
         if (!stored) status = 'new';
       }
     }
-    if (it.fcur && it.fcur !== 'TWD' && !isNaN(it.famt)) {
+    if (status !== 'fx' && it.fcur && it.fcur !== 'TWD' && !isNaN(it.famt)) {
       note = (note ? note + ' ' : '') + `原幣 ${it.fcur} ${Math.abs(it.famt).toLocaleString('en-US')}，入帳 NT$${Math.abs(it.twd).toLocaleString('en-US')}。`;
     }
     const catId = guess === 'topup' || guess === 'payment' ? 'other' : guess;
-    return { key: it.uid ?? i, ...it, cardId: rowCard, status, note, match, catId, on: status === 'new' || status === 'topup' || status === 'refund' };
+    return { key: it.uid ?? i, ...it, cardId: rowCard, status, note, match, catId, on: status === 'new' || status === 'topup' || status === 'refund' || status === 'fx' || (status === 'reward' && account(rowCard)?.reward !== 'cash') };
   });
+  // 國外交易手續費：當初照舊匯率估的，跟帳單差一點點的也一起更新（差 3 元或 10% 以內）
+  if (opts.fx) {
+    const pairs = [];
+    rows.forEach((r) => {
+      if (r.status !== 'new' || r.catId !== 'fee') return;
+      all.forEach((t) => {
+        if (t.type !== 'exp' || !t.linkedTo || t.catId !== 'fee' || t.cur !== 'TWD' || t.acctId !== r.cardId || used.has(t.id)) return;
+        const gap = gapOf(t, r), diff = Math.abs(t.twd - r.twd);
+        if (gap <= 3 && diff <= Math.max(3, r.twd * 0.1)) pairs.push({ r, t, gap, diff });
+      });
+    });
+    pairs.sort((a, b) => a.diff - b.diff || a.gap - b.gap).forEach(({ r, t }) => {
+      if (r.match || used.has(t.id)) return;
+      used.add(t.id);
+      r.match = t; r.status = 'fx';
+      r.note = `你在 ${t.date.slice(5).replace('-', '/')} 記的「${t.title || t.note || '手續費'}」是 ${nt(t.twd)}，帳單是 ${nt(r.twd)}。`;
+    });
+  }
+  return rows;
 }
 
 // 範例帳單（讓人先試流程）
@@ -171,6 +227,7 @@ export function sampleCSV() {
     `${d(m - 1, 1)},${d(m - 1, 3)},中華電信,,,999`,
     `${d(m - 1, 6)},${d(m - 1, 9)},AMAZON.CO.JP,JPY,3200,705`,
     `${d(m - 1, 12)},${d(m - 1, 14)},台塑石化 加油站,,,1150`,
+    `${d(m - 1, 13)},${d(m - 1, 13)},現金回饋,,,-35`,
     `${d(m - 1, 13)},${d(m - 1, 13)},本期繳款－謝謝,,,-3500`
   ].join('\n');
 }
