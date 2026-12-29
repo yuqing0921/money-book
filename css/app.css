@@ -643,3 +643,19 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 /* 對話框內容比畫面高的時候：用捲的，裡面的按鈕和欄位不要被壓扁 */
 .sheet > * { flex-shrink: 0; }
 .sheet { max-height: 92dvh; }
+
+/* 刷卡通知：待確認清單和設定步驟 */
+.note-sel { display: flex; align-items: center; gap: 6px; }
+.b-pay { background: var(--blue-soft); color: var(--blue); }
+.note-sel .cat-select { flex: 1 1 0; min-width: 0; height: 36px; }
+.cat-select.need { border-color: var(--warn); color: var(--warn); }
+.note-name { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 10px; color: var(--ink); }
+.note-raw { line-height: 1.5; overflow-wrap: anywhere; }
+.note-act { display: flex; justify-content: flex-end; gap: 4px; margin: -4px -10px -8px 0; flex-shrink: 0; }
+.note-act a, .note-act button { min-height: 44px; padding: 0 10px; border: 0; background: transparent; color: var(--accent-text); font-size: 14px; font-weight: 500; display: inline-flex; align-items: center; text-decoration: none; }
+.note-act button { color: var(--muted); }
+.note-more { width: 100%; min-height: 48px; border: 0; background: transparent; color: var(--muted); font-size: 13px; display: flex; align-items: center; justify-content: space-between; padding: 0; }
+.btn.note-go { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); flex-shrink: 0; margin-top: auto; }
+.nt-step { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.nt-step i { width: 24px; height: 24px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-dark); font-style: normal; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.nt-step p { font-size: 14px; line-height: 1.6; }

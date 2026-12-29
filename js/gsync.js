@@ -236,7 +236,7 @@ function buildTables() {
     S.acctLabel(S.account(t.acctId)), t.toAcctId ? S.acctLabel(S.account(t.toAcctId)) : '',
     t.cur || 'TWD', n(t.amount), n(t.twd), n(t.toAmount), n(S.txExpenseTwd(t)),
     t.note || '', t.projectId ? (S.project(t.projectId)?.name || '') : '', t.photoId ? 'https://drive.google.com/file/d/' + t.photoId + '/view' : '',
-    t.source === 'import' ? '帳單匯入' : '手動', t.auto ? '是' : '',
+    { import: '帳單匯入', notify: '刷卡通知' }[t.source] || '手動', t.auto ? '是' : '',
     t.id, t.catId || '', t.acctId || '', t.toAcctId || '', t.photoId || '', n(t.createdAt), t.projectId || '', t.linkedTo || '', t.title || '',
     t.sym || '', t.sname || '', n(t.shares), n(t.price), n(t.fee), n(t.tax), t.opening ? '是' : '', t.dca ? '是' : '', t.recurId || ''
   ]);
@@ -352,7 +352,7 @@ async function pull() {
   const num = (v) => (v === '' || v == null ? undefined : Number(v));
   const tx = table(vTx).filter((t) => t['編號'] && normDate(t['日期'])).map((t) => {
     const type = TYPE_ID[t['類型']] || 'exp';
-    const o = { id: String(t['編號']), type, date: normDate(t['日期']), acctId: String(t['帳戶編號'] || ''), cur: String(t['幣別'] || 'TWD'), amount: Number(t['金額']) || 0, twd: num(t['新台幣金額']) ?? (Number(t['金額']) || 0), note: String(t['備註'] ?? ''), createdAt: num(t['建立時間']) || 0, source: t['來源'] === '帳單匯入' ? 'import' : 'manual', photo: null };
+    const o = { id: String(t['編號']), type, date: normDate(t['日期']), acctId: String(t['帳戶編號'] || ''), cur: String(t['幣別'] || 'TWD'), amount: Number(t['金額']) || 0, twd: num(t['新台幣金額']) ?? (Number(t['金額']) || 0), note: String(t['備註'] ?? ''), createdAt: num(t['建立時間']) || 0, source: { 帳單匯入: 'import', 刷卡通知: 'notify' }[t['來源']] || 'manual', photo: null };
     if (type === 'exp' || type === 'inc') o.catId = String(t['分類編號'] || (type === 'inc' ? 'other-in' : 'other'));
     if (type === 'div') o.catId = String(t['分類編號'] || 'div');
     if (t['轉入帳戶編號']) o.toAcctId = String(t['轉入帳戶編號']);

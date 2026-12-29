@@ -1,7 +1,8 @@
 import * as S from './store.js';
 import { esc, fmt, round, todayISO, addDays, diffDays, fromISO, toISO, md, dayLabel, WEEK, calc, pressKey, prettyExpr, isOp, icon, shrinkImage, download } from './util.js';
-import { parseCSV, normalizeRows, classify, sampleCSV } from './importer.js';
+import { parseCSV, normalizeRows, classify, sampleCSV, guessCategory } from './importer.js';
 import * as G from './gsync.js';
+import * as N from './notify.js';
 import * as B from './billing.js';
 import { APP_VERSION } from './version.js';
 import * as FX from './season.js';
@@ -29,7 +30,9 @@ const ui = {
   nwSel: -1,         // 趨勢圖上點選的那一個點      // 長條圖上點選的那一根
   newVersion: null,  // 偵測到 GitHub 上有比較新的版本時，放新版本號
   sheet: null,       // { kind, ... }
-  imp: null          // 匯入流程狀態
+  imp: null,         // 匯入流程狀態
+  notePick: {},      // 刷卡通知待確認：每一則改過的勾選、帳戶、分類
+  noteOther: false   // 看起來不是刷卡的那幾則有沒有展開
 };
 let form = null;     // 新增／編輯中的那筆
 let lastHash = '';   // 上一個頁面的完整網址（新增／編輯完要回到原本那一頁）
@@ -250,7 +253,7 @@ function viewHome() {
     ${homeCalendar()}
     ${dayHead}
     </div>
-    ${updateBanner()}${syncBanner()}${billCards(true)}
+    ${updateBanner()}${notesBanner()}${syncBanner()}${billCards(true)}
     ${groups || `<div class="empty">${ui.day ? md(ui.day) + ' 沒有紀錄。' : '這個月還沒有紀錄。'}<br>按下面的 ＋ 記一筆吧。</div>`}
   </main>${tabbar('home')}`;
 }
@@ -516,7 +519,7 @@ const feeNote = (note) => ((note || '').trim() ? (note || '').trim() + ' 手續�
 
 function saveForm(again = false) {
   const f = form, e = effective();
-  const base = { id: f.id || S.newId(), date: f.date, ...((f.title || '').trim() ? { title: f.title.trim() } : {}), note: f.note.trim(), photo: f.photo || null, ...(f.photoId ? { photoId: f.photoId } : {}), createdAt: f.id ? (S.getDb().tx.find((t) => t.id === f.id)?.createdAt || Date.now()) : Date.now(), source: 'manual' };
+  const base = { id: f.id || (f.noteId ? 'nt-' + f.noteId : S.newId()), date: f.date, ...((f.title || '').trim() ? { title: f.title.trim() } : {}), note: f.note.trim(), photo: f.photo || null, ...(f.photoId ? { photoId: f.photoId } : {}), createdAt: f.id ? (S.getDb().tx.find((t) => t.id === f.id)?.createdAt || Date.now()) : f.noteAt || Date.now(), source: f.noteId ? 'notify' : 'manual' };
   let t;
   if (f.mode === 'topup') {
     const amt = f.tuAmt ?? (parseFloat(f.tuCustom) || 0);
@@ -562,7 +565,9 @@ function saveForm(again = false) {
   }
   if (t.type === 'exp') G.setDiet(t.id, f.diet && isFoodCat(t.catId) ? dietMealOf(f) : '');   // 要在存檔前排好，存檔會觸發同步
   else if (f.id) G.setDiet(t.id, '');
+  if (f.noteId && f.last4 && t.acctId) rememberCard(f.last4, t.acctId, t.type === 'tr' ? t.toAcctId : '');
   if (S.upsertTx(t)) {
+    if (f.noteId) N.finish(f.noteIds, '入帳');
     toast((f.id ? '已更新' : feeTx ? '已記下，另外記了手續費 NT$ ' + fmt(feeTx.amount) : '已記下') + (S.isFuture(t) ? '。這筆是預計，' + md(t.date) + ' 當天才會算進去' : ''));
     ui.month = t.date.slice(0, 7);
     if (ui.day) ui.day = t.date;   // 記完跳到那一天，馬上看得到剛記的那筆
@@ -1571,6 +1576,7 @@ function viewMe() {
     </div></section>
     <section><div class="section-head"><h2>資料</h2></div><div class="card">
       <a class="list-item" href="#/import" style="text-decoration:none;color:inherit"><span class="tile">${icon('M6 3h9l4 4v14H6zM14 3v5h5M12 11v6M9 14l3 3 3-3')}</span><span class="grow"><div class="li-title">匯入信用卡帳單</div><div class="li-meta">讀 CSV 帳單，已記過的不會重複</div></span>${icon('M9 6l6 6-6 6', 16, 2)}</a>
+      <a class="list-item" href="#/notify" style="text-decoration:none;color:inherit"><span class="tile">${icon(BELL)}</span><span class="grow"><div class="li-title">刷卡通知自動記帳</div><div class="li-meta">${N.info().url ? (N.info().error ? '讀取失敗，點進來看原因' : '已連上，有新的刷卡會列在明細頁上面') : '銀行跳通知就自動列進來，要 iOS 27'}</div></span>${icon('M9 6l6 6-6 6', 16, 2)}</a>
       <button class="list-item" data-act="export-csv"><span class="tile">${icon('M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6')}</span><span class="grow"><div class="li-title">匯出 Excel（CSV）</div><div class="li-meta">用 Excel 或 Google 試算表打開</div></span></button>
       <button class="list-item" data-act="backup"><span class="tile">${icon('M12 4v12M7 11l5 5 5-5M5 20h14')}</span><span class="grow"><div class="li-title">備份全部資料</div><div class="li-meta">下載一個 .json 檔，換手機時用來還原</div></span></button>
       <label class="list-item" style="position:relative;cursor:pointer"><span class="tile">${icon('M12 20V8M7 13l5-5 5 5M5 4h14')}</span><span class="grow"><div class="li-title">從備份還原</div><div class="li-meta">會取代這台裝置上現有的資料</div></span><input type="file" accept="application/json,.json" class="overlay-input" data-in="restore" aria-label="選擇備份檔"></label>
@@ -1584,6 +1590,7 @@ function viewMe() {
   </main>${tabbar('me')}`;
 }
 
+const SOURCE_NAME = { import: '帳單匯入', notify: '刷卡通知' };
 function exportCSV() {
   const db = S.getDb();
   const typeName = { exp: '支出', inc: '收入', tr: '轉帳', topup: '儲值' };
@@ -1591,7 +1598,7 @@ function exportCSV() {
   const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const rows = db.tx.slice().sort((a, b) => a.date.localeCompare(b.date)).map((t) => [
     t.date, t.postDate || '', typeName[t.type], t.catId ? (S.category(t.catId)?.name || '') : '', S.acctLabel(S.account(t.acctId)),
-    t.toAcctId ? S.acctLabel(S.account(t.toAcctId)) : '', t.cur, t.amount, t.twd ?? '', t.toAmount ?? '', t.title || '', t.note || '', t.projectId ? (S.project(t.projectId)?.name || '') : '', t.source === 'import' ? '帳單匯入' : '手動'
+    t.toAcctId ? S.acctLabel(S.account(t.toAcctId)) : '', t.cur, t.amount, t.twd ?? '', t.toAmount ?? '', t.title || '', t.note || '', t.projectId ? (S.project(t.projectId)?.name || '') : '', SOURCE_NAME[t.source] || '手動'
   ].map(q).join(','));
   download('記帳明細_' + todayISO() + '.csv', '﻿' + [head.join(','), ...rows].join('\r\n'), 'text/csv;charset=utf-8');
 }
@@ -1723,6 +1730,157 @@ function doImport() {
   if ((st.cards || []).length >= 2) db.settings.cardMap = { ...(db.settings.cardMap || {}), ...Object.fromEntries(Object.entries(st.map || {}).filter(([, v]) => v)) };
   S.save();
   st.result = res; st.step = 3;
+}
+
+// ---------------- 刷卡通知（待確認） ----------------
+const BELL = 'M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4';
+const notePick = (id) => (ui.notePick[id] = ui.notePick[id] || {});
+const rememberCard = (last4, acctId, toCard) => { const s = S.getDb().settings; s.cardMap = { ...(s.cardMap || {}), [last4]: acctId }; if (toCard) s.payMap = { ...(s.payMap || {}), [last4]: toCard }; };
+// 背景讀新的通知；有變才重畫，正在記帳或開著視窗時不打擾
+function loadNotes() {
+  N.refresh().then((changed) => { const p = route().path; if (changed && !ui.sheet && ['/', '', '/me', '/notes'].includes(p)) rerenderKeepFocus(); });
+}
+// 每一則通知變成一列：猜好帳戶、分類，比對是不是已經記過
+function noteRows() {
+  // 同一筆刷卡，銀行的好幾個 App 和 LINE 都會跳：末碼、時間、金額都一樣的只列一筆
+  const seen = {};
+  const items = N.pending().map(N.parse).filter((p) => p.kind !== 'other').sort((a, b) => a.at - b.at).filter((p) => {
+    p.ids = [p.id];
+    if (!p.timed || !p.last4 || !p.amount) return true;
+    const key = [p.kind, p.when, p.cur, p.amount, p.last4].join('|');
+    if (seen[key]) { seen[key].ids.push(p.id); return false; }
+    seen[key] = p; return true;
+  }).sort((a, b) => b.when - a.when).map((p) => {
+    const pick = ui.notePick[p.id] || {};
+    const pay = p.kind === 'pay' ? N.payOf(p) : null;
+    const acctId = pick.acctId ?? (pay ? pay.from : N.cardOf(p));
+    const toId = pay ? pick.toId ?? pay.to : '';
+    // 外幣：通知裡有寫台幣就用，沒有就照上次的匯率換算；App 沒有的幣別只能靠通知裡的台幣
+    const known = N.knownCur(p.cur);
+    const twd = p.cur === 'TWD' ? p.amount : p.twd || (known ? Math.round(p.amount * S.rateFor(p.cur, 'TWD')) : 0);
+    const foreign = known && p.cur !== 'TWD';
+    const amount = foreign ? p.amount : twd;
+    return { ...p, noName: !p.merchant, merchant: p.merchant || (pick.title || '').trim(), pick, acctId, toId, cur: foreign ? p.cur : 'TWD', orig: known ? '' : p.cur + ' ' + fmt(p.amount, 2), amount, twd };
+  });
+  const cls = classify(items.map((r) => ({ uid: r.id, date: r.date, merchant: r.merchant || '（沒有店名）', twd: r.kind === 'refund' ? -r.twd : r.twd, cardId: r.acctId })), '');
+  const stored = S.getDb().accounts.some((a) => a.type === 'stored');
+  return items.map((r, i) => {
+    if (r.kind === 'pay') return payRow(r);
+    const c = cls[i];
+    // 對到的是另一則通知記的、時間又不一樣：是同一天刷了兩次一樣的金額，不算重複
+    const exact = r.timed && S.getDb().tx.find((t) => t.source === 'notify' && t.acctId === r.acctId && t.cur === r.cur && t.amount === r.amount && t.createdAt === r.when);
+    if (exact) { c.status = 'dup'; c.note = '這筆已經入帳了，是晚到的同一則通知。'; }
+    else if (c.match && c.match.source === 'notify' && r.timed) { c.status = guessCategory(r.merchant) === 'topup' && stored ? 'topup' : 'new'; c.note = ''; }
+    let status = r.kind === 'refund' ? 'refund' : r.amount > 0 ? c.status : 'need', note = r.kind === 'refund' ? '退款會記成收入。' : status === 'need' ? '' : c.note;
+    // 同一筆收到兩次通知（例如 LINE 和銀行 App 都有跳）
+    const twin = status === 'new' && items.slice(i + 1).find((x) => x.kind === r.kind && x.twd === r.twd && Math.abs(x.when - r.when) < 5 * 60000 && !(x.timed && r.timed && x.when !== r.when) && (x.acctId === r.acctId || !x.acctId || !r.acctId));
+    if (twin) { status = 'maybe'; note = '5 分鐘內有另一則一樣金額的通知，可能是同一筆。'; }
+    const a = S.account(r.acctId);
+    const ready = r.amount > 0 && !!a;
+    const rate = r.cur !== 'TWD' && status !== 'refund' ? S.feeRateOf(a) : 0;
+    const fee = rate > 0 ? Math.round(r.twd * rate / 100) : 0;
+    if (r.cur !== 'TWD') note = `約 NT$ ${fmt(r.twd)}${fee ? '，另外記手續費 NT$ ' + fmt(fee) : ''}。` + note;
+    if (r.orig) note = `原幣 ${r.orig}。` + note;
+    const guess = guessCategory(r.merchant);
+    const catId = [r.pick.catId, N.lastCategory(r.merchant), guess, 'other'].find((id) => id && S.category(id)?.kind === 'exp') || S.getDb().categories.find((x) => x.kind === 'exp')?.id;
+    return { ...r, status, note, ready, fee, catId, on: ready && (r.pick.on ?? ['new', 'topup', 'refund'].includes(status)) };
+  });
+}
+// 繳卡費：銀行帳戶轉到信用卡，不算支出。已經在帳單那邊按過「記一筆」的不要再記
+function payRow(r) {
+  const same = S.getDb().tx.filter((t) => t.type === 'tr' && Math.abs((t.toAmount ?? t.amount) - r.amount) < 1 && Math.abs(diffDays(t.date, r.date)) <= 3 && (r.toId ? t.toAcctId === r.toId : S.account(t.toAcctId)?.type === 'card'))[0];
+  const ready = r.amount > 0 && !!S.account(r.acctId) && !!S.account(r.toId) && r.cur === 'TWD';
+  return { ...r, merchant: '繳卡費', status: same ? 'dup' : 'pay', note: same ? `已有紀錄：${md(same.date)} 繳卡費 ${money(r.amount)}` : '從銀行帳戶轉到信用卡，不算支出。', ready, fee: 0, catId: 'other', on: ready && (r.pick.on ?? !same) };
+}
+function notesBanner() {
+  if (!N.pending().length) return '';
+  const n = noteRows().length;
+  return n ? `<a class="notice" href="#/notes" style="text-decoration:none">${icon(BELL, 18, 2)}<span>有 ${n} 則刷卡通知等你確認。<b>點這裡入帳</b></span></a>` : '';
+}
+function viewNotes() {
+  const db = S.getDb(), rows = noteRows(), g = N.info();
+  const others = N.pending().map(N.parse).filter((p) => p.kind === 'other');
+  const picked = rows.filter((r) => r.on);
+  const badge = { new: '', topup: '儲值', dup: '已記錄', maybe: '可能重複', refund: '退款', need: '沒有金額', pay: '不算支出' };
+  const expCats = db.categories.filter((c) => c.kind === 'exp');
+  const sel = (r, k, cur, list, label, none) => `<select class="cat-select ${S.account(cur) ? '' : 'need'}" data-in="${k}" data-id="${esc(r.id)}" aria-label="${label}">${S.account(cur) ? '' : `<option value="" selected>${none}</option>`}${list.map((a) => `<option value="${a.id}" ${a.id === cur ? 'selected' : ''}>${esc(S.acctLabel(a))}</option>`).join('')}</select>`;
+  const accts = db.accounts.filter((a) => a.type !== 'invest'), cards = accts.filter((a) => a.type === 'card'), payers = accts.filter((a) => a.type !== 'card' && a.cur === 'TWD');
+  const raw = (t) => esc(t.replace(/\s*\n\s*/g, ' ／ '));
+  return `<main class="screen full">
+    <div class="topbar"><a class="iconbtn" href="#/" aria-label="返回">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1>刷卡待確認</h1><button class="iconbtn" data-act="note-refresh" aria-label="重新讀取">${icon('M20 11a8 8 0 1 0-2 6M20 5v6h-6', 20, 2)}</button></div>
+    ${g.error ? `<div class="notice warn">${esc(g.error)}</div>` : ''}
+    ${rows.length ? `<ul class="card" aria-label="刷卡通知" style="list-style:none;margin:0;padding:0 14px">
+      ${rows.map((r) => `<li class="imp-row ${r.status === 'dup' && !r.on ? 'dim' : ''}">
+        <button class="cb" role="checkbox" aria-checked="${r.on}" data-act="note-toggle" data-id="${esc(r.id)}" aria-label="入帳 ${esc(r.merchant || '這筆')}"><span>${icon('M5 12.5l4.5 4.5L19 7.5', 14, 3)}</span></button>
+        <div class="grow" style="display:flex;flex-direction:column;gap:6px;min-width:0">
+          <div class="row" style="justify-content:space-between;gap:8px">${r.noName && r.kind !== 'pay' ? `<input class="cat-select note-name" data-in="note-title" data-id="${esc(r.id)}" value="${esc(r.pick.title || '')}" placeholder="店名（可不填）" aria-label="店名" maxlength="40" enterkeyhint="done">` : `<span class="li-title">${esc(r.merchant)}</span>`}<b style="font-size:15px;white-space:nowrap">${r.amount > 0 ? (r.status === 'refund' ? '+' : '') + money(r.amount, r.cur) : '—'}</b></div>
+          <div class="row small muted" style="gap:6px"><span>${md(r.date)} ${r.time}${r.last4 ? '・末碼 ' + esc(r.last4) : ''}</span>${badge[r.status] ? `<span class="badge b-${r.status === 'need' ? 'maybe' : r.status}" style="margin-left:auto">${badge[r.status]}</span>` : ''}</div>
+          <div class="note-sel">${r.kind === 'pay' ? sel(r, 'note-acct', r.acctId, payers, '從哪個帳戶扣款', '從哪個帳戶') + '<span class="muted" aria-hidden="true">→</span>' + sel(r, 'note-to', r.toId, cards, '繳哪張卡', '繳哪張卡') : sel(r, 'note-acct', r.acctId, accts, '帳戶', '選帳戶')}
+            ${r.kind === 'pay' || r.status === 'refund' || r.status === 'topup' ? '' : `<select class="cat-select" data-in="note-cat" data-id="${esc(r.id)}" aria-label="分類">${expCats.map((c) => `<option value="${c.id}" ${c.id === r.catId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`}</div>
+          ${r.note ? `<div class="small muted" style="line-height:1.45">${esc(r.note)}</div>` : ''}
+          ${r.amount > 0 && r.kind !== 'pay' ? '' : `<div class="small muted note-raw">${raw(r.text)}</div>`}
+          <div class="note-act"><a href="#/add?note=${encodeURIComponent(r.id)}">${r.amount > 0 ? '修改' : '填金額'}</a><button data-act="note-skip" data-id="${esc(r.id)}">略過</button></div>
+        </div></li>`).join('')}</ul>`
+    : `<div class="empty">${g.url ? '沒有等你確認的刷卡。' : '還沒設定刷卡通知。'}</div>${g.url ? '' : '<a class="btn" href="#/notify">去設定</a>'}`}
+    ${others.length ? `<div class="card" style="padding:0 14px"><button class="note-more" data-act="note-other" aria-expanded="${ui.noteOther}"><span>另外 ${others.length} 則看起來不是刷卡</span>${icon(ui.noteOther ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6', 16, 2)}</button>
+      ${ui.noteOther ? others.map((p) => `<div class="imp-row"><div class="grow small muted note-raw">${raw(p.text)}</div><div class="note-act"><a href="#/add?note=${encodeURIComponent(p.id)}">記一筆</a></div></div>`).join('') + '<div class="note-act" style="padding:10px 0"><button data-act="note-skip-other">全部略過</button></div>' : ''}</div>` : ''}
+    ${rows.length ? `<button class="btn note-go" data-act="note-do" ${picked.length ? '' : 'disabled'}>入帳 ${picked.length} 筆</button>` : ''}
+  </main>`;
+}
+// 「修改」：把通知的內容帶進新增記帳那一頁
+function noteForm(id) {
+  const n = N.pending().find((x) => x.id === id); if (!n) return null;
+  const p = N.parse(n), r = noteRows().find((x) => x.id === id) || { ...p, acctId: N.cardOf(p), catId: 'other', status: '', cur: 'TWD' };
+  const f = blankForm(r.date), a = S.account(r.acctId);
+  f.noteId = id; f.last4 = r.last4; f.title = r.merchant || ''; f.acct = a ? a.id : null;
+  f.noteIds = r.ids || [id]; f.noteAt = r.when;
+  if (r.kind === 'pay') { f.mode = 'tr'; f.title = ''; f.note = '繳卡費'; f.trFrom = r.acctId || f.trFrom; f.trTo = r.toId || (S.getDb().accounts.find((x) => x.type === 'card') || {}).id; }
+  else if (r.status === 'refund') { f.mode = 'inc'; f.cat.inc = 'other-in'; } else f.cat.exp = r.catId;
+  if (r.amount > 0) { f.expr = String(r.amount); f.kp = false; }
+  if (r.cur !== 'TWD') { f.cur = r.cur; if (r.twd) { f.fxSrc = 'out'; f.fxOut = String(r.twd); f.fxKey = r.cur + '>TWD'; } }
+  return f;
+}
+function doNotes() {
+  const db = S.getDb(), rows = noteRows().filter((r) => r.on);
+  if (!rows.length) return;
+  const stored = db.accounts.find((a) => a.type === 'stored');
+  rows.forEach((r) => {
+    if (r.last4) rememberCard(r.last4, r.acctId, r.toId);
+    const id = 'nt-' + r.id;
+    if (db.tx.some((t) => t.id === id)) return;   // 同一則不會記兩次
+    const card = S.account(r.acctId).type === 'card';
+    const proj = S.projectForDate(r.date);
+    const base = { id, date: r.date, title: r.merchant, note: '', photo: null, createdAt: r.when, source: 'notify', acctId: r.acctId, cur: r.cur, amount: r.amount, twd: r.twd, ...(proj ? { projectId: proj.id } : {}) };
+    if (r.kind === 'pay') { delete base.projectId; db.tx.push({ ...base, type: 'tr', title: '', note: '繳卡費', toAcctId: r.toId, toAmount: r.amount }); return; }
+    if (r.status === 'topup' && stored) { delete base.projectId; db.tx.push({ ...base, type: 'topup', toAcctId: stored.id, auto: true }); return; }
+    if (r.status === 'refund') { db.tx.push({ ...base, type: 'inc', catId: 'other-in' }); return; }
+    const post = card ? { postDate: addDays(r.date, 2) } : {};   // 跟手動記帳一樣，先當成兩天後入帳
+    db.tx.push({ ...base, ...post, type: 'exp', catId: r.catId });
+    if (r.fee) { S.ensureFeeCategory(); db.tx.push({ ...base, ...post, id: id + '-fee', type: 'exp', catId: 'fee', title: feeNote(r.merchant), cur: 'TWD', amount: r.fee, twd: r.fee, createdAt: r.when + 1, linkedTo: id }); }
+  });
+  if (!S.save()) return;
+  N.finish(rows.flatMap((r) => r.ids), '入帳');
+  toast('已入帳 ' + rows.length + ' 筆');
+  if (N.pending().length) render(); else { ui.month = rows[0].date.slice(0, 7); if (ui.day) ui.day = rows[0].date; go('#/'); }
+}
+function viewNotify() {
+  const g = N.info();
+  const step = (n, title, body) => `<section class="card nt-step"><div class="row" style="gap:10px"><i>${n}</i><b>${title}</b></div>${body}</section>`;
+  const field = (name, v) => `<div class="kv"><span>${name}</span><b>${v}</b></div>`;
+  return `<main class="screen">
+    <div class="topbar"><a class="iconbtn" href="#/me" aria-label="返回">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1>刷卡通知自動記帳</h1><span style="width:44px"></span></div>
+    ${g.url ? `<section class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+      <div class="kv" style="border:0;min-height:0"><span>狀態</span><b style="color:${g.error ? 'var(--danger)' : 'var(--ink)'}">${g.error ? '讀取失敗' : '已連上'}</b></div>
+      ${g.error ? `<div class="notice warn">${esc(g.error)}</div>` : ''}
+      <button class="btn" data-act="nt-test">傳一則測試通知</button>
+      <div class="btn-row"><button class="btn secondary" data-act="nt-url">複製網址</button><button class="btn secondary" data-act="nt-off">中斷連線</button></div></section>` : ''}
+    ${step(1, '試算表裝上接收程式', `<p>用電腦開一份新的 Google 試算表，選「擴充功能 → Apps Script」，把原本的字刪掉，貼上程式碼後存檔。</p><button class="btn secondary" data-act="nt-code">複製程式碼</button>
+      <p>按「部署 → 新增部署作業」，類型選「網頁應用程式」，執行身分選「我」，誰可以存取選「任何人」，再按「部署」並授權。</p>`)}
+    ${g.url ? '' : step(2, '貼上網址', `<p>部署完會給一串 /exec 結尾的網址。它等於鑰匙，不要傳給別人。</p><input id="nturl" class="field" placeholder="https://script.google.com/…/exec" aria-label="網頁應用程式的網址" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn" data-act="nt-connect">連上</button>`)}
+    ${step(g.url ? 2 : 3, 'iPhone 捷徑', `<p>「捷徑 → 自動化」新增「通知」，App 只選銀行的，設成立即執行。同一家銀行選一個就好，例如永豐選「永豐大咖」。LINE 和 LINE Pay 不要選，會跟銀行的重複，聊天內容也可能被送出去。</p>
+      <p>動作加「取得 URL 內容」，網址貼上面那串，方法選 POST，內文選 JSON，加三個文字欄位：</p>
+      <div>${field('title', '通知的標題')}${field('subtitle', '通知的副標題')}${field('body', '通知的內文')}</div>`)}
+  </main>`;
 }
 
 // ---------------- 底部彈出視窗 ----------------
@@ -1938,7 +2096,8 @@ function render() {
         // 複製：內容照抄（分類、帳戶、金額、幣別、備註、專案），變成一筆新的；日期改成今天，照片不帶
         form = formFromTx(src); form.id = null; form.date = todayISO(); form.photo = null; form.photoId = null; if (form.stock) form.stock.id = null;
         toast('已複製成新的一筆，日期是今天。確認後按右上角的勾');
-      } else form = t ? formFromTx(t) : blankForm(lastPath === '/' && ui.day ? ui.day : todayISO());
+      } else if (params.get('note') && noteForm(params.get('note'))) form = noteForm(params.get('note'));
+      else form = t ? formFromTx(t) : blankForm(lastPath === '/' && ui.day ? ui.day : todayISO());
       // 從股票分頁按買進／賣出／配息配股進來：直接開在「股票」
       const kind = params.get('stock');
       const inv = kind && (S.account(params.get('inv')) || S.getDb().accounts.find((x) => x.type === 'invest'));
@@ -1957,10 +2116,11 @@ function render() {
   } else {
     form = null;
     if (path !== '/import') ui.imp = null;
+    if (path !== '/notes') ui.notePick = {};
     const rfKey = path === '/recurring' ? (params.get('id') || (params.get('new') ? 'new' : '')) : '';
     if (!rfKey) ui.rf = null; else if (!ui.rf || ui.rf.key !== rfKey) ui.rf = recurDraft(params.get('id'));
     if (ui.rf && ui.rf.key !== 'new' && !ui.rf.id) ui.rf = null;   // 找不到那一筆（例如已經刪掉）：回清單
-    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/stocks' ? viewStocks() : path === '/recurring' ? (ui.rf ? viewRecurForm() : viewRecurring()) : path === '/stock' ? viewStock(params.get('inv'), params.get('sym')) : path === '/assets' ? viewAssets() : path === '/bill' ? viewBill(params.get('id')) : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
+    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/stocks' ? viewStocks() : path === '/recurring' ? (ui.rf ? viewRecurForm() : viewRecurring()) : path === '/stock' ? viewStock(params.get('inv'), params.get('sym')) : path === '/assets' ? viewAssets() : path === '/bill' ? viewBill(params.get('id')) : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/notes' ? viewNotes() : path === '/notify' ? viewNotify() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
   }
   if (path !== '/add') { lastPath = path; lastHash = location.hash || '#/'; }
   curHash = location.hash || '#/';
@@ -2449,6 +2609,17 @@ document.addEventListener('click', (ev) => {
       render();
     },
     'g-disconnect'() { if (confirm('中斷後不會再同步，試算表和手機上的資料都會留著。確定嗎？')) { G.disconnect(); render(); } },
+    'note-toggle'() { const r = noteRows().find((x) => x.id === el.dataset.id); if (!r) return; if (!r.ready) return toast(r.amount > 0 ? '先選帳戶' : '這則通知沒有金額，按「填金額」補上'); notePick(r.id).on = !r.on; render(); },
+    'note-skip'() { N.finish((noteRows().find((x) => x.id === el.dataset.id) || { ids: [el.dataset.id] }).ids, '略過'); toast('已略過'); render(); },
+    'note-skip-other'() { N.finish(N.pending().map(N.parse).filter((p) => p.kind === 'other').map((p) => p.id), '略過'); render(); },
+    'note-other'() { ui.noteOther = !ui.noteOther; render(); },
+    'note-do'() { doNotes(); },
+    async 'note-refresh'() { await N.refresh(true); if (N.info().error) toast(N.info().error); else if (!N.pending().length) toast('沒有新的刷卡通知'); if (route().path === '/notes') render(); },
+    'nt-code'() { (navigator.clipboard ? navigator.clipboard.writeText(N.SCRIPT) : Promise.reject()).then(() => toast('已複製程式碼')).catch(() => toast('複製失敗，這個瀏覽器不允許')); },
+    'nt-url'() { (navigator.clipboard ? navigator.clipboard.writeText(N.info().url) : Promise.reject()).then(() => toast('已複製網址')).catch(() => toast('複製失敗，這個瀏覽器不允許')); },
+    async 'nt-connect'() { const v = document.getElementById('nturl').value; el.disabled = true; el.textContent = '連線中…'; try { await N.connect(v); toast('已連上'); render(); } catch (e) { toast(e.message); el.disabled = false; el.textContent = '連上'; } },
+    async 'nt-test'() { el.disabled = true; el.textContent = '傳送中…'; try { await N.sendTest(); go('#/notes'); } catch (e) { toast(e.message); render(); } },
+    'nt-off'() { if (confirm('中斷後 App 不會再讀刷卡通知，試算表上的資料會留著。確定嗎？')) { N.disconnect(); render(); } },
     'imp-card'() { ui.imp.card = el.dataset.id; render(); },
     'imp-sample'() { ui.imp.raw = sampleCSV(); ui.imp.cards = []; ui.imp.map = {}; ui.imp.items = null; ui.imp.info = ''; ui.imp.pdfText = ''; ui.imp.fileName = '範例帳單.csv'; ui.imp.error = ''; render(); },
     'imp-copytext'() { const t = ui.imp.pdfText || ''; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('已複製讀到的文字')).catch(() => toast('複製失敗，這個瀏覽器不允許')); },
@@ -2472,6 +2643,7 @@ document.addEventListener('input', (ev) => {
   const el = ev.target; const k = el.dataset.in; if (!k) return;
   const f = form;
   if (k === 'note') f.note = el.value;
+  else if (k === 'note-title') notePick(el.dataset.id).title = el.value;
   else if (k === 'title') f.title = el.value;
   else if (k === 'tuCustom') { f.tuCustom = el.value.replace(/[^\d]/g, ''); f.tuAmt = null; rerenderKeepFocus(); }
   else if (k === 'fxRate' || k === 'fxOut') {
@@ -2567,6 +2739,9 @@ document.addEventListener('change', async (ev) => {
   else if (k === 'pay-from') ui.sheet.from = el.value;
 
   else if (k === 'imp-map') { const st = ui.imp; st.map[el.dataset.k] = el.value; st.mapTouched = true; buildImpRows(st); render(); }
+  else if (k === 'note-cat') notePick(el.dataset.id).catId = el.value;
+  else if (k === 'note-to') { const p = notePick(el.dataset.id); p.toId = el.value; delete p.on; render(); }
+  else if (k === 'note-acct') { const p = notePick(el.dataset.id); p.acctId = el.value; delete p.on; render(); }
   else if (k === 'imp-cat') { const r = ui.imp.rows.find((x) => String(x.key) === el.dataset.k); r.catId = el.value; }
   else if (k === 'photo') {
     const file = el.files && el.files[0]; el.value = '';
@@ -2628,6 +2803,8 @@ document.addEventListener('scroll', (ev) => {
 }, true);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(true); if (S.runRecurring() && !ui.sheet && route().path !== '/add') render(); } });
 G.start();
+loadNotes();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadNotes(); });
 S.runRecurring();   // 固定收支：補上到期的和下一期
 G.onStatus(() => { const p = route().path; if ((p === '/' || p === '' || p === '/me') && !ui.sheet) rerenderKeepFocus(); });
 render();
