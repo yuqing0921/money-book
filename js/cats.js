@@ -6,7 +6,7 @@
 // 鳥另外有一張「名字-fly.webp」，橫排八格，拍一次翅膀；貓另外有一張「名字-jump.webp」，橫排三格：蹲低、跳起、落下。
 // 狗、狐狸會突然衝刺（偶爾跌倒再爬起來）、原地轉圈追尾巴；貓會翻肚躺著扭。圖是「名字-play.webp」：狗和狐狸九格（跑四格、跌倒兩格、回頭、正面、背面），貓也是九格（翻肚三格、跑四格、撥東西兩格）。
 // 狗和狐狸會玩球（ball.webp）：追出去、叼回來；貓會玩毛線球（yarn.webp）：撥幾下、滾走了再撲上去。
-// 兩隻都在下面時偶爾會打鬧：滾成一團煙塵（brawl.webp，橫排四格），打完和好、認輸，或一隻追一隻；或是咬著繩子拔河（rope.webp）、一起玩球或毛線球；鳥是啄一下就飛走。
+// 兩隻都在下面時偶爾會打鬧：滾成一團煙塵（brawl.webp，橫排四格），打完和好、認輸，或一隻追一隻；或是咬著繩子拔河（rope.webp）、一起玩球或毛線球、你追我跑（鳥也會，在前面低低地飛）；鳥是啄一下就飛走。
 // 動物只是裝飾，點不到，不會擋按鈕；手機開了「減少動態效果」時就乖乖待著不動。
 // 動作（換走路的格子、呼吸、zz）在 css/skins.css 的「動物散步」那一段；這裡決定誰來、走去哪、什麼時候停下。
 
@@ -219,15 +219,16 @@ function run(cat, to, then, v = 150) {   // 在下面跑（鳥用走的）到 to
 // 剛好兩隻都在下面、另一隻閒著，偶爾就去鬧牠。有鬧成就回傳 true
 function tease(a) {
   const b = cats.find((c) => c !== a), now = Date.now();
-  if (!b || now < calm || Math.random() > (a.bird ? 0.45 : 0.36) || b.y || b.air || b.anim || b.play || !['sit', 'sleep', 'belly'].includes(b.el.dataset.pose)) return false;
+  if (!b || now < calm || Math.random() > (a.bird ? 0.45 : 0.42) || b.y || b.air || b.anim || b.play || !['sit', 'sleep', 'belly'].includes(b.el.dataset.pose)) return false;
   let s = a.x < b.x ? -1 : 1;                                  // 從哪一邊靠過去；那邊沒位置就換邊
   if (b.x + s * GAP < EDGE || b.x + s * GAP > EDGE + room()) s = -s;
   const to = b.x + s * GAP, face = (c, left) => c.el.classList.toggle('left', left);
+  const fun = Math.random(), birds = a.bird || b.bird;         // 四種各四分之一：你追我跑、咬繩子、一起玩球、打鬧；有鳥的話一半追、一半啄
+  if (fun < (birds ? 0.5 : 0.25)) { calm = now + rnd(45, 80) * 1000; clearTimeout(b.timer); setPose(b, 'sit'); a.play = b.play = true; (birds ? airTag : tag)(a, b); return true; }
   if (a.bird && Math.abs(to - a.x) > 240) return false;        // 鳥走過去太遠就算了
   calm = now + rnd(45, 80) * 1000;
   clearTimeout(b.timer); setPose(b, 'sit');
-  const luck = a.bird || b.bird ? 1 : Math.random();          // 三種各三分之一：咬繩子、一起玩球、打鬧
-  if (luck < 0.66) { (luck < 0.33 ? tug : share)(a, b); return true; }
+  if (!birds && fun < 0.75) { (fun < 0.5 ? tug : share)(a, b); return true; }
   run(a, to, () => {
     if (!box) return;
     face(a, s > 0); face(b, s < 0);
@@ -245,6 +246,95 @@ function startle(cat) {
   const at = (y, r) => ({ transform: `translate(${cat.x}px, ${-y}px) rotate(${r}deg)` });
   cat.anim = cat.el.animate([at(0, 0), at(16, -5), at(0, 0), at(6, 3), at(0, 0)], { duration: 520, easing: 'ease-out' });
   cat.anim.onfinish = () => { cat.anim = null; if (box) rest(cat); };
+}
+/* ---- 你追我跑 ---- */
+// 原地小跳一下（被碰到、跳起來抓鳥）
+function boing(cat, h, then) {
+  const at = (y) => ({ transform: `translate(${cat.x}px, ${-y}px)` });
+  if (cat.jumps && h > 20) setPose(cat, 'leap');
+  cat.anim = cat.el.animate([at(0), at(h * 0.8), at(h), at(h * 0.8), at(0)], { duration: 200 + h * 6 });
+  cat.anim.onfinish = () => { cat.anim = null; if (box) then(); };
+}
+// 從另一隻頭上跳過去
+function vault(cat, to, then) {
+  const x0 = cat.x, s = to < x0 ? -1 : 1, F = [];
+  for (let k = 0; k <= 12; k++) { const p = k / 12; F.push({ transform: `translate(${(x0 + (to - x0) * p).toFixed(1)}px, ${(-50 * 4 * p * (1 - p)).toFixed(1)}px) rotate(${(s * (p - 0.5) * 44 * Math.min(1, p * 5, (1 - p) * 5)).toFixed(1)}deg)` }); }
+  cat.el.classList.toggle('left', s < 0); setPose(cat, cat.jumps ? 'leap' : 'dash'); place(cat, to, 0);
+  cat.anim = cat.el.animate(F, { duration: 520 });
+  cat.anim.onfinish = () => { cat.anim = null; if (box) then(); };
+}
+// a 過去碰 b 一下就跑，b 追。跑到底：碰到了就換人追，或是從頭上跳過去繼續跑
+function tag(a, b) {
+  const d0 = b.x - EDGE < room() / 2 ? 1 : -1, look = (c, d) => c.el.classList.toggle('left', d < 0);
+  const cheer = (c, sec) => { setPose(c, 'love'); wait(c, sec, () => rest(c)); };
+  const leg = (first, then, d, n) => {                         // first 往 d 那邊跑，then 在後面追；n＝還要跑幾趟
+    const end = (d > 0 ? EDGE + room() : EDGE) - d * rnd(0, 18), gap = n ? GAP : W + 2;
+    if (!n && first.dog && Math.abs(end - first.x) > 130 && Math.random() < 0.45) {   // 最後一趟：跑到一半自己跌倒
+      const mid = first.x + (end - first.x) * 0.6;
+      run(first, mid, () => { if (box) { first.play = false; trip(first); } }, 175);
+      setPose(then, 'watch'); look(then, d);
+      return wait(then, 0.28, () => run(then, mid + d * (26 - W), () => { if (box) cheer(then, rnd(2.4, 3.2)); }, 165));
+    }
+    run(first, end, () => { if (box) { setPose(first, 'watch'); look(first, -d); } }, 175);
+    setPose(then, 'watch'); look(then, d);
+    wait(then, 0.28, () => run(then, end - d * gap, () => {
+      if (!box) return;
+      clearTimeout(first.timer); setPose(then, 'watch'); setPose(first, 'watch'); look(first, -d);
+      if (!n) return finish(first, then, d);
+      if (Math.random() < 0.5) boing(first, 12, () => leg(then, first, -d, n - 1));   // 碰到了，換人追
+      else vault(first, end - d * (gap + 62), () => leg(first, then, -d, n - 1));
+    }, 165));
+  };
+  const finish = (first, then) => {
+    const luck = Math.random();
+    if (luck < 0.35) boing(then, 16, () => { first.play = false; if (first.dog) flop(first); else belly(first); cheer(then, 2.6); });   // 追到了：被追的倒地
+    else if (luck < 0.7) [first, then].forEach((c, i) => { setPose(c, 'sit'); wait(c, 0.9 + i * 0.7, () => { setPose(c, 'sleep'); wait(c, rnd(6, 9), () => rest(c)); }); });   // 跑累了，一起睡
+    else { cheer(first, rnd(2.2, 3.2)); cheer(then, rnd(2.2, 3.2)); }
+  };
+  run(a, b.x + d0 * GAP, () => {
+    if (!box) return;
+    setPose(a, 'watch'); look(a, -d0); setPose(b, 'watch'); look(b, d0);
+    wait(a, 0.3, () => boing(b, 14, () => leg(a, b, d0, 2 + Math.floor(Math.random() * 3))));
+  });
+}
+// 有鳥的：鳥在前面低低地飛，另一隻在下面追，最後跳起來也抓不到；兩隻都是鳥就一前一後在畫面上追
+function glide(cat, to, h, sec, then) {
+  const x0 = cat.x, y0 = cat.y, s = to < x0 ? -1 : 1, F = [];
+  for (let k = 0; k <= 20; k++) { const p = k / 20, e = p * p * (3 - 2 * p); F.push({ transform: `translate(${(x0 + (to - x0) * p).toFixed(1)}px, ${(-(y0 + (h - y0) * e) - 7 * Math.sin(p * Math.PI * 3) * Math.sin(p * Math.PI)).toFixed(1)}px) rotate(${(-s * Math.max(-18, Math.min(18, (h - y0) * 0.2)) * Math.sin(Math.PI * p)).toFixed(1)}deg)` }); }
+  cat.air = true; cat.el.classList.toggle('left', s < 0); setPose(cat, 'fly'); place(cat, to, 0, h);
+  cat.anim = cat.el.animate(F, { duration: sec * 1000 });
+  cat.anim.onfinish = () => { cat.anim = null; if (box) then(); };
+}
+function airTag(a, b) {
+  const max = room(), side = (x) => x - EDGE < max / 2 ? 1 : -1;
+  if (a.bird && b.bird) {
+    const top = Math.max(H * 3, box.getBoundingClientRect().bottom - H - notch() - 8), path = []; let d = side(b.x);
+    for (let i = 3 + Math.floor(Math.random() * 3); i > 0; i--, d = -d) path.push([EDGE + max * (d > 0 ? rnd(0.8, 1) : rnd(0, 0.2)), rnd(H * 1.5, Math.min(top, H * 9))]);
+    const s = side(b.x), near = Math.min(EDGE + max, Math.max(EDGE, b.x - s * 70));
+    const go = (c, i) => {                                     // 同一條路線、同樣的時間，後面那隻慢一點點出發
+      if (i === path.length) return fly(c, c === a);
+      const [x, y] = path[i], [px, py] = i ? path[i - 1] : [b0, 0];
+      glide(c, x, y, Math.max(0.8, Math.hypot(x - px, y - py) / 170), () => go(c, i + 1));
+    };
+    const b0 = b.x;
+    glide(a, near, 26, Math.max(0.6, Math.abs(near - a.x) / 150), () => { go(b, 0); glide(a, near + s * 4, 30, 0.36, () => go(a, 0)); });   // 先飛到旁邊，對方一飛就跟上
+    return;
+  }
+  const bird = a.bird ? a : b, pet = a.bird ? b : a;
+  const leg = (d, n) => {
+    const end = EDGE + (d > 0 ? max : 0) - d * rnd(0, 24), sec = Math.max(0.6, Math.abs(end - bird.x) / 165);
+    let on = 0; const both = () => { if (box && ++on === 2) { if (n) leg(-d, n - 1); else grab(); } };
+    glide(bird, end, rnd(50, 72), sec, both);
+    setPose(pet, 'watch'); pet.el.classList.toggle('left', d < 0);
+    wait(pet, 0.25, () => run(pet, end - d * 34, () => { if (box) { setPose(pet, 'watch'); both(); } }, 165));
+  };
+  const grab = () => {
+    fly(bird);
+    boing(pet, 34, () => { setPose(pet, 'watch'); wait(pet, 1.2, () => { pet.play = false; if (pet.dog && Math.random() < 0.5) spin(pet); else rest(pet); }); });
+  };
+  const n = 2 + Math.floor(Math.random() * 3);
+  if (a.bird) glide(bird, pet.x, 40, Math.max(0.6, Math.abs(pet.x - bird.x) / 150), () => boing(pet, 12, () => leg(side(pet.x), n)));   // 鳥先飛過來逗
+  else run(pet, Math.min(EDGE + max, Math.max(EDGE, bird.x - side(bird.x) * GAP)), () => { if (box) leg(side(bird.x), n); });
 }
 // 一起玩：狗先開始就玩球，貓先開始就玩毛線球。面對面傳幾次，最後一下彈太遠，兩隻一起追
 function share(a, b) {
