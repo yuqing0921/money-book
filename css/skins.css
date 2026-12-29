@@ -570,11 +570,10 @@
 .cat-pet[data-pose="crouch"] > .jump { background-position-x: 0; }
 .cat-pet[data-pose="leap"] > .jump { background-position-x: 50%; }
 .cat-pet[data-pose="drop"] > .jump { background-position-x: 100%; }
-/* 狗、狐狸：衝刺、跌倒、轉圈（橫排九格）；貓：翻肚、跑（橫排七格） */
+/* 狗、狐狸：衝刺、跌倒、轉圈（橫排九格）；貓：翻肚、跑、撥（橫排九格） */
 .cat-pet > .play { position: absolute; inset: 0; background-size: 900% 100%; visibility: hidden; }
-.cat-pet:has(> .jump) > .play { background-size: 700% 100%; }
-.cat-pet:is([data-pose="dash"], [data-pose="trip"], [data-pose="flop"], [data-pose="spin"], [data-pose="belly"], [data-pose="brawl"]) > div { visibility: hidden; }
-.cat-pet:is([data-pose="dash"], [data-pose="trip"], [data-pose="flop"], [data-pose="spin"], [data-pose="belly"], [data-pose="brawl"]) > .play { visibility: visible; animation: none; }
+.cat-pet:is([data-pose="dash"], [data-pose="trip"], [data-pose="flop"], [data-pose="spin"], [data-pose="belly"], [data-pose="brawl"], [data-pose="bat"]) > div { visibility: hidden; }
+.cat-pet:is([data-pose="dash"], [data-pose="trip"], [data-pose="flop"], [data-pose="spin"], [data-pose="belly"], [data-pose="brawl"], [data-pose="bat"]) > .play { visibility: visible; animation: none; }
 .cat-pet[data-pose="dash"] > .play { animation: pet-dash .34s steps(4) infinite; }
 .cat-pet:has(> .jump)[data-pose="dash"] > .play { animation-name: pet-dash-cat; }
 .cat-pet[data-pose="trip"] > .play { background-position-x: 12.5%; }
@@ -587,8 +586,8 @@
 @keyframes pet-flop { from { background-position-x: 50%; } to { background-position-x: 75%; } }
 @keyframes pet-squash { 0% { transform: scale(1.12, .8); } 60% { transform: scale(.97, 1.05); } 100% { transform: none; } }
 @keyframes pet-spin { 0% { background-position-x: 75%; scale: 1 1; } 25% { background-position-x: 87.5%; scale: 1 1; } 50% { background-position-x: 75%; scale: -1 1; } 75% { background-position-x: 100%; scale: 1 1; } }
-@keyframes pet-belly { 0%, 50% { background-position-x: 0; } 25%, 62% { background-position-x: 16.667%; } 75% { background-position-x: 33.333%; } }
-@keyframes pet-dash-cat { from { background-position-x: 50%; } to { background-position-x: 116.667%; } }
+@keyframes pet-belly { 0%, 50% { background-position-x: 0; } 25%, 62% { background-position-x: 12.5%; } 75% { background-position-x: 25%; } }
+@keyframes pet-dash-cat { from { background-position-x: 37.5%; } to { background-position-x: 87.5%; } }
 /* 兩隻打鬧：滾成一團煙塵，頭和尾巴從兩邊露出來；和好時冒愛心；鳥啄人時身體往前點 */
 .pet-brawl { position: absolute; bottom: -3px; width: 100px; height: 72px; background: url(../img/pets/brawl.webp) 0 0 / 400% 100% no-repeat; animation: pet-brawl .52s steps(4) infinite, pet-roll .7s ease-in-out infinite alternate; }
 .pet-brawl.gone { animation: pet-puff .35s ease-out forwards; }
@@ -598,6 +597,15 @@
 .cat-pet[data-pose="love"]::before { content: "♥\FE0E"; position: absolute; right: 4px; top: -4px; font: 700 13px/1 sans-serif; color: #FF8F8A; animation: pet-z 1.4s ease-in-out infinite; }
 .cat-pet.left[data-pose="love"]::before { right: auto; left: 4px; }
 .cat-pet[data-pose="peck"] > div { animation: pet-peck .38s ease-in-out 2; }
+/* 玩球、玩毛線球：watch＝側面站好看著球，bat＝伸手撥 */
+.cat-pet[data-pose="watch"] > div { background-position-x: 0; animation: pet-breathe .4s ease-in-out infinite alternate; }
+.cat-pet[data-pose="bat"] > .play { animation: pet-bat .44s step-end infinite; }
+.pet-toy { position: absolute; left: 0; bottom: 0; background: center / 100% 100% no-repeat; transition: opacity .35s, bottom .3s; }
+.pet-toy.gone { opacity: 0; }
+.pet-toy.hug { bottom: 17px; }
+.pet-toy.bite { left: var(--mx); }
+.cat-pet.left > .pet-toy.bite { left: auto; right: var(--mx); }
+@keyframes pet-bat { 0% { background-position-x: 87.5%; } 50% { background-position-x: 100%; } }
 @keyframes pet-brawl { from { background-position-x: 0; } to { background-position-x: 133.333%; } }
 @keyframes pet-roll { from { transform: translateX(-7px) rotate(-5deg); } to { transform: translateX(7px) rotate(5deg) scale(1.05); } }
 @keyframes pet-puff { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(1.35); } }
