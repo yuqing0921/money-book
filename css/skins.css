@@ -601,6 +601,18 @@
 .cat-pet[data-pose="watch"] > div { background-position-x: 0; animation: pet-breathe .4s ease-in-out infinite alternate; }
 .cat-pet[data-pose="bat"] > .play { animation: pet-bat .44s step-end infinite; }
 .cat-pet[data-pose="tug"] > div { animation: pet-walk .75s steps(8) infinite; }   /* 咬繩子：腳一直踩，身體往後仰由 js 控制 */
+/* 吵架時頭上的小圖案，沒有字 */
+.pet-say { position: absolute; right: 2px; top: -19px; width: 26px; height: 26px; background: url(../img/pets/say.webp) 0 0 / 300% 100% no-repeat; transform-origin: 50% 100%; animation: pet-say .22s ease-out; }
+.cat-pet.left > .pet-say { right: auto; left: 2px; scale: -1 1; }
+@keyframes pet-say { from { transform: translateY(6px) scale(.4); opacity: 0; } 65% { transform: scale(1.14) rotate(-4deg); opacity: 1; } to { transform: none; } }
+/* 窩在一起睡：身體往對方斜一點點；其中一隻冒愛心，另一隻冒 zz */
+.cat-pet.nest > div { rotate: var(--lean, 0deg); translate: 0 var(--up, 0); transition: rotate .6s, translate .6s; }
+.cat-pet.nest.dream::before { content: "♥\FE0E"; font: 700 11px/1 sans-serif; color: #FF8F8A; top: 0; animation-duration: 3.6s; }
+.cat-pet.nest.dream::after { content: none; }
+.cat-pet.face[data-pose="sleep"]::before { right: 24px; }
+.cat-pet.face[data-pose="sleep"]::after { right: 19px; }
+.cat-pet.face.left[data-pose="sleep"]::before { left: 24px; right: auto; }
+.cat-pet.face.left[data-pose="sleep"]::after { left: 19px; right: auto; }
 .pet-toy { position: absolute; left: 0; bottom: 0; background: center / 100% 100% no-repeat; transition: opacity .35s, bottom .3s; }
 .pet-toy.gone { opacity: 0; }
 .pet-toy.hug { bottom: 17px; }

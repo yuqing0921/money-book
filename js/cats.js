@@ -6,7 +6,7 @@
 // 鳥另外有一張「名字-fly.webp」，橫排八格，拍一次翅膀；貓另外有一張「名字-jump.webp」，橫排三格：蹲低、跳起、落下。
 // 狗、狐狸會突然衝刺（偶爾跌倒再爬起來）、原地轉圈追尾巴；貓會翻肚躺著扭。圖是「名字-play.webp」：狗和狐狸九格（跑四格、跌倒兩格、回頭、正面、背面），貓也是九格（翻肚三格、跑四格、撥東西兩格）。
 // 狗和狐狸會玩球（ball.webp）：追出去、叼回來；貓會玩毛線球（yarn.webp）：撥幾下、滾走了再撲上去。
-// 兩隻都在下面時偶爾會打鬧：滾成一團煙塵（brawl.webp，橫排四格），打完和好、認輸，或一隻追一隻；或是咬著繩子拔河（rope.webp）、一起玩球或毛線球、你追我跑（鳥也會，在前面低低地飛）；鳥是啄一下就飛走。
+// 兩隻都在下面時偶爾會打鬧：滾成一團煙塵（brawl.webp，橫排四格），打完和好、認輸，或一隻追一隻；或是咬著繩子拔河（rope.webp）、一起玩球或毛線球、你追我跑（鳥也會，在前面低低地飛）、窩在一起睡覺（鳥會睡在別人背上）；鳥是啄一下就飛走。
 // 動物只是裝飾，點不到，不會擋按鈕；手機開了「減少動態效果」時就乖乖待著不動。
 // 動作（換走路的格子、呼吸、zz）在 css/skins.css 的「動物散步」那一段；這裡決定誰來、走去哪、什麼時候停下。
 
@@ -33,7 +33,8 @@ export const KINDS = [   // 名字就是圖檔名；要加一種：放圖、加�
 ];
 
 const rnd = (a, b) => a + Math.random() * (b - a);
-let box = null, cats = [], calm = 0;   // calm＝什麼時候之後才可以再打鬧
+let box = null, cats = [], calm = 0, cozy = 0, bump = 0, apart = false, watcher = 0;   // bump、apart：碰到就互動用的，看 meet()
+// calm＝什麼時候之後才可以再打鬧，cozy＝什麼時候之後才可以再窩著睡
 
 function setPose(cat, pose) { cat.el.dataset.pose = pose; }
 function place(cat, x, sec, y = 0) {   // y＝離地多高
@@ -216,22 +217,33 @@ function run(cat, to, then, v = 150) {   // 在下面跑（鳥用走的）到 to
   place(cat, to, sec);
   cat.timer = setTimeout(then, sec * 1000);
 }
-// 剛好兩隻都在下面、另一隻閒著，偶爾就去鬧牠。有鬧成就回傳 true
+// 剛好兩隻都在下面、另一隻閒著，偶爾就去找牠玩、找牠睡。有去就回傳 true（走路碰到的另外看 meet()）
 function tease(a) {
   const b = cats.find((c) => c !== a), now = Date.now();
-  if (!b || now < calm || Math.random() > (a.bird ? 0.45 : 0.42) || b.y || b.air || b.anim || b.play || !['sit', 'sleep', 'belly'].includes(b.el.dataset.pose)) return false;
-  let s = a.x < b.x ? -1 : 1;                                  // 從哪一邊靠過去；那邊沒位置就換邊
-  if (b.x + s * GAP < EDGE || b.x + s * GAP > EDGE + room()) s = -s;
-  const to = b.x + s * GAP, face = (c, left) => c.el.classList.toggle('left', left);
-  const fun = Math.random(), birds = a.bird || b.bird;         // 四種各四分之一：你追我跑、咬繩子、一起玩球、打鬧；有鳥的話一半追、一半啄
-  if (fun < (birds ? 0.5 : 0.25)) { calm = now + rnd(45, 80) * 1000; clearTimeout(b.timer); setPose(b, 'sit'); a.play = b.play = true; (birds ? airTag : tag)(a, b); return true; }
-  if (a.bird && Math.abs(to - a.x) > 240) return false;        // 鳥走過去太遠就算了
-  calm = now + rnd(45, 80) * 1000;
+  if (!b || b.y || b.air || b.anim || b.play || !['sit', 'sleep', 'belly'].includes(b.el.dataset.pose)) return false;
+  if (now > cozy && Math.random() < (b.el.dataset.pose === 'sleep' ? 0.45 : 0.12)) { cuddle(a, b); return true; }   // 看到另一隻在睡，有時候會靠過去一起睡；不然就各睡各的
+  if (now < calm || Math.random() > (a.bird ? 0.45 : 0.42)) return false;
+  if (a.bird && Math.abs(b.x - a.x) > 280) return false;       // 鳥走過去太遠就算了
+  calm = now + rnd(40, 70) * 1000;
   clearTimeout(b.timer); setPose(b, 'sit');
-  if (!birds && fun < 0.75) { (fun < 0.5 ? tug : share)(a, b); return true; }
+  together(a, b); return true;
+}
+// 兩隻要一起做什麼：吵架、咬繩子、打鬧、你追我跑、玩球。有鳥的話：吵架、追、啄一下
+function together(a, b) {
+  a.play = b.play = true;
+  const luck = Math.random();
+  if (a.bird || b.bird) { if (luck < 0.35) return airTag(a, b); }
+  else if (luck < 0.2) return tug(a, b);
+  else if (luck < 0.38) return tag(a, b);
+  else if (luck < 0.54) return share(a, b);
+  let s = a.x < b.x ? -1 : 1;                                  // 要靠過去的：從哪一邊；那邊沒位置就換邊
+  const gap = a.bird || b.bird ? 54 : luck > 0.76 ? 62 - [a, b].filter((c) => ['husky', 'wolf'].includes(c.kind)).length * 5 : GAP;   // 吵架要離開一點，嘴巴才不會疊到
+  if (b.x + s * gap < EDGE || b.x + s * gap > EDGE + room()) s = -s;
+  const to = b.x + s * gap, face = (c, left) => c.el.classList.toggle('left', left);
   run(a, to, () => {
     if (!box) return;
     face(a, s > 0); face(b, s < 0);
+    if (luck > (a.bird || b.bird ? 0.6 : 0.76)) return quarrel(a, b);
     if (a.bird) {                                              // 鳥：啄兩下就飛走，被啄的嚇一跳
       setPose(a, 'peck');
       b.timer = setTimeout(() => startle(b), 380);
@@ -239,7 +251,64 @@ function tease(a) {
     } else if (b.bird) { rest(a); fly(b); }                    // 去鬧鳥：鳥直接飛走
     else brawl(a, b);
   }, a.bird ? 60 : 150);
-  return true;
+}
+// 走路（或衝刺）碰到另一隻：停下來，大多會玩起來；碰到在睡覺的，一半機會跟著窩下去睡
+function meet() {
+  const [a, b] = cats, now = Date.now(); if (!box || !b) return;
+  if (cats.some((c) => c.play)) { bump = now + 6e3; apart = false; return; }
+  if (cats.some((c) => c.y || c.air || c.anim)) return;
+  const xs = cats.map((c) => here(c)[0]), gap = Math.abs(xs[0] - xs[1]);
+  if (gap > 76) { apart = true; return; }                      // 分開過，下次碰到才算
+  const poses = cats.map((c) => c.el.dataset.pose), mover = poses[0] === 'walk' || poses[0] === 'dash' ? 0 : 1;
+  if (gap > 54 || !apart || now < bump || !['walk', 'dash'].includes(poses[mover]) || !poses.every((p) => ['walk', 'dash', 'sit', 'sleep', 'belly'].includes(p))) return;
+  apart = false;
+  if (Math.random() < 0.12) return;                            // 偶爾就是擦身而過
+  cats.forEach((c, i) => { clearTimeout(c.timer); place(c, Math.min(EDGE + room(), Math.max(EDGE, xs[i])), 0); });
+  const p = cats[mover], q = cats[1 - mover], asleep = q.el.dataset.pose === 'sleep';
+  calm = Math.max(calm, now + 25e3);
+  if (asleep && Math.random() < 0.5) return cuddle(p, q);
+  p.play = q.play = true;
+  setPose(p, p.bird ? 'sit' : 'watch'); setPose(q, asleep || q.bird ? 'sit' : 'watch');
+  [p, q].forEach((c, i) => c.el.classList.toggle('left', (i ? p : q).x < c.x));
+  wait(p, 0.35, () => together(p, q));                         // 先互看一眼
+}
+// 吵架：面對面你一聲我一聲，越吵越快；最後打起來、和好，或是有一隻氣得走掉
+// 頭上跳一個小圖案（say.webp，橫排三格，沒有字）：0 用力的線、1 青筋、2 哼一團氣
+function say(cat, pic, sec = 0.6) {
+  const el = document.createElement('i'); el.className = 'pet-say'; el.style.backgroundPositionX = `${pic * 50}%`;
+  cat.el.appendChild(el); setTimeout(() => el.remove(), sec * 1000);
+}
+function quarrel(a, b) {
+  const side = (c) => c.el.classList.contains('left') ? -1 : 1, still = (c) => setPose(c, c.bird ? 'sit' : 'watch');
+  const total = 5 + Math.floor(Math.random() * 4); let n = 0;
+  still(a); still(b);
+  const turn = () => {
+    const c = n % 2 ? b : a, d = n % 2 ? a : b, s = side(c), t = side(d), gap = Math.max(0.36, 0.72 - n * 0.06);
+    const at = (x, dx, y, deg, k) => ({ transform: `translate(${(x + dx).toFixed(1)}px, ${-y}px) rotate(${deg}deg) scale(${k})` });
+    say(c, n < 2 || Math.random() < 0.5 ? 0 : 1, gap + 0.12);   // 越吵越氣
+    if (c.jumps && Math.random() < 0.5) { setPose(c, 'bat'); c.el.animate([at(c.x, 0, 0, 0, 1), at(c.x, s * 5, 0, 0, 1.06), at(c.x, 0, 0, 0, 1)], { duration: gap * 900 }); }   // 貓有時候直接揮拳
+    else { still(c); c.el.animate([at(c.x, 0, 0, 0, 1), at(c.x, -s * 2, 0, -s * 6, 1.02), at(c.x, s * 8, 4, s * 7, 1.1), at(c.x, s * 5, 0, s * 3, 1.05), at(c.x, 0, 0, 0, 1)], { duration: gap * 900, easing: 'ease-out' }); }
+    still(d); d.el.animate([at(d.x, 0, 0, 0, 1), at(d.x, -t * 4, 0, -t * 5, 0.98), at(d.x, 0, 0, 0, 1)], { duration: gap * 900, delay: gap * 200 });
+    n++;
+    wait(a, gap, n < total ? turn : end);
+  };
+  const end = () => {
+    still(a); still(b);
+    const luck = Math.random(), win = Math.random() < 0.5 ? a : b, lose = win === a ? b : a, bird = a.bird ? a : b.bird ? b : null;
+    if (bird) {                                                // 鳥吵一吵就飛走
+      const o = bird === a ? b : a; say(bird, 2, 0.9);
+      return wait(a, 0.6, () => { clearTimeout(o.timer); fly(bird); if (o.bird) rest(o); else { setPose(o, 'watch'); wait(o, 1.3, () => rest(o)); } });
+    }
+    if (luck < 0.35) return brawl(a, b);                       // 吵到打起來
+    if (luck < 0.65) return [a, b].forEach((c) => { setPose(c, 'love'); wait(c, rnd(2, 3.2), () => rest(c)); });   // 和好
+    say(lose, 2, 1.1);                                    // 一隻轉頭走掉
+    wait(win, 1.6, () => rest(win));
+    wait(lose, 0.7, () => {
+      const s = lose.x < win.x ? -1 : 1, far = s < 0 ? lose.x - EDGE : EDGE + room() - lose.x, to = far > 60 ? lose.x + s * rnd(60, Math.min(far, 150)) : lose.x - s * rnd(130, 190);
+      amble(lose, Math.min(EDGE + room(), Math.max(EDGE, to)), () => rest(lose));
+    });
+  };
+  wait(a, 0.3, turn);
 }
 function startle(cat) {
   if (cat.bird) return fly(cat);
@@ -288,13 +357,62 @@ function tag(a, b) {
   const finish = (first, then) => {
     const luck = Math.random();
     if (luck < 0.35) boing(then, 16, () => { first.play = false; if (first.dog) flop(first); else belly(first); cheer(then, 2.6); });   // 追到了：被追的倒地
-    else if (luck < 0.7) [first, then].forEach((c, i) => { setPose(c, 'sit'); wait(c, 0.9 + i * 0.7, () => { setPose(c, 'sleep'); wait(c, rnd(6, 9), () => rest(c)); }); });   // 跑累了，一起睡
+    else if (luck < 0.7) { setPose(first, 'sit'); setPose(then, 'sit'); wait(then, 0.8, () => cuddle(then, first)); }   // 跑累了，窩在一起睡
     else { cheer(first, rnd(2.2, 3.2)); cheer(then, rnd(2.2, 3.2)); }
   };
   run(a, b.x + d0 * GAP, () => {
     if (!box) return;
     setPose(a, 'watch'); look(a, -d0); setPose(b, 'watch'); look(b, d0);
     wait(a, 0.3, () => boing(b, 14, () => leg(a, b, d0, 2 + Math.floor(Math.random() * 3))));
+  });
+}
+/* ---- 窩在一起睡覺 ---- */
+// 慢慢走過去（比平常散步快一點，腳步也跟著快，才不會滑）
+function amble(cat, to, then) {
+  const k = 1.7, step = cat.el.style.getPropertyValue('--step'), sec = Math.max(0.05, Math.abs(to - cat.x) / (SPEED * cat.pace * k));
+  cat.el.classList.toggle('left', to < cat.x); setPose(cat, 'walk'); cat.el.style.setProperty('--step', `${(parseFloat(step) / k).toFixed(2)}s`); void cat.el.offsetWidth;
+  place(cat, to, sec);
+  wait(cat, sec, () => { cat.el.style.setProperty('--step', step); then(); });
+}
+// a 走到 b 旁邊貼著躺下：b 的頭在這一邊就臉靠臉，在另一邊就把頭靠在 b 背上。鳥跟貓狗一起時，鳥睡在背上
+function cuddle(a, b) {
+  const isLeft = (c) => c.el.classList.contains('left'), hi = EDGE + room();
+  const nest = (c, lean, up, z) => { c.el.classList.add('nest'); c.el.style.setProperty('--lean', `${lean}deg`); c.el.style.setProperty('--up', `${-up}px`); c.el.style.zIndex = z; setPose(c, 'sleep'); };
+  const wake = (c) => { c.el.classList.remove('nest', 'dream', 'face'); c.el.style.zIndex = ''; c.play = false; if (c.y) return fly(c); setPose(c, 'sit'); wait(c, rnd(1, 2.5), () => next(c)); };
+  const doze = (p, q) => {                                     // 睡一陣子，一隻先醒，另一隻過一下也醒
+    const sec = rnd(14, 24);
+    cozy = Date.now() + (sec + rnd(50, 100)) * 1000; calm = Math.max(calm, Date.now() + (sec + 10) * 1000);
+    p.el.classList.add('dream'); wait(p, sec, () => wake(p)); wait(q, sec + rnd(2, 4), () => wake(q));
+  };
+  clearTimeout(b.timer); a.play = b.play = true;
+  if (b.el.dataset.pose === 'belly') setPose(b, 'sit');
+  if (!a.bird !== !b.bird) {                                   // 一隻是鳥：另一隻先躺下，鳥飛到牠背上
+    const bird = a.bird ? a : b, pet = a.bird ? b : a;
+    const land = () => {
+      nest(pet, 0, 0, 2);
+      const d = isLeft(pet) ? -1 : 1, x = Math.min(box.clientWidth - W, Math.max(0, pet.x - d * (bird.kind === 'tit' ? 8 : 14))), mid = (bird.x + x) / 2;
+      wait(pet, 1, () => glide(bird, mid, 58, Math.max(0.6, Math.abs(mid - bird.x) / 110), () => glide(bird, x, 18, Math.max(0.6, Math.abs(x - mid) / 90), () => {
+        bird.el.classList.toggle('left', d < 0); setPose(bird, 'sit'); bird.el.style.zIndex = 1;
+        wait(bird, 0.9, () => { nest(bird, 0, 0, 1); doze(bird, pet); });
+      })));
+    };
+    if (pet === b) return land();
+    return amble(pet, Math.min(hi, Math.max(EDGE, bird.x + (pet.x < bird.x ? -1 : 1) * W)), land);
+  }
+  let s = a.x < b.x ? -1 : 1;                                  // a 在 b 的哪一邊
+  const near = b.bird ? 34 : 50;
+  if (b.x + s * near < EDGE || b.x + s * near > hi) s = -s;
+  if (b.el.dataset.pose !== 'sleep') b.el.classList.toggle('left', b.bird ? s > 0 : Math.random() < 0.6 ? s < 0 : s > 0);
+  const face = !b.bird && isLeft(b) === s < 0, gap = b.bird ? 32 : face ? 52 - [a, b].filter((c) => ['husky', 'wolf'].includes(c.kind)).length * 2.5 : 39;   // 哈士奇、狼犬蜷得比較小，要更近才貼得到
+  amble(a, b.x + s * (gap + 12), () => {
+    a.el.classList.toggle('left', s > 0); setPose(a, 'sit');
+    if (b.bird) a.el.classList.toggle('left', isLeft(b));
+    wait(a, 0.8, () => {
+      place(a, b.x + s * gap, 0.6);
+      nest(b, face ? s * 4 : 0, 0, 1);
+      if (face) { b.el.classList.add('face'); nest(a, -s * 4, 0, 2); } else nest(a, b.bird ? 0 : s * 7, b.bird ? 0 : 2, b.bird ? 0 : 2);
+      doze(a, b);
+    });
   });
 }
 // 有鳥的：鳥在前面低低地飛，另一隻在下面追，最後跳起來也抓不到；兩隻都是鳥就一前一後在畫面上追
@@ -597,13 +715,13 @@ function hop(cat, path, i, home) {
 const shoo = (always) => cats.forEach((c) => { if (c.y && !c.air && (always || !stands(...here(c)))) { if (c.bird) fly(c, true); else jump(c); } });
 addEventListener('scroll', () => { if (box) shoo(true); }, { passive: true });
 
-export function stop() { cats.forEach((c) => { clearTimeout(c.timer); if (c.anim) { c.anim.onfinish = null; c.anim.cancel(); } }); cats = []; if (box) box.remove(); box = null; }
+export function stop() { clearInterval(watcher); cats.forEach((c) => { clearTimeout(c.timer); if (c.anim) { c.anim.onfinish = null; c.anim.cancel(); } }); cats = []; if (box) box.remove(); box = null; }
 function pick() { const a = [...KINDS], out = []; while (out.length < 2) out.push(...a.splice(Math.floor(Math.random() * a.length), 1)); return out; }
 function start() {
   box = document.createElement('div');
   box.className = 'pet-road'; box.setAttribute('aria-hidden', 'true');
   box.innerHTML = pick().map((k) => `<div class="cat-pet" data-kind="${k}" data-pose="sit"><div style="background-image:url(img/pets/${k}.webp)"></div>${BIRDS[k] ? `<div class="fly" style="background-image:url(img/pets/${k}-fly.webp)"></div>` : ''}${CATS6.includes(k) ? `<div class="jump" style="background-image:url(img/pets/${k}-jump.webp)"></div>` : ''}${BIRDS[k] ? '' : `<div class="play" style="background-image:url(img/pets/${k}-play.webp)"></div>`}</div>`).join('');
-  document.body.appendChild(box); calm = Date.now() + 12e3;
+  document.body.appendChild(box); calm = Date.now() + 12e3; cozy = Date.now() + 15e3; bump = 0; apart = false;
   const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   cats = [...box.children].map((el, i) => { const kind = el.dataset.kind, bird = BIRDS[kind]; return { el, kind, bird, x: 0, y: 0, pace: (i ? 0.8 : 1.1) * (bird ? bird.slow : 1), timer: 0, anim: null, air: false, moves: 0, goal: 0, play: false, jumps: CATS6.includes(kind), dog: DOGS.includes(kind) }; });
   cats.forEach((c) => c.el.style.setProperty('--step', `${((STEP[c.kind] || 0.9) / c.pace).toFixed(2)}s`));
@@ -611,6 +729,7 @@ function start() {
     place(cat, EDGE + room() * (i ? 0.86 : 0.1), 0);
     if (!still) cat.timer = setTimeout(() => next(cat), 900 + i * 2600);
   });
+  if (!still) watcher = setInterval(meet, 120);
 }
 // 每次換畫面都會叫一次：該出現就出現（已經在走的不打斷），不該出現就收起來
 export function sync(on) { if (on && !box) start(); else if (!on && box) stop(); else if (box) shoo(false); }
