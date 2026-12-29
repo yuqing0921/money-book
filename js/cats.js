@@ -6,7 +6,7 @@
 // 鳥另外有一張「名字-fly.webp」，橫排八格，拍一次翅膀；貓另外有一張「名字-jump.webp」，橫排三格：蹲低、跳起、落下。
 // 狗、狐狸會突然衝刺（偶爾跌倒再爬起來）、原地轉圈追尾巴；貓會翻肚躺著扭。圖是「名字-play.webp」：狗和狐狸九格（跑四格、跌倒兩格、回頭、正面、背面），貓也是九格（翻肚三格、跑四格、撥東西兩格）。
 // 狗和狐狸會玩球（ball.webp）：追出去、叼回來；貓會玩毛線球（yarn.webp）：撥幾下、滾走了再撲上去。
-// 兩隻都在下面時偶爾會打鬧：滾成一團煙塵（brawl.webp，橫排四格），打完和好、認輸，或一隻追一隻；鳥是啄一下就飛走。
+// 兩隻都在下面時偶爾會打鬧：滾成一團煙塵（brawl.webp，橫排四格），打完和好、認輸，或一隻追一隻；或是咬著繩子拔河（rope.webp）；鳥是啄一下就飛走。
 // 動物只是裝飾，點不到，不會擋按鈕；手機開了「減少動態效果」時就乖乖待著不動。
 // 動作（換走路的格子、呼吸、zz）在 css/skins.css 的「動物散步」那一段；這裡決定誰來、走去哪、什麼時候停下。
 
@@ -21,8 +21,9 @@ const BIRDS = { barbet: { fly: 0.8, v: 115, slow: 1 }, magpie: { fly: 0.8, v: 13
   sibia: { fly: 0.8, v: 125, slow: 1 }, tit: { fly: 0.85, v: 120, slow: 1 } };
 const CATS6 = ['orange', 'white', 'calico', 'ragdoll', 'maine', 'forest'];   // 會跳上跳下的
 const DOGS = ['shiba', 'corgi', 'westie', 'samoyed', 'husky', 'wolf', 'fox', 'snow'];   // 會衝刺、跌倒、轉圈的（狐狸也算）
-// 叼球時球在哪（離左邊、離地，px）；沒寫的用 54、20
+// 嘴巴在哪（離左邊、離地，px），叼球、咬繩子用；沒寫的用 54、20（貓用 53、22）
 const MOUTH = { corgi: [54, 17], westie: [52, 18], husky: [44, 19], wolf: [45, 20], fox: [54, 20], snow: [54, 19] };
+const mouth = (cat) => MOUTH[cat.kind] || (cat.jumps ? [53, 22] : [54, 20]);
 const H = 48;             // 一隻的高度（px）
 export const KINDS = [   // 名字就是圖檔名；要加一種：放圖、加在這裡、sw.js 的 FILES 也要加
   'orange', 'white', 'calico', 'ragdoll', 'maine', 'forest',      // 橘貓、白貓、三花、布偶、緬因、挪威森林
@@ -141,11 +142,17 @@ function toy(kind, x, y = 0) {
   el.style.transform = at(x, y, 0).transform;
   return t;
 }
+// 叼在嘴上，跟著動物走
+function hold(cat, img, w, h) {
+  const el = document.createElement('i'), [mx, my] = mouth(cat);
+  el.className = 'pet-toy bite'; el.style.cssText = `width:${w}px;height:${h}px;background-image:url(img/pets/${img}.webp);bottom:${my - h / 2}px;--mx:${mx - w / 2}px`;
+  cat.el.appendChild(el); return el;
+}
 const keepIn = (x, m) => Math.min(box.clientWidth - m, Math.max(m, x));
 const wait = (cat, sec, then) => { cat.timer = setTimeout(() => { if (box) then(); }, sec * 1000); };
 // 狗：球彈出去，追過去叼起來，跑回原地放下；有時候再丟一次
 function fetchBall(cat, again) {
-  const max = room(), s = cat.x - EDGE < max / 2 ? 1 : -1, home = cat.x, [mx, my] = MOUTH[cat.kind] || [54, 20], off = mx - W / 2;
+  const max = room(), s = cat.x - EDGE < max / 2 ? 1 : -1, home = cat.x, [mx, my] = mouth(cat), off = mx - W / 2;
   const to = EDGE + (s > 0 ? rnd(0.72, 1) : rnd(0, 0.28)) * max, sec = Math.abs(to - home) / 165, b = toy('ball', keepIn(home + W / 2 + s * 26, 10));
   cat.play = true; cat.el.classList.toggle('left', s < 0); setPose(cat, 'watch');
   b.go(keepIn(to + W / 2 + s * (off + 5), 10), sec + 0.55, [30, 17, 8], again ? 18 : 60);
@@ -154,9 +161,7 @@ function fetchBall(cat, again) {
     setPose(cat, 'watch');
     wait(cat, 0.25, () => {                                   // 叼起來：球改成跟著狗走
       b.el.remove();
-      const bite = document.createElement('i'); bite.className = 'pet-toy bite';
-      bite.style.cssText = `width:${TOY.ball}px;height:${TOY.ball}px;background-image:url(img/pets/ball.webp);bottom:${my - TOY.ball / 2}px;--mx:${mx - TOY.ball / 2}px`;
-      cat.el.appendChild(bite);
+      const bite = hold(cat, 'ball', TOY.ball, TOY.ball);
       run(cat, home, () => {
         bite.remove(); if (!box) return;
         const c = toy('ball', keepIn(home + W / 2 - s * off, 10)); setPose(cat, 'watch');
@@ -214,13 +219,14 @@ function run(cat, to, then, v = 150) {   // 在下面跑（鳥用走的）到 to
 // 剛好兩隻都在下面、另一隻閒著，偶爾就去鬧牠。有鬧成就回傳 true
 function tease(a) {
   const b = cats.find((c) => c !== a), now = Date.now();
-  if (!b || now < calm || Math.random() > (a.bird ? 0.45 : 0.22) || b.y || b.air || b.anim || b.play || !['sit', 'sleep', 'belly'].includes(b.el.dataset.pose)) return false;
+  if (!b || now < calm || Math.random() > (a.bird ? 0.45 : 0.3) || b.y || b.air || b.anim || b.play || !['sit', 'sleep', 'belly'].includes(b.el.dataset.pose)) return false;
   let s = a.x < b.x ? -1 : 1;                                  // 從哪一邊靠過去；那邊沒位置就換邊
   if (b.x + s * GAP < EDGE || b.x + s * GAP > EDGE + room()) s = -s;
   const to = b.x + s * GAP, face = (c, left) => c.el.classList.toggle('left', left);
   if (a.bird && Math.abs(to - a.x) > 240) return false;        // 鳥走過去太遠就算了
   calm = now + rnd(45, 80) * 1000;
   clearTimeout(b.timer); setPose(b, 'sit');
+  if (!a.bird && !b.bird && Math.random() < 0.5) { tug(a, b); return true; }
   run(a, to, () => {
     if (!box) return;
     face(a, s > 0); face(b, s < 0);
@@ -238,6 +244,56 @@ function startle(cat) {
   const at = (y, r) => ({ transform: `translate(${cat.x}px, ${-y}px) rotate(${r}deg)` });
   cat.anim = cat.el.animate([at(0, 0), at(16, -5), at(0, 0), at(6, 3), at(0, 0)], { duration: 520, easing: 'ease-out' });
   cat.anim.onfinish = () => { cat.anim = null; if (box) rest(cat); };
+}
+// 咬繩子：a 叼著繩子過去，兩隻面對面咬住，來回拉幾秒
+const ROPE = 62, HOLD = 44;   // 繩子多長、兩張嘴離多遠（px）
+function tug(a, b) {
+  const [l, r] = a.x < b.x ? [a, b] : [b, a], pad = EDGE + 58 + HOLD / 2, bite = hold(a, 'rope', 40, 8);
+  const mid = Math.min(box.clientWidth - pad, Math.max(pad, b.x + W / 2 + (b === r ? -1 : 1) * 40));
+  const spot = (c) => c === l ? mid - HOLD / 2 - mouth(c)[0] : mid + HOLD / 2 + mouth(c)[0] - W;
+  a.play = b.play = true;
+  let ready = 0;
+  const go = () => { if (box && ++ready === 2) { bite.remove(); pull(l, r, spot(l), spot(r)); } };
+  run(a, spot(a), () => { setPose(a, 'watch'); a.el.classList.toggle('left', a === r); go(); }, 110);
+  run(b, spot(b), () => { setPose(b, 'watch'); b.el.classList.toggle('left', b === r); go(); }, 70);
+}
+function pull(l, r, xl, xr) {
+  const rope = document.createElement('i'), sec = rnd(3.2, 4.6), N = 60, turn = rnd(0, 6), F = [[], [], []];
+  rope.className = 'pet-toy'; rope.style.cssText = `width:${ROPE}px;height:12.4px;background-image:url(img/pets/rope.webp);transform:translate(${xl + mouth(l)[0]}px, -${mouth(l)[1] - 6}px)`;
+  box.appendChild(rope);
+  // 往後仰 deg 度、後腳踩在原地；回傳這時候的位置和嘴巴在哪（y 往上是正的）
+  const lean = (c, x, deg, s) => {
+    const t = -s * deg * Math.PI / 180, co = Math.cos(t), si = Math.sin(t), px = s > 0 ? -18 : 18, py = H / 2, dx = px - (px * co - py * si), dy = py - (px * si + py * co);
+    const [mx, my] = mouth(c), ux = s * (mx - W / 2), uy = H / 2 - my;
+    return [`translate(${(x + dx).toFixed(2)}px, ${dy.toFixed(2)}px) rotate(${(-s * deg).toFixed(2)}deg)`, x + W / 2 + dx + ux * co - uy * si, H / 2 - (dy + ux * si + uy * co)];
+  };
+  for (let k = 0; k <= N; k++) {
+    const p = k / N, t = p * sec, env = Math.min(1, p * 6, (1 - p) * 6), d = env * (8 * Math.sin(t * 3.1 + turn) + 3 * Math.sin(t * 7.3)), jit = 1.5 * Math.sin(t * 24);
+    const A = lean(l, xl + d, env * (7 - d * 0.7 + jit), 1), B = lean(r, xr + d, env * (7 + d * 0.7 - jit), -1);
+    const dx = B[1] - A[1], dy = B[2] - A[2], len = Math.hypot(dx, dy);
+    F[0].push({ transform: A[0] }); F[1].push({ transform: B[0] });
+    F[2].push({ transform: `translate(${((A[1] + B[1]) / 2 - ROPE / 2).toFixed(2)}px, ${(-(A[2] + B[2]) / 2 + 6.2).toFixed(2)}px) rotate(${(-Math.atan2(dy, dx) * 57.3).toFixed(2)}deg) scaleX(${(len / HOLD).toFixed(3)})` });
+  }
+  [l, r].forEach((c, i) => { setPose(c, 'tug'); place(c, i ? xr : xl, 0); c.anim = c.el.animate(F[i], { duration: sec * 1000 }); });
+  rope.animate(F[2], { duration: sec * 1000, fill: 'forwards' });
+  l.anim.onfinish = () => {
+    l.anim = r.anim = null; if (!box) return;
+    rope.remove();
+    const luck = Math.random(), win = Math.random() < 0.5 ? l : r, lose = win === l ? r : l, s = win === l ? -1 : 1;   // s＝贏的往哪邊退
+    const cheer = (c, sec) => { setPose(c, 'love'); wait(c, sec, () => rest(c)); };
+    if (luck < 0.4) {                                          // 一隻鬆口，另一隻咬著繩子往後跌
+      const bite = hold(win, 'rope', 40, 8), x0 = win.x, x1 = Math.min(EDGE + room(), Math.max(EDGE, x0 + s * 30)), T = [];
+      for (let k = 0; k <= 8; k++) { const p = k / 8; T.push({ transform: `translate(${(x0 + (x1 - x0) * p).toFixed(1)}px, ${(-16 * Math.sin(Math.PI * p)).toFixed(1)}px) rotate(${(s * 34 * Math.sin(Math.PI * p * 0.85)).toFixed(1)}deg)` }); }
+      setPose(win, 'watch'); place(win, x1, 0); win.anim = win.el.animate(T, { duration: 380 });
+      win.anim.onfinish = () => { win.anim = null; bite.remove(); if (!box) return; if (win.dog) flop(win); else belly(win); win.play = false; };
+      cheer(lose, 2.4);
+    } else if (luck < 0.75) {                                  // 搶到繩子跑掉，另一隻追
+      const right = (xl + xr) / 2 - EDGE < room() / 2, first = right ? r : l, then = right ? l : r, end = right ? EDGE + room() : EDGE, bite = hold(first, 'rope', 40, 8);
+      run(first, end, () => { bite.remove(); if (box) cheer(first, 1.8); }, 165);
+      setPose(then, 'watch');
+      wait(then, 0.25, () => run(then, end + (right ? -1 : 1) * (W + 4), () => rest(then), 165));
+    } else { cheer(l, rnd(2.2, 3.2)); cheer(r, rnd(2.2, 3.2)); }   // 玩完坐好
+  };
 }
 // 滾成一團，兩秒多後散開
 function brawl(a, b) {

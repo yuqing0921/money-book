@@ -600,6 +600,7 @@
 /* 玩球、玩毛線球：watch＝側面站好看著球，bat＝伸手撥 */
 .cat-pet[data-pose="watch"] > div { background-position-x: 0; animation: pet-breathe .4s ease-in-out infinite alternate; }
 .cat-pet[data-pose="bat"] > .play { animation: pet-bat .44s step-end infinite; }
+.cat-pet[data-pose="tug"] > div { animation: pet-walk .75s steps(8) infinite; }   /* 咬繩子：腳一直踩，身體往後仰由 js 控制 */
 .pet-toy { position: absolute; left: 0; bottom: 0; background: center / 100% 100% no-repeat; transition: opacity .35s, bottom .3s; }
 .pet-toy.gone { opacity: 0; }
 .pet-toy.hug { bottom: 17px; }
