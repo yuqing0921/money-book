@@ -187,14 +187,10 @@ h1, h2, h3, p { margin: 0; }
 .amount-main .sub { font-size: 15px; font-weight: 500; color: #CDC5BA; white-space: nowrap; flex-shrink: 0; }
 .amount-main .sub.err { color: #FFA69A; }
 
-.cat-block { display: flex; gap: 8px; flex-shrink: 0; }
 .extras { gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
 .extras .chipbtn { height: 36px; border-radius: 999px; }
-.cats { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 60px; gap: 6px; max-height: 126px; overflow-y: auto; }
-.cat-tools { width: 44px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
-.cat-tools button { flex: 1; min-height: 44px; border-radius: 14px; border: 1px dashed var(--dash); background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; }
-.cat-tools button:disabled { opacity: .4; }
-.cat { height: 60px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; padding: 0 4px; overflow: hidden; }
+.cats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 64px; gap: 8px; }
+.cat { height: 64px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; padding: 0 4px; overflow: hidden; }
 .cat span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cat[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .cat.add { border-style: dashed; border-color: var(--dash); background: transparent; }
@@ -206,10 +202,20 @@ h1, h2, h3, p { margin: 0; }
 .fx input { flex: 1; min-width: 0; width: 100%; border: 0; background: transparent; font-size: 16px; font-weight: 600; text-align: right; border-radius: 6px; }
 
 .flow { background: var(--card); border-radius: 20px; padding: 4px 14px; display: flex; flex-direction: column; position: relative; flex-shrink: 0; }
-.flow > button.pick { height: 58px; border: 0; background: transparent; display: flex; align-items: center; gap: 12px; padding: 0; text-align: left; }
+/* 選擇用的那一行（分類、證券帳戶…）和轉帳／儲值卡片裡的兩行，長得一樣 */
+.pickline { display: flex; align-items: center; gap: 8px; text-align: left; flex-shrink: 0; color: inherit; font-size: 15px; }
+.pickline .k, .flow .pick .k { white-space: nowrap; margin-right: 2px; }
+.pickline .ell, .flow .pick .ell { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pickline .small, .flow .pick .small { white-space: nowrap; }
+.pickline svg, .flow .pick svg { flex-shrink: 0; }
+.pickline:disabled { background: transparent; opacity: 1; }
+.opt.choose { min-height: 56px; padding: 10px 12px; }
+.opt.choose .small { line-height: 1.45; margin-top: 2px; }
+.flow > button.pick { height: 44px; border: 0; background: transparent; color: inherit; display: flex; align-items: center; gap: 8px; padding: 0; text-align: left; }
+.flow.has-swap > button.pick { padding-right: 42px; }
 .flow > button.pick:first-of-type { border-bottom: 1px solid var(--line-soft); }
-.flow .swap { position: absolute; left: 16px; top: 47px; width: 32px; height: 32px; border-radius: 16px; border: 3px solid var(--card); background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; padding: 0; }
-.flow .hint { font-size: 12px; color: var(--muted); line-height: 1.45; padding-bottom: 10px; }
+.flow .swap { position: absolute; right: 12px; top: 32px; width: 34px; height: 34px; border-radius: 17px; border: 3px solid var(--card); background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; padding: 0; }
+.flow .hint { padding-top: 6px; font-size: 12px; color: var(--muted); line-height: 1.45; padding-bottom: 10px; }
 .flow .hint.warn { color: var(--warn); }
 .k { font-size: 12px; color: var(--muted); }
 
@@ -229,8 +235,6 @@ h1, h2, h3, p { margin: 0; }
 .btn:disabled { background: var(--disabled); }
 
 .pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.pills.meals { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; flex-shrink: 0; }
-.pills.meals .pill { height: 38px; font-size: 14px; padding: 0; }
 .pill { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 15px; font-weight: 500; }
 .pill[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 
@@ -615,10 +619,7 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .hero-grid .label { display: flex; align-items: center; justify-content: space-between; gap: 4px; white-space: nowrap; }
 .as-month .stat-v { font-size: 14px; }
 .swipe:not(.moved) > .swipe-actions { visibility: hidden; }
-.inv-pick { display: flex; align-items: center; gap: 10px; }
-.inv-pick .chipbtn { font-size: 14px; font-weight: 600; }
-.inv-pick .chipbtn .ell { max-width: 150px; }
-.inv-pick .pay-line { line-height: 1.4; min-width: 0; }
+.stock-form .pay-line { line-height: 1.4; margin-top: -4px; padding: 0 4px; }
 
 /* 股票分頁：上面那一塊左右滑（全部／台股／美股） */
 .hero-pages { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; scrollbar-width: none; overscroll-behavior-x: contain; }

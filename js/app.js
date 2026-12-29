@@ -355,6 +355,32 @@ function dietMealOf(f) {
 }
 const dietAble = (f) => f.mode === 'exp' && isFoodCat(f.cat.exp);
 
+// 選擇用的那一行：左邊是欄位名稱，後面是目前選的，點一下跳出對話框。act 空的＝不能改
+const DOWN = 'M6 9l6 6 6-6';
+function pickLine({ act, v = '', label, name, ic, meta = '', aria = '' }) {
+  return `<button class="field pickline" ${act ? `data-act="${act}" data-v="${v}" aria-haspopup="dialog"` : 'disabled'} aria-label="${aria || esc(label + '，目前 ' + name) + (act ? '，點一下更換' : '')}">
+    <span class="k">${label}</span>${icon(ic, 18, 2)}<b class="ell">${esc(name)}</b>${meta ? `<span class="small muted">${esc(meta)}</span>` : ''}${act ? icon(DOWN, 16, 2.2) : ''}</button>`;
+}
+// 只有兩三個選項的對話框（sheet kind 'choose'）：標題、目前選的、選項 [值, 名稱, 說明]
+function chooseOf(what) {
+  if (what === 'meal') return { title: '記到哪一餐', now: dietMealOf(form), opts: DIET_MEALS.map((m) => [m, m, '']) };
+  if (what === 'tumode') {
+    const to = S.account(form.tuTo) || {};
+    return { title: S.acctLabel(to) + '的花費怎麼記', now: to.storedMode || 'track', opts: [
+      ['track', '逐筆記帳', '儲值不算花費，搭車、超商時再從' + S.acctLabel(to) + '記'],
+      ['spend', '儲值即支出', '儲值當下算交通支出，之後不用逐筆記']] };
+  }
+  if (what === 'buyway') return { title: '這筆是怎麼買的', now: buyWay(form.stock), opts: [
+    ['normal', '一般買進', '從交割帳戶扣款'],
+    ['dca', '定期定額', '用帳戶設定裡「定期定額」的手續費算。之前用定期定額買過的代號會自動選這個'],
+    ['opening', '原本就有的持股', '開始記帳前就買的，不會從銀行扣錢。成交日填當初買的那天，不記得就填今天']] };
+  return { title: '這是什麼時候領的', now: form.stock.opening ? 'opening' : 'normal', opts: [
+    ['normal', '這次領的股利', '股利會進交割帳戶，也算收入'],
+    ['opening', '以前領的股利', '開始記帳前就領的。只算進「已領股利」和含息報酬，不會加進銀行帳戶，也不算收入。可以直接填歷年合計']] };
+}
+const buyWay = (sh) => (sh.opening ? 'opening' : sh.dca ? 'dca' : 'normal');
+const chosen = (what) => { const c = chooseOf(what); return (c.opts.find((o) => o[0] === c.now) || c.opts[0])[1]; };
+
 function viewAdd() {
   const f = form;
   const e = effective();
@@ -396,17 +422,8 @@ function viewAdd() {
     ? `<button class="chipbtn locked" disabled aria-label="幣別 ${e.base}，${e.isTr ? '跟著轉出帳戶' : '這個帳戶的幣別固定'}"><b>${e.base}</b>${icon('M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z', 14, 2.2)}</button>`
     : `<button class="chipbtn" data-act="sheet-cur" aria-haspopup="dialog" aria-label="選擇消費幣別，目前 ${e.base}"><b>${e.base}</b>${icon('M6 9l6 6 6-6', 14, 2.2)}</button>`;
 
-  const cats = db.categories.filter((c) => c.kind === f.mode);
   const curCat = S.category(f.cat[f.mode]);
-  const catsHtml = (f.mode === 'exp' || f.mode === 'inc') ? `<div class="cat-block">
-      <div class="cats" role="radiogroup" aria-label="分類">
-        ${cats.map((c) => `<button class="cat" role="radio" aria-checked="${f.cat[f.mode] === c.id}" data-act="cat" data-id="${c.id}">${icon(I[c.icon] || I.other, 22)}<span>${esc(c.name)}</span></button>`).join('')}
-      </div>
-      <div class="cat-tools">
-        <button data-act="sheet-newcat" aria-label="新增分類" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 20, 2)}</button>
-        <button data-act="edit-cur-cat" aria-label="編輯或刪除分類${curCat ? '「' + esc(curCat.name) + '」' : ''}" aria-haspopup="dialog" ${curCat ? '' : 'disabled'}>${icon(I.edit, 20, 2)}</button>
-      </div>
-    </div>` : '';
+  const catsHtml = (f.mode === 'exp' || f.mode === 'inc') ? pickLine({ act: 'sheet-cat', label: '分類', name: curCat ? curCat.name : '請選擇', ic: I[curCat && curCat.icon] || I.other }) : '';
 
   let trHtml = '';
   if (e.isTr) {
@@ -414,10 +431,8 @@ function viewAdd() {
     if (e.trT?.type === 'card') hint = '繳信用卡費：不算支出，' + S.acctLabel(e.trT) + '的待繳金額會減少。';
     else if (e.trF?.type === 'card') { hint = '從信用卡轉出通常是預借現金，可能有手續費和利息。'; warn = true; }
     else if (e.trT?.type === 'stored') hint = '儲值到儲值卡，也可以用「儲值」分頁記。';
-    const pick = (act, label, a) => `<button class="pick" data-act="${act}" aria-haspopup="dialog" aria-label="${label}帳戶 ${esc(S.acctLabel(a))}，點一下更換">
-        ${accountTile(a)}<span class="grow"><span class="k">${label}</span><div class="li-title">${esc(S.acctLabel(a))}</div></span>
-        <span class="small muted">${a?.cur || ''}</span>${icon('M9 6l6 6-6 6', 16, 2)}</button>`;
-    trHtml = `<div class="flow">${pick('sheet-trfrom', '轉出', e.trF)}${pick('sheet-trto', '轉入', e.trT)}
+    const pick = (act, label, a) => flowPick(act, label, a, a?.cur || '');
+    trHtml = `<div class="flow has-swap">${pick('sheet-trfrom', '轉出', e.trF)}${pick('sheet-trto', '轉入', e.trT)}
       <button class="swap" data-act="swap" aria-label="對調轉出和轉入帳戶">${icon('M8 4v16M4 16l4 4 4-4M16 20V4M12 8l4-4 4 4', 14, 2.6)}</button>
       <div class="hint ${warn ? 'warn' : ''}">${hint}</div></div>`;
   }
@@ -434,10 +449,10 @@ function viewAdd() {
   const dietOn = dietAble(f) && f.diet, dietSent = dietAble(f) && G.dietState(f.id) === 'sent';
   const dietChip = !dietAble(f) ? '' : dietSent ? `<span class="chipbtn on">${icon('M5 12.5l4.5 4.5L19 7.5', 14, 2.4)}<span>已記到飲食</span></span>`
     : `<button class="chipbtn ${dietOn ? 'on' : ''}" role="switch" aria-checked="${dietOn}" data-act="toggle-diet" aria-label="把這筆記到 Diet Book">${icon(dietOn ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 5v14M5 12h14', 14, 2.4)}<span>記到飲食</span></button>`;
-  const mealRow = dietOn && !dietSent ? `<div class="pills meals" role="radiogroup" aria-label="哪一餐">${DIET_MEALS.map((m) => `<button class="pill" role="radio" aria-checked="${dietMealOf(f) === m}" data-act="diet-meal" data-v="${m}">${m}</button>`).join('')}</div>` : '';
+  const mealChip = dietOn && !dietSent ? `<button class="chipbtn" data-act="sheet-choose" data-v="meal" aria-haspopup="dialog" aria-label="哪一餐，目前 ${dietMealOf(f)}"><b>${dietMealOf(f)}</b>${icon(DOWN, 14, 2.2)}</button>` : '';
   // 金額區塊下面那一排：專案、手續費（支出／收入才有）、加照片，縮圖接在最後
   const chips = `<div class="row extras">
-      ${f.mode === 'exp' || f.mode === 'inc' ? `<button class="chipbtn ${proj ? 'on' : ''}" data-act="sheet-proj" aria-haspopup="dialog" aria-label="專案，目前${proj ? ' ' + esc(proj.name) : '沒有指定'}">${icon(I.tag, 16, 2)}<span class="ell">${proj ? esc(proj.name) : '專案'}</span></button>${feeChip}${dietChip}` : ''}
+      ${f.mode === 'exp' || f.mode === 'inc' ? `<button class="chipbtn ${proj ? 'on' : ''}" data-act="sheet-proj" aria-haspopup="dialog" aria-label="專案，目前${proj ? ' ' + esc(proj.name) : '沒有指定'}">${icon(I.tag, 16, 2)}<span class="ell">${proj ? esc(proj.name) : '專案'}</span></button>${feeChip}${dietChip}${mealChip}` : ''}
       <button class="chipbtn photo" data-act="sheet-photosrc" aria-haspopup="dialog" aria-label="${f.photo || f.photoId ? '換一張照片' : '加照片：拍照或從相簿選'}">${icon('M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7', 18, 2)}<span>${f.photo || f.photoId ? '換照片' : '加照片'}</span></button>
       ${f.photo ? `<div class="thumb"><button class="thumb-img" data-act="sheet-photo" aria-label="放大看照片"><img src="${f.photo}" alt="已附加的照片"></button><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : f.photoId ? `<div class="thumb"><a class="iconbtn" href="https://drive.google.com/file/d/${esc(f.photoId)}/view" target="_blank" rel="noopener" aria-label="打開雲端硬碟上的照片">${icon('M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4 4 0 0 1 0 8.5z', 20)}</a><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : ''}
     </div>`;
@@ -460,7 +475,7 @@ function viewAdd() {
       </button>
       ${fx ? `<div class="amt-foot">${fx}</div>` : ''}
     </div>
-    ${chips}${mealRow}
+    ${chips}
     <div class="note-wrap"><label for="note" class="sr">備註</label>
       <textarea id="note" class="field note-area" rows="3" placeholder="備註（可不填）" data-in="note" maxlength="200">${esc(f.note)}</textarea></div>
     ${f.kp ? '' : `<button class="btn save-bottom" data-act="save">儲存</button>`}
@@ -472,6 +487,11 @@ function viewAdd() {
       </div>
     </div></div>` : ''}
   </main>`;
+}
+
+// 轉帳、儲值的帳戶：跟 pickLine 一樣是一行，兩行放在同一張卡片裡
+function flowPick(act, label, a, meta) {
+  return `<button class="pick" data-act="${act}" aria-haspopup="dialog" aria-label="${label}帳戶 ${esc(S.acctLabel(a))}，點一下更換"><span class="k">${label}</span>${icon(I[a?.type] || I.wallet, 18, 2)}<b class="ell">${esc(S.acctLabel(a))}</b><span class="small muted">${esc(meta)}</span>${icon(DOWN, 16, 2.2)}</button>`;
 }
 
 function topupBody() {
@@ -487,8 +507,7 @@ function topupBody() {
     ? [fromLine, [S.acctLabel(to) + ' 餘額', 'NT$ ' + fmt(bal[to.id] || 0) + ' → ' + fmt((bal[to.id] || 0) + amt), 'var(--blue)'], ['本月支出', '不變', 'var(--muted)']]
     : [fromLine, ['本月交通支出', '+NT$ ' + fmt(amt)], [S.acctLabel(to) + ' 餘額', '不追蹤', 'var(--muted)']];
   return `<div class="flow">
-      <button class="pick" data-act="sheet-tufrom" aria-haspopup="dialog">${accountTile(from)}<span class="grow"><span class="k">付款</span><div class="li-title">${esc(S.acctLabel(from))}${from?.type === 'card' && !/卡/.test(from.name) ? '（信用卡）' : ''}</div></span><span class="small muted">更換</span></button>
-      <button class="pick" data-act="sheet-tuto" aria-haspopup="dialog"><span class="tile" style="background:var(--blue-soft);color:var(--blue)">${icon(I.stored, 18)}</span><span class="grow"><span class="k">儲值到</span><div class="li-title">${esc(S.acctLabel(to))}</div></span><span class="small muted">餘額 NT$ ${fmt(bal[to.id] || 0)}</span></button>
+      ${flowPick('sheet-tufrom', '付款', from, '')}${flowPick('sheet-tuto', '儲值到', to, '餘額 NT$ ' + fmt(bal[to.id] || 0))}
     </div>
     <div class="row" style="justify-content:flex-end;gap:6px;padding:0 4px"><span style="font-size:18px;font-weight:500">NT$</span><span style="font-size:36px;font-weight:700">${fmt(amt)}</span></div>
     <div class="pills" role="radiogroup" aria-label="儲值金額">
@@ -496,12 +515,8 @@ function topupBody() {
     </div>
     <label class="row"><span class="small muted" style="white-space:nowrap">其他金額</span><input class="field" inputmode="numeric" placeholder="例如 750" value="${esc(f.tuCustom)}" data-in="tuCustom" aria-label="其他儲值金額"></label>
     <button class="switch" role="switch" aria-checked="${f.tuAuto}" data-act="tuauto"><span class="grow"><b style="font-size:14px;font-weight:500">這是自動加值</b><div class="small muted">帳單匯入時會自動認成儲值，不會重複算</div></span><span class="knob"></span></button>
-    <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="radiogroup" aria-label="${esc(S.acctLabel(to))}的花費怎麼記">
-      <button role="radio" aria-checked="${mode === 'track'}" data-act="tumode" data-v="track">逐筆記帳</button>
-      <button role="radio" aria-checked="${mode === 'spend'}" data-act="tumode" data-v="spend">儲值即支出</button>
-    </div>
-    <div class="card"><p class="small muted" style="padding-top:8px">${mode === 'track' ? '儲值不算花費，搭車、超商時再從' + esc(S.acctLabel(to)) + '記' : '儲值當下算交通支出，之後不用逐筆記'}</p>
-      ${rows.map(([k, v, c]) => `<div class="kv"><span>${esc(k)}</span><b style="color:${c || 'var(--ink)'}">${esc(v)}</b></div>`).join('')}</div>`;
+    ${pickLine({ act: 'sheet-choose', v: 'tumode', label: '花費怎麼記', name: chosen('tumode'), ic: I.stored })}
+    <div class="card">${rows.map(([k, v, c]) => `<div class="kv"><span>${esc(k)}</span><b style="color:${c || 'var(--ink)'}">${esc(v)}</b></div>`).join('')}</div>`;
 }
 
 // 用信用卡刷外幣時，國外交易手續費要記多少（新台幣）。不適用時回傳 null
@@ -1323,11 +1338,11 @@ function investPick(sh, invs, cashes, pre, hint) {
   const cash = S.account(sh.cash);
   const inv = S.account(sh.invest);
   const many = invs.length > 1 && !sh.id;
-  const pick = `<button class="chipbtn${many ? '' : ' locked'}" ${many ? 'data-act="sheet-inv" aria-haspopup="dialog"' : 'disabled'} aria-label="證券帳戶，目前 ${esc(S.acctLabel(inv))}">${icon(I.invest, 16, 2)}<span class="ell">${esc(S.acctLabel(inv))}</span>${many ? icon('M6 9l6 6 6-6', 14, 2.2) : ''}</button>`;
-  if (!hint) return `<div class="inv-pick">${pick}</div>`;
-  const line = cash ? `<span class="small muted pay-line">交割帳戶：<b style="color:var(--ink)">${esc(S.acctLabel(cash))}</b><br>${hint}</span>`
+  const pick = pickLine({ act: many ? 'sheet-inv' : '', label: '證券帳戶', name: S.acctLabel(inv), ic: I.invest });
+  if (!hint) return pick;
+  const line = cash ? `<span class="small muted pay-line">交割帳戶：<b style="color:var(--ink)">${esc(S.acctLabel(cash))}</b>，${hint}</span>`
     : `<div><label for="${pre}cash" class="form-label">交割帳戶（${hint}）</label>${cashes.length ? '<p class="small" style="color:var(--warn);margin:0 0 6px">這個證券帳戶還沒設定交割帳戶，先在這裡選一個。</p>' : '<p class="small" style="color:var(--warn);margin:0 0 6px">還沒有同幣別的銀行帳戶，先到帳戶新增一個。</p>'}<select id="${pre}cash" class="field" data-in="${pre === 'div' ? 'div-cash-acct' : 'trade-cash'}"><option value="">請選擇</option>${cashes.map((x) => `<option value="${x.id}">${esc(S.acctLabel(x))}</option>`).join('')}</select></div>`;
-  return cash ? `<div class="inv-pick">${pick}${line}</div>` : `<div class="inv-pick">${pick}</div>` + line;
+  return pick + line;
 }
 const stockSh = () => (ui.sheet && (ui.sheet.kind === 'trade' || ui.sheet.kind === 'div') ? ui.sheet : form && form.mode === 'stock' ? form.stock : null);
 const stockRoot = () => (ui.sheet ? $sheet : $app);
@@ -1992,8 +2007,7 @@ function tradeBody(sh, inline = false) {
   return `
       ${sh.id ? '' : `<div class="seg" style="grid-template-columns:repeat(${sh.fromAdd ? 3 : 2},minmax(0,1fr))" role="group" aria-label="買進或賣出"><button class="buy" data-act="trade-type" data-v="buy" aria-pressed="${sh.type === 'buy'}">買進</button><button class="sell" data-act="trade-type" data-v="sell" aria-pressed="${sh.type === 'sell'}">賣出</button>${sh.fromAdd ? '<button data-act="trade-to-div" aria-pressed="false">配息配股</button>' : ''}</div>`}
       ${investPick(sh, invs, cashes, 'trade', sh.type === 'buy' ? (sh.opening ? '' : '買進從這裡扣款') : '賣出的錢進這裡')}
-      ${sh.type === 'buy' ? `<button class="switch" role="switch" aria-checked="${!!sh.opening}" data-act="trade-opening"><span class="grow"><b style="font-size:14px;font-weight:500">這是原本就有的持股</b><div class="small muted">開始記帳前就買的，不會從銀行扣錢。成交日填當初買的那天，不記得就填今天</div></span><span class="knob" aria-hidden="true"></span></button>` : ''}
-      ${sh.type === 'buy' && !sh.opening ? `<button class="switch" role="switch" aria-checked="${!!sh.dca}" data-act="trade-dca"><span class="grow"><b style="font-size:14px;font-weight:500">定期定額</b><div class="small muted">用帳戶設定裡「定期定額」的手續費算。之前用定期定額買過的代號會自動打開</div></span><span class="knob" aria-hidden="true"></span></button>` : ''}
+      ${sh.type === 'buy' ? pickLine({ act: 'sheet-choose', v: 'buyway', label: '買進方式', name: chosen('buyway'), ic: I.tag }) : ''}
       <div class="btn-row"><div><label for="tsym" class="form-label">股票代號</label><input id="tsym" class="field" placeholder="例如 0050" autocapitalize="characters" autocomplete="off" value="${esc(sh.sym)}" data-in="trade-sym" maxlength="8"></div>
         ${inline ? `<div><label for="tname" class="form-label">名稱（可不填）</label><input id="tname" class="field" placeholder="例如 元大台灣50" value="${esc(sh.sname)}" data-in="trade-sname" maxlength="20"></div>` : `<div><label for="tdate" class="form-label">成交日</label><input id="tdate" class="field" type="date" value="${sh.date}" data-in="trade-date"></div>`}</div>
       ${inline ? '' : `<div><label for="tname" class="form-label">名稱（可不填）</label><input id="tname" class="field" placeholder="例如 元大台灣50" value="${esc(sh.sname)}" data-in="trade-sname" maxlength="20"></div>`}
@@ -2016,7 +2030,7 @@ function divBody(sh, inline = false) {
   return `
       ${sh.fromAdd && !sh.id ? '<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))" role="group" aria-label="買進、賣出或配息配股"><button data-act="div-to-trade" data-v="buy" aria-pressed="false">買進</button><button data-act="div-to-trade" data-v="sell" aria-pressed="false">賣出</button><button aria-pressed="true">配息配股</button></div>' : ''}
       ${investPick(sh, invs, cashes, 'div', sh.opening ? '' : '股利進這裡')}
-      <button class="switch" role="switch" aria-checked="${!!sh.opening}" data-act="div-opening"><span class="grow"><b style="font-size:14px;font-weight:500">這是以前領的股利</b><div class="small muted">開始記帳前就領的。只算進「已領股利」和含息報酬，不會加進銀行帳戶，也不算收入。可以直接填歷年合計</div></span><span class="knob" aria-hidden="true"></span></button>
+      ${pickLine({ act: 'sheet-choose', v: 'divway', label: '股利', name: chosen('divway'), ic: I.coin })}
       <div class="btn-row"><div><label for="dsym" class="form-label">股票代號</label><input id="dsym" class="field" placeholder="例如 0056" autocapitalize="characters" autocomplete="off" list="dsyms" value="${esc(sh.sym)}" data-in="div-sym" maxlength="8"><datalist id="dsyms">${held.map((x) => `<option value="${esc(x)}">${esc(S.stockName(x))}</option>`).join('')}</datalist></div>
         ${inline ? `<div><label for="dname" class="form-label">名稱（可不填）</label><input id="dname" class="field" placeholder="例如 元大高股息" value="${esc(sh.sname)}" data-in="div-sname" maxlength="20"></div>` : `<div><label for="ddate" class="form-label">入帳日</label><input id="ddate" class="field" type="date" value="${sh.date}" data-in="div-date"></div>`}</div>
       ${inline ? '' : `<div><label for="dname" class="form-label">名稱（可不填）</label><input id="dname" class="field" placeholder="例如 元大高股息" value="${esc(sh.sname)}" data-in="div-sname" maxlength="20"></div>`}
@@ -2054,6 +2068,15 @@ function sheetHtml() {
   if (sh.kind === 'cur') {
     const e = effective();
     return wrap('選擇消費幣別', S.CURRENCIES.map((c) => `<button class="opt" aria-pressed="${c.code === e.base}" data-act="pick-cur" data-v="${c.code}"><span class="tile"><b style="font-size:13px">${c.sym}</b></span><span class="grow"><div class="li-title">${c.name}</div><div class="li-meta">${c.code}</div></span>${c.code === e.base ? `<span class="check">${check}</span>` : ''}</button>`).join(''));
+  }
+  if (sh.kind === 'cat') {
+    const now = form.cat[form.mode], cur = S.category(now);
+    const tools = `<div class="row" style="gap:6px"><button class="iconbtn" data-act="edit-cur-cat" aria-label="編輯或刪除分類${cur ? '「' + esc(cur.name) + '」' : ''}" ${cur ? '' : 'disabled'}>${icon(I.edit, 20, 2)}</button><button class="iconbtn" data-act="sheet-newcat" aria-label="新增分類">${icon('M12 5v14M5 12h14', 20, 2)}</button></div>`;
+    return wrap('選擇分類', `<div class="cats" role="radiogroup" aria-label="分類">${db.categories.filter((c) => c.kind === form.mode).map((c) => `<button class="cat" role="radio" aria-checked="${now === c.id}" data-act="cat" data-id="${c.id}">${icon(I[c.icon] || I.other, 22)}<span>${esc(c.name)}</span></button>`).join('')}</div>`, tools);
+  }
+  if (sh.kind === 'choose') {
+    const c = chooseOf(sh.what);
+    return wrap(c.title, c.opts.map(([v, name, desc]) => `<button class="opt choose" aria-pressed="${v === c.now}" data-act="choose" data-v="${v}"><span class="grow"><div class="li-title">${esc(name)}</div>${desc ? `<div class="small muted">${esc(desc)}</div>` : ''}</span>${v === c.now ? `<span class="check">${check}</span>` : ''}</button>`).join(''));
   }
   if (sh.kind === 'catform') {
     const used = sh.id ? S.categoryUseCount(sh.id) : 0;
@@ -2431,7 +2454,6 @@ document.addEventListener('click', (ev) => {
       if (!f.diet && !G.info().connected) return toast('要先到「設定」連接 Google 試算表，才能記到飲食');
       f.diet = !f.diet; render();
     },
-    'diet-meal'() { f.meal = el.dataset.v; render(); },
     'swipe-edit'() { if (openTradeFor(el.dataset.id)) return; form = null; go('#/add?id=' + el.dataset.id); },
     'swipe-copy'() { if (openTradeFor(el.dataset.id, true)) return; form = null; go('#/add?copy=' + el.dataset.id); },
     'copy-tx'() { const id = f.id; form = null; go('#/add?copy=' + id); },
@@ -2511,7 +2533,21 @@ document.addEventListener('click', (ev) => {
       f.mode = el.dataset.v; f.err = ''; render();
     },
     day() { f.date = addDays(f.date, Number(el.dataset.d)); autoProject(f); render(); },
-    cat() { f.cat[f.mode] = el.dataset.id; render(); },
+    cat() { f.cat[f.mode] = el.dataset.id; ui.sheet = null; render(); },
+    'sheet-cat'() { ui.sheet = { kind: 'cat' }; renderSheet(); },
+    'sheet-choose'() { ui.sheet = { kind: 'choose', what: el.dataset.v }; renderSheet(); },
+    choose() {
+      const v = el.dataset.v, what = ui.sheet.what, sh = f.stock;
+      if (what === 'meal') f.meal = v;
+      else if (what === 'tumode') { const to = S.account(f.tuTo); if (to) S.updateAccount(to.id, { storedMode: v }); }
+      else if (what === 'divway') sh.opening = v === 'opening';
+      else if (v !== buyWay(sh)) {
+        const dca = v === 'dca';
+        if (!!sh.dca !== dca) sh.feeTouched = false;   // 手續費算法不一樣，重新算
+        sh.dca = dca; sh.opening = v === 'opening'; sh.dcaTouched = true;
+      }
+      ui.sheet = null; render();
+    },
     key() {
       if (f.kp === 'rate' || f.kp === 'out') return fxKeyPress(el.dataset.k);
       f.expr = pressKey(f.expr, el.dataset.k, f.fresh); f.fresh = false; f.err = ''; render();
@@ -2534,15 +2570,14 @@ document.addEventListener('click', (ev) => {
     'sheet-photo'() { if (f.photo) { ui.sheet = { kind: 'photo' }; renderSheet(); } },
     tuamt() { f.tuAmt = Number(el.dataset.v); f.tuCustom = ''; render(); },
     tuauto() { f.tuAuto = !f.tuAuto; render(); },
-    tumode() { const to = S.account(f.tuTo); if (to) S.updateAccount(to.id, { storedMode: el.dataset.v }); render(); },
     'sheet-acct'() { ui.sheet = { kind: 'acct', target: 'main' }; renderSheet(); },
     'sheet-trfrom'() { ui.sheet = { kind: 'acct', target: 'trfrom' }; renderSheet(); },
     'sheet-trto'() { ui.sheet = { kind: 'acct', target: 'trto' }; renderSheet(); },
     'sheet-tufrom'() { ui.sheet = { kind: 'acct', target: 'tufrom' }; renderSheet(); },
     'sheet-tuto'() { ui.sheet = { kind: 'acct', target: 'tuto' }; renderSheet(); },
     'sheet-cur'() { ui.sheet = { kind: 'cur' }; renderSheet(); },
-    'edit-cur-cat'() { const c = S.category(f.cat[f.mode]); if (c) { ui.sheet = { kind: 'catform', id: c.id, ckind: c.kind, name: c.name, icon: c.icon }; renderSheet(); } },
-    'sheet-newcat'() { ui.sheet = { kind: 'catform', id: null, ckind: f.mode === 'inc' ? 'inc' : 'exp', name: '', icon: 'other' }; renderSheet(); },
+    'edit-cur-cat'() { const c = S.category(f.cat[f.mode]); if (c) { ui.sheet = { kind: 'catform', id: c.id, ckind: c.kind, name: c.name, icon: c.icon, fromCat: true }; renderSheet(); } },
+    'sheet-newcat'() { ui.sheet = { kind: 'catform', id: null, ckind: f.mode === 'inc' ? 'inc' : 'exp', name: '', icon: 'other', fromCat: true }; renderSheet(); },
     'sheet-newacct'() { const back = ui.sheet && ui.sheet.kind === 'acct' ? ui.sheet : null; ui.sheet = { kind: 'acctform', id: null, back, lockType: el.dataset.v === 'invest', draft: { type: el.dataset.v || (back && back.target === 'tuto' ? 'stored' : 'cash'), name: '', cur: 'TWD', init: 0, storedMode: 'track' } }; renderSheet(); },
     'stat-cat'() { go('#/statcat?id=' + encodeURIComponent(el.dataset.id)); },
     'open-acct'() { const a = S.account(el.dataset.id); const one = a && a.type === 'invest' && S.getDb().accounts.filter((x) => x.type === 'invest').length === 1; go(one ? '#/stocks' : '#/account?id=' + el.dataset.id); },
@@ -2554,8 +2589,6 @@ document.addEventListener('click', (ev) => {
     },
     'trade-type'() { const sh = stockSh(); sh.type = el.dataset.v; sh.taxTouched = false; stockRender(); },
     'hist-back'() { if (history.length > 1) history.back(); else go('#/accounts'); },
-    'trade-opening'() { const sh = stockSh(); sh.opening = !sh.opening; if (sh.opening) sh.dca = false; stockRender(); },
-    'trade-dca'() { const sh = stockSh(); sh.dca = !sh.dca; sh.dcaTouched = true; sh.feeTouched = false; stockRender(); },
     'save-trade'() { saveTrade(); },
     'stock-page'() { const hp = $app.querySelector('.hero-pages'); if (hp) hp.scrollTo({ left: Number(el.dataset.v) * hp.clientWidth, behavior: 'smooth' }); },
     'toggle-net'() { const st = S.getDb().settings; st.stockNet = !netMode(); S.save({ silent: true }); render(); toast(st.stockNet ? '改看預估賣出淨值：已扣掉賣出的手續費和交易稅' : '改看市值：股數 × 現價'); },
@@ -2589,7 +2622,6 @@ document.addEventListener('click', (ev) => {
       go('#/add?stock=div&inv=' + encodeURIComponent(invId) + (el.dataset.sym ? '&sym=' + encodeURIComponent(el.dataset.sym) : ''));
     },
     'save-div'() { saveDiv(); },
-    'div-opening'() { const sh = stockSh(); sh.opening = !sh.opening; stockRender(); },
     'del-trade'() { if (!confirm(ui.sheet.kind === 'div' ? '確定刪除這筆配息配股？' : '確定刪除這筆股票紀錄？')) return; S.deleteTx(ui.sheet.id); ui.sheet = null; render(); toast('已刪除'); },
     'open-stock'() { go('#/stock?inv=' + encodeURIComponent(el.dataset.id) + '&sym=' + encodeURIComponent(el.dataset.v)); },
     'sheet-price'() { ui.sheet = { kind: 'price', sym: el.dataset.v, invest: el.dataset.id }; renderSheet(); },
@@ -2618,7 +2650,7 @@ document.addEventListener('click', (ev) => {
       if (route().path === '/account') go(wasInvest ? '#/stocks' : '#/accounts'); else render();
     },
     'sheet-editacct'() { closeSwipe(); const a = S.account(el.dataset.id); const { icon: _i, badge: _b, img: _g, color: _c, ...rest } = a; ui.sheet = { kind: 'acctform', id: a.id, draft: rest }; renderSheet(); },
-    'close-sheet'() { ui.sheet = ui.sheet && ui.sheet.kind === 'range' ? ui.sheet.back : null; renderSheet(); },
+    'close-sheet'() { ui.sheet = ui.sheet && ui.sheet.kind === 'range' ? ui.sheet.back : ui.sheet && ui.sheet.fromCat ? { kind: 'cat' } : null; renderSheet(); },
     'pick-acct'() {
       const id = el.dataset.id, t = ui.sheet.target;
       if (t === 'main') { f.acct = id; f.cur = null; }

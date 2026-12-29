@@ -158,7 +158,7 @@
 :root[data-skin] .amt-card {
   border-radius: var(--r-card);
 }
-:root[data-skin] .btn, :root[data-skin] .field, :root[data-skin] .iconbtn, :root[data-skin] .chipbtn, :root[data-skin] .pill, :root[data-skin] .switch, :root[data-skin] .datebar, :root[data-skin] .radio-card, :root[data-skin] .src, :root[data-skin] .notice, :root[data-skin] .key, :root[data-skin] .cat, :root[data-skin] .cat-tools button, :root[data-skin] .opt, :root[data-skin] .fx label, :root[data-skin] .fx .fxf, :root[data-skin] .toast, :root[data-skin] .icon-grid button {
+:root[data-skin] .btn, :root[data-skin] .field, :root[data-skin] .iconbtn, :root[data-skin] .chipbtn, :root[data-skin] .pill, :root[data-skin] .switch, :root[data-skin] .datebar, :root[data-skin] .radio-card, :root[data-skin] .src, :root[data-skin] .notice, :root[data-skin] .key, :root[data-skin] .cat, :root[data-skin] .opt, :root[data-skin] .fx label, :root[data-skin] .fx .fxf, :root[data-skin] .toast, :root[data-skin] .icon-grid button {
   border-radius: var(--r-ctl);
 }
 :root[data-skin] .field.note-area {
@@ -503,10 +503,6 @@
 }
 :root[data-skin=cute] .cats {
   padding-bottom: 4px;
-}
-:root[data-skin=cute] .cat-tools button {
-  border-width: 2px;
-  border-radius: 20px;
 }
 :root[data-skin=cute] .key {
   border-radius: 22px;
