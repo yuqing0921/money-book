@@ -364,7 +364,7 @@ export function balances(until = today()) {
     else if (t.type === 'inc') add(t.acctId, own * sign);
     else if (t.type === 'buy') add(t.acctId, -t.amount * sign);        // 買股票：從交割帳戶扣錢
     else if (t.type === 'sell') add(t.toAcctId, t.amount);              // 賣股票：錢進交割帳戶
-    else if (t.type === 'div') { if (t.amount && !t.opening) add(t.toAcctId, t.amount); }   // opening＝以前領的，不入帳   // 現金股利：實拿的錢進交割帳戶
+    else if (t.type === 'div') { if (t.amount && !t.opening) add(t.toAcctId, t.amount); }   // opening＝以前領的，不入帳   // 現金股利：實拿的錢進那筆選的入帳銀行
     else if (t.type === 'tr' || t.type === 'topup') {
       add(t.acctId, -t.amount * sign);
       const to = account(t.toAcctId);
@@ -470,7 +470,7 @@ export function deletePoint(id) { db.points = (db.points || []).filter((p) => p.
 // ---------------- 股票 ----------------
 // 買進 {type:'buy', acctId: 交割帳戶, toAcctId: 證券帳戶, sym, sname, shares, price, fee, amount=成交金額+手續費}
 // 賣出 {type:'sell', acctId: 證券帳戶, toAcctId: 交割帳戶, sym, sname, shares, price, fee, tax, amount=成交金額-手續費-交易稅}
-// 配息配股 {type:'div', acctId: 證券帳戶, toAcctId: 交割帳戶, sym, sname, price=每股現金股利, fee=扣掉的費用(二代健保、匯費), amount=實拿現金, shares=配到的股數, catId:'div'}
+// 配息配股 {type:'div', acctId: 證券帳戶, toAcctId: 股利入帳的銀行（不一定是交割帳戶）, sym, sname, price=每股現金股利, fee=扣掉的費用(二代健保、匯費), amount=實拿現金, shares=配到的股數, catId:'div'}
 export const isTrade = (t) => t.type === 'buy' || t.type === 'sell';
 export const isStockTx = (t) => isTrade(t) || t.type === 'div';
 export function ensureDivCategory() {
@@ -478,6 +478,13 @@ export function ensureDivCategory() {
   const i = db.categories.findIndex((c) => c.id === 'other-in');
   const cat = { id: 'div', kind: 'inc', name: '股利', icon: 'chart' };
   if (i >= 0) db.categories.splice(i, 0, cat); else db.categories.push(cat);
+}
+// 股利預設進哪個帳戶：證券帳戶可以另外設 divAcctId；沒設、被刪了或幣別不同就用交割帳戶
+export function divCashOf(inv) {
+  if (!inv) return '';
+  const own = account(inv.divAcctId);
+  if (own && own.cur === inv.cur) return own.id;
+  return account(inv.payAcctId) ? inv.payAcctId : '';
 }
 export const tradeInvest = (t) => (t.type === 'buy' ? t.toAcctId : t.acctId);
 export const tradeCash = (t) => (t.type === 'buy' ? t.acctId : t.toAcctId);

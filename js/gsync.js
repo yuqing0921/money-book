@@ -223,7 +223,7 @@ async function sendDiet() {
 // ---------------- 資料 ↔ 表格 ----------------
 const HEAD_TX = ['日期', '月份', '入帳日', '類型', '分類', '帳戶', '轉入帳戶', '幣別', '金額', '新台幣金額', '轉入金額', '算入支出', '備註', '專案', '照片', '來源', '自動加值', '編號', '分類編號', '帳戶編號', '轉入帳戶編號', '照片編號', '建立時間', '專案編號', '連動編號', '項目', '股票代號', '股票名稱', '股數', '成交價', '手續費', '交易稅', '原有持股', '定期定額', '固定收支編號', '回饋信用卡編號'];
 const HEAD_PROJ = ['名稱', '支出合計', '筆數', '編號', '建立時間', '開始日', '結束日', '預算', '目標'];
-const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號', '繳款日', '扣款帳戶', '自動扣款', '扣款帳戶編號', '國外手續費%', '券商手續費%', '最低手續費', '定期定額手續費%', '定期定額最低', '回饋方式', '回饋帳戶編號', '自動儲值金額'];
+const HEAD_ACCT = ['名稱', '類別', '幣別', '期初餘額', '目前餘額／待繳', '結帳日', '儲值卡記法', '編號', '繳款日', '扣款帳戶', '自動扣款', '扣款帳戶編號', '國外手續費%', '券商手續費%', '最低手續費', '定期定額手續費%', '定期定額最低', '回饋方式', '回饋帳戶編號', '自動儲值金額', '股利帳戶編號'];
 const HEAD_CAT = ['名稱', '種類', '圖示', '編號'];
 
 function buildTables() {
@@ -251,7 +251,8 @@ function buildTables() {
     a.type === 'invest' ? n(a.brokerRate) : '', a.type === 'invest' ? n(a.minFee) : '',
     a.type === 'invest' ? n(a.dcaRate) : '', a.type === 'invest' ? n(a.dcaMin) : '',
     a.type === 'card' ? S.REWARDS[a.reward] || '' : '', a.type === 'card' && a.reward === 'cash' ? a.rewardAcctId || '' : '',
-    a.type === 'stored' && a.autoTop ? n(a.topAmt) : ''
+    a.type === 'stored' && a.autoTop ? n(a.topAmt) : '',
+    a.type === 'invest' ? a.divAcctId || '' : ''
   ]);
   const cats = db.categories.map((c) => [c.name, c.kind === 'inc' ? '收入' : '支出', c.icon || '', c.id]);
 
@@ -348,6 +349,7 @@ async function pull() {
     }
     if (type === 'invest') {
       if (a['扣款帳戶編號']) acc.payAcctId = String(a['扣款帳戶編號']);
+      if (a['股利帳戶編號']) acc.divAcctId = String(a['股利帳戶編號']);
       if (a['券商手續費%'] !== '' && !isNaN(Number(a['券商手續費%']))) acc.brokerRate = Number(a['券商手續費%']);
       if (a['最低手續費'] !== '' && !isNaN(Number(a['最低手續費']))) acc.minFee = Number(a['最低手續費']);
       if (a['定期定額手續費%'] !== '' && a['定期定額手續費%'] !== undefined && !isNaN(Number(a['定期定額手續費%']))) acc.dcaRate = Number(a['定期定額手續費%']);

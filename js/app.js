@@ -374,10 +374,16 @@ function chooseOf(what) {
     ['normal', '一般買進', '從交割帳戶扣款'],
     ['dca', '定期定額', '用帳戶設定裡「定期定額」的手續費算。之前用定期定額買過的代號會自動選這個'],
     ['opening', '原本就有的持股', '開始記帳前就買的，不會從銀行扣錢。成交日填當初買的那天，不記得就填今天']] };
+  if (what === 'divcash') {
+    const inv = S.account(form.stock.invest) || {}, dft = S.divCashOf(inv);
+    return { title: '股利進哪個帳戶', now: form.stock.cash, opts: cashAccts(inv).map((x) => [x.id, S.acctLabel(x), [x.id === inv.payAcctId ? '交割帳戶' : '', x.id === dft && x.id !== inv.payAcctId ? '預設的股利入帳銀行' : ''].filter(Boolean).join('・')]) };
+  }
   return { title: '這是什麼時候領的', now: form.stock.opening ? 'opening' : 'normal', opts: [
-    ['normal', '這次領的股利', '股利會進交割帳戶，也算收入'],
+    ['normal', '這次領的股利', '股利會進選好的入帳銀行，也算收入'],
     ['opening', '以前領的股利', '開始記帳前就領的。只算進「已領股利」和含息報酬，不會加進銀行帳戶，也不算收入。可以直接填歷年合計']] };
 }
+// 跟證券帳戶同幣別的銀行、現金帳戶
+const cashAccts = (inv) => S.getDb().accounts.filter((x) => (x.type === 'bank' || x.type === 'cash') && x.cur === ((inv && inv.cur) || 'TWD'));
 const buyWay = (sh) => (sh.opening ? 'opening' : sh.dca ? 'dca' : 'normal');
 const chosen = (what) => { const c = chooseOf(what); return (c.opts.find((o) => o[0] === c.now) || c.opts[0])[1]; };
 
@@ -1354,7 +1360,7 @@ function investPick(sh, invs, cashes, pre, hint) {
   const pick = pickLine({ act: many ? 'sheet-inv' : '', label: '證券帳戶', name: S.acctLabel(inv), ic: I.invest });
   if (!hint) return pick;
   const line = cash ? `<span class="small muted pay-line">交割帳戶：<b style="color:var(--ink)">${esc(S.acctLabel(cash))}</b>，${hint}</span>`
-    : `<div><label for="${pre}cash" class="form-label">交割帳戶（${hint}）</label>${cashes.length ? '<p class="small" style="color:var(--warn);margin:0 0 6px">這個證券帳戶還沒設定交割帳戶，先在這裡選一個。</p>' : '<p class="small" style="color:var(--warn);margin:0 0 6px">還沒有同幣別的銀行帳戶，先到帳戶新增一個。</p>'}<select id="${pre}cash" class="field" data-in="${pre === 'div' ? 'div-cash-acct' : 'trade-cash'}"><option value="">請選擇</option>${cashes.map((x) => `<option value="${x.id}">${esc(S.acctLabel(x))}</option>`).join('')}</select></div>`;
+    : `<div><label for="${pre}cash" class="form-label">交割帳戶（${hint}）</label>${cashes.length ? '<p class="small" style="color:var(--warn);margin:0 0 6px">這個證券帳戶還沒設定交割帳戶，先在這裡選一個。</p>' : '<p class="small" style="color:var(--warn);margin:0 0 6px">還沒有同幣別的銀行帳戶，先到帳戶新增一個。</p>'}<select id="${pre}cash" class="field" data-in="trade-cash"><option value="">請選擇</option>${cashes.map((x) => `<option value="${x.id}">${esc(S.acctLabel(x))}</option>`).join('')}</select></div>`;
   return pick + line;
 }
 const stockSh = () => (ui.sheet && (ui.sheet.kind === 'trade' || ui.sheet.kind === 'div') ? ui.sheet : form && form.mode === 'stock' ? form.stock : null);
@@ -1381,7 +1387,7 @@ function recurHint(sh) {
 function goInvest(id) { form = null; go(S.getDb().accounts.filter((x) => x.type === 'invest').length === 1 ? '#/stocks' : '#/account?id=' + id); }
 function divDraft(investId, t) {
   const db = S.getDb(); const inv = S.account(investId);
-  const d = { kind: 'div', id: null, invest: investId, cash: (inv && inv.payAcctId) || (db.accounts.find((x) => (x.type === 'bank' || x.type === 'cash') && x.cur === (inv ? inv.cur : 'TWD')) || {}).id || '', date: todayISO(), sym: '', sname: '', dps: '', cashAmt: '', cashTouched: false, fee: '', feeTouched: false, stock: '', note: '' };
+  const d = { kind: 'div', id: null, invest: investId, cash: S.divCashOf(inv) || (db.accounts.find((x) => (x.type === 'bank' || x.type === 'cash') && x.cur === (inv ? inv.cur : 'TWD')) || {}).id || '', date: todayISO(), sym: '', sname: '', dps: '', cashAmt: '', cashTouched: false, fee: '', feeTouched: false, stock: '', note: '' };
   if (t) Object.assign(d, { id: t.id, invest: t.acctId, cash: t.toAcctId || d.cash, date: t.date, sym: t.sym, sname: t.sname || '', dps: t.price ? String(t.price) : '', cashAmt: String(round((t.amount || 0) + (t.fee || 0), 2)), cashTouched: true, fee: String(t.fee || 0), feeTouched: true, stock: t.shares ? String(t.shares) : '', note: t.note || '', opening: !!t.opening });
   return d;
 }
@@ -2043,7 +2049,8 @@ function divBody(sh, inline = false) {
     const held = Object.values(S.holdings(sh.invest)).filter((h) => h.shares > 0).map((h) => h.sym).sort();
   return `
       ${sh.fromAdd && !sh.id ? '<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))" role="group" aria-label="買進、賣出或配息配股"><button data-act="div-to-trade" data-v="buy" aria-pressed="false">買進</button><button data-act="div-to-trade" data-v="sell" aria-pressed="false">賣出</button><button aria-pressed="true">配息配股</button></div>' : ''}
-      ${investPick(sh, invs, cashes, 'div', sh.opening ? '' : '股利進這裡')}
+      ${investPick(sh, invs, cashes, 'div', '')}
+      ${sh.opening ? '' : cashes.length ? pickLine({ act: 'sheet-choose', v: 'divcash', label: '入帳銀行', name: S.account(sh.cash) ? S.acctLabel(S.account(sh.cash)) : '請選擇', ic: I.bank }) : '<p class="small" style="color:var(--warn);margin:0;padding:0 4px">還沒有同幣別的銀行帳戶，先到帳戶新增一個。</p>'}
       ${pickLine({ act: 'sheet-choose', v: 'divway', label: '股利', name: chosen('divway'), ic: I.coin })}
       <div class="btn-row"><div><label for="dsym" class="form-label">股票代號</label><input id="dsym" class="field" placeholder="例如 0056" autocapitalize="characters" autocomplete="off" list="dsyms" value="${esc(sh.sym)}" data-in="div-sym" maxlength="8"><datalist id="dsyms">${held.map((x) => `<option value="${esc(x)}">${esc(S.stockName(x))}</option>`).join('')}</datalist></div>
         ${inline ? `<div><label for="dname" class="form-label">名稱（可不填）</label><input id="dname" class="field" placeholder="例如 元大高股息" value="${esc(sh.sname)}" data-in="div-sname" maxlength="20"></div>` : `<div><label for="ddate" class="form-label">入帳日</label><input id="ddate" class="field" type="date" value="${sh.date}" data-in="div-date"></div>`}</div>
@@ -2187,6 +2194,7 @@ function sheetHtml() {
       ${a || sh.lockType ? '' : `<div class="seg acct-types" role="radiogroup" aria-label="帳戶類別">${Object.entries(S.ACCOUNT_TYPES).filter(([k]) => k !== 'invest').map(([k, m]) => `<button role="radio" aria-checked="${v.type === k}" data-act="draft-type" data-v="${k}">${m.label}</button>`).join('')}</div>`}
       <div><label for="aname" class="form-label">帳戶名稱</label><input id="aname" class="field" maxlength="12" placeholder="${{ cash: '例如：零錢包', card: '例如：○○銀行 回饋卡', bank: '例如：○○銀行 活存', stored: '例如：悠遊卡、LINE Pay Money', invest: '例如：元大證券' }[v.type]}" value="${esc(v.name)}" data-in="draft-name"></div>
       ${v.type === 'invest' ? `<div><label for="apay2" class="form-label">交割帳戶（買股票扣款、賣股票入帳的帳戶；證券帳戶的幣別跟著它）</label><select id="apay2" class="field" data-in="draft-pay">${db.accounts.filter((x) => x.type === 'bank' || x.type === 'cash').map((x) => `<option value="${x.id}" ${v.payAcctId === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}</option>`).join('')}</select></div>
+        <div><label for="adiv" class="form-label">股利入帳銀行（之後記配息會自動帶這個，單筆還可以改）</label><select id="adiv" class="field" data-in="draft-divacct"><option value="">跟交割帳戶一樣</option>${cashAccts(investDefaults(v)).filter((x) => x.id !== v.payAcctId).map((x) => `<option value="${x.id}" ${v.divAcctId === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}</option>`).join('')}</select></div>
         <div class="btn-row"><div><label for="arate" class="form-label">手續費率（%）</label><input id="arate" class="field" inputmode="decimal" placeholder="${investDefaults(v).rate}" value="${esc(v.brokerRate ?? investDefaults(v).rate)}" data-in="draft-brate"></div>
           <div><label for="amin" class="form-label">最低手續費（${investDefaults(v).cur}）</label><input id="amin" class="field" inputmode="decimal" placeholder="${investDefaults(v).min}" value="${esc(v.minFee ?? investDefaults(v).min)}" data-in="draft-minfee"></div></div>
         <div class="btn-row"><div><label for="adrate" class="form-label">定期定額手續費率（%）</label><input id="adrate" class="field" inputmode="decimal" placeholder="${investDefaults(v).rate}" value="${esc(v.dcaRate ?? v.brokerRate ?? investDefaults(v).rate)}" data-in="draft-dcarate"></div>
@@ -2557,6 +2565,7 @@ document.addEventListener('click', (ev) => {
       if (what === 'meal') f.meal = v;
       else if (what === 'tumode') { const to = S.account(f.tuTo); if (to) S.updateAccount(to.id, { storedMode: v }); }
       else if (what === 'divway') sh.opening = v === 'opening';
+      else if (what === 'divcash') sh.cash = v;
       else if (v !== buyWay(sh)) {
         const dca = v === 'dca';
         if (!!sh.dca !== dca) sh.feeTouched = false;   // 手續費算法不一樣，重新算
@@ -2609,7 +2618,7 @@ document.addEventListener('click', (ev) => {
     'stock-page'() { const hp = $app.querySelector('.hero-pages'); if (hp) hp.scrollTo({ left: Number(el.dataset.v) * hp.clientWidth, behavior: 'smooth' }); },
     'toggle-net'() { const st = S.getDb().settings; st.stockNet = !netMode(); S.save({ silent: true }); render(); toast(st.stockNet ? '改看預估賣出淨值：已扣掉賣出的手續費和交易稅' : '改看市值：股數 × 現價'); },
     'sheet-inv'() { ui.sheet = { kind: 'invpick' }; renderSheet(); },
-    'pick-inv'() { const sh = form && form.stock; if (sh) { sh.invest = el.dataset.id; const inv = S.account(sh.invest); sh.cash = inv && S.account(inv.payAcctId) ? inv.payAcctId : ''; if (sh.kind !== 'div') sh.feeTouched = false; } ui.sheet = null; render(); },
+    'pick-inv'() { const sh = form && form.stock; if (sh) { sh.invest = el.dataset.id; const inv = S.account(sh.invest); if (sh.kind === 'div') sh.cash = S.divCashOf(inv); else { sh.cash = inv && S.account(inv.payAcctId) ? inv.payAcctId : ''; sh.feeTouched = false; } } ui.sheet = null; render(); },
     'invlog-toggle'() { ui.invLogOpen = !ui.invLogOpen; render(); },
     'toggle-div'() { ui.divIncl = ui.divIncl === false; render(); },
     'sheet-recur'() { go(el.dataset.id ? '#/recurring?id=' + encodeURIComponent(el.dataset.id) : '#/recurring?new=1'); },
@@ -2754,6 +2763,7 @@ document.addEventListener('click', (ev) => {
         // 證券帳戶的幣別跟著交割帳戶（台股＝新台幣、美股＝美元…）。已經有買賣紀錄的就不能換成別的幣別
         if (sh.id && S.account(sh.id).cur !== pay.cur && S.accountInUse(sh.id)) return toast(`這個證券帳戶已經有 ${S.account(sh.id).cur} 的買賣紀錄，交割帳戶要選同樣是 ${S.account(sh.id).cur} 的帳戶`);
         data.cur = pay.cur; data.init = 0; data.payAcctId = pay.id;
+        const dv = S.account(v.divAcctId); data.divAcctId = dv && dv.id !== pay.id && dv.cur === pay.cur ? dv.id : '';   // 空的＝跟交割帳戶一樣
         const dft = investDefaults({ ...v, payAcctId: pay.id });
         const br = parseFloat(v.brokerRate); data.brokerRate = br >= 0 && br <= 3 ? br : dft.rate;
         const mf = parseFloat(v.minFee); data.minFee = mf >= 0 ? mf : dft.min;
@@ -2864,8 +2874,7 @@ document.addEventListener('input', (ev) => {
       if (wasAuto) { sh.sname = S.stockName(sh.sym); const n = stockRoot().querySelector('#dname'); if (n) n.value = sh.sname; }
     } else if (key === 'cash') { sh.cashAmt = el.value; sh.cashTouched = el.value !== ''; }
     else if (key === 'fee') { sh.fee = el.value; sh.feeTouched = el.value !== ''; }
-    else if (key === 'cash-acct') sh.cash = el.value;
-    else if (key === 'invest') { sh.invest = el.value; const inv = S.account(el.value); sh.cash = inv && S.account(inv.payAcctId) ? inv.payAcctId : ''; stockRender(); return; }
+    else if (key === 'invest') { sh.invest = el.value; sh.cash = S.divCashOf(S.account(el.value)); stockRender(); return; }
     else sh[key] = el.value;
     // 只更新算出來的那幾格
     const c = divCalc(sh);
@@ -2916,11 +2925,15 @@ document.addEventListener('change', async (ev) => {
   else if (k === 'draft-cur') { ui.sheet.draft.cur = el.value; if (ui.sheet.draft.type === 'stored') renderSheet(); }
   else if (k === 'draft-pay') {
     const d = ui.sheet.draft, before = investDefaults(d).cur; d.payAcctId = el.value;
-    if (d.type === 'invest' && investDefaults(d).cur !== before) { delete d.brokerRate; delete d.minFee; renderSheet(); }   // 換了不同幣別的交割帳戶：手續費預設值跟著換
+    if (d.type === 'invest') {
+      if (investDefaults(d).cur !== before) { delete d.brokerRate; delete d.minFee; }   // 換了不同幣別的交割帳戶：手續費預設值跟著換
+      renderSheet();   // 股利入帳銀行的選項也跟著換
+    }
   }
   else if (k === 'pay-date' && el.value) ui.sheet.date = el.value;
   else if (k === 'reward-date' && el.value) { ui.sheet.date = el.value; const h = $sheet.querySelector('.reward-hint'); if (h) h.textContent = rewardHint(ui.sheet); }
   else if (k === 'reward-to') { ui.sheet.to = el.value; renderSheet(); }
+  else if (k === 'draft-divacct') ui.sheet.draft.divAcctId = el.value;
   else if (k === 'draft-rwacct') ui.sheet.draft.rewardAcctId = el.value;
   else if (k === 'pay-from') ui.sheet.from = el.value;
 
