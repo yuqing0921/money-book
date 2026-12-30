@@ -656,6 +656,7 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .note-act { display: flex; justify-content: flex-end; gap: 4px; margin: -4px -10px -8px 0; flex-shrink: 0; }
 .note-act a, .note-act button { min-height: 44px; padding: 0 10px; border: 0; background: transparent; color: var(--accent-text); font-size: 14px; font-weight: 500; display: inline-flex; align-items: center; text-decoration: none; }
 .note-act button { color: var(--muted); }
+.note-act .note-del { padding-left: 14px; }
 .note-more { width: 100%; min-height: 48px; border: 0; background: transparent; color: var(--muted); font-size: 13px; display: flex; align-items: center; justify-content: space-between; padding: 0; }
 .btn.note-go { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); flex-shrink: 0; margin-top: auto; }
 .nt-step { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }

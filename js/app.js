@@ -381,6 +381,7 @@ function chooseOf(what) {
 const buyWay = (sh) => (sh.opening ? 'opening' : sh.dca ? 'dca' : 'normal');
 const chosen = (what) => { const c = chooseOf(what); return (c.opts.find((o) => o[0] === c.now) || c.opts[0])[1]; };
 
+const SAVE_BOTTOM = '<button class="btn save-bottom" data-act="save">儲存</button>';
 function viewAdd() {
   const f = form;
   const e = effective();
@@ -478,7 +479,7 @@ function viewAdd() {
     ${chips}
     <div class="note-wrap"><label for="note" class="sr">備註</label>
       <textarea id="note" class="field note-area" rows="3" placeholder="備註（可不填）" data-in="note" maxlength="200">${esc(f.note)}</textarea></div>
-    ${f.kp ? '' : `<button class="btn save-bottom" data-act="save">儲存</button>`}
+    ${f.kp ? '' : SAVE_BOTTOM}
     ${f.kp ? `<div class="kp-panel" role="group" aria-label="數字鍵盤：${f.kp === 'rate' ? '輸入匯率' : f.kp === 'out' ? '輸入換算後的金額' : '輸入金額'}"><div class="keypad">
       <div class="keys">${keys.map((k) => `<button class="key ${isOp(k) ? 'op' : ''}" data-act="key" data-k="${k}" aria-label="${aria[k] || k}" ${isOp(k) && f.kp !== 'amt' ? 'disabled' : ''}>${k === 'del' ? icon(I.backspace, 26, 2) : k}</button>`).join('')}</div>
       <div class="side">
@@ -1932,7 +1933,7 @@ function viewNotes() {
             ${r.kind === 'pay' || r.status === 'refund' || r.status === 'topup' ? '' : `<select class="cat-select" data-in="note-cat" data-id="${esc(r.id)}" aria-label="分類">${expCats.map((c) => `<option value="${c.id}" ${c.id === r.catId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`}</div>
           ${r.note ? `<div class="small muted" style="line-height:1.45">${esc(r.note)}</div>` : ''}
           ${r.amount > 0 && r.kind !== 'pay' ? '' : `<div class="small muted note-raw">${raw(r.text)}</div>`}
-          <div class="note-act"><a href="#/add?note=${encodeURIComponent(r.id)}">${r.amount > 0 ? '修改' : '填金額'}</a><button data-act="note-skip" data-id="${esc(r.id)}">略過</button></div>
+          <div class="note-act"><a href="#/add?note=${encodeURIComponent(r.id)}">${r.amount > 0 ? '修改' : '填金額'}</a><button class="note-del" data-act="note-skip" data-id="${esc(r.id)}" aria-label="刪除 ${esc(r.merchant || '這則通知')}">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button></div>
         </div></li>`).join('')}</ul>`
     : `<div class="empty">${g.url ? '沒有等你確認的刷卡。' : '還沒設定刷卡通知。'}</div>${g.url ? '' : '<a class="btn" href="#/notify">去設定</a>'}`}
     ${others.length ? `<div class="card" style="padding:0 14px"><button class="note-more" data-act="note-other" aria-expanded="${ui.noteOther}"><span>另外 ${others.length} 則看起來不是刷卡</span>${icon(ui.noteOther ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6', 16, 2)}</button>
@@ -2757,7 +2758,7 @@ document.addEventListener('click', (ev) => {
     },
     'g-disconnect'() { if (confirm('中斷後不會再同步，試算表和手機上的資料都會留著。確定嗎？')) { G.disconnect(); render(); } },
     'note-toggle'() { const r = noteRows().find((x) => x.id === el.dataset.id); if (!r) return; if (!r.ready) return toast(r.amount > 0 ? '先選帳戶' : '這則通知沒有金額，按「填金額」補上'); notePick(r.id).on = !r.on; render(); },
-    'note-skip'() { N.finish((noteRows().find((x) => x.id === el.dataset.id) || { ids: [el.dataset.id] }).ids, '略過'); toast('已略過'); render(); },
+    'note-skip'() { N.finish((noteRows().find((x) => x.id === el.dataset.id) || { ids: [el.dataset.id] }).ids, '略過'); toast('已刪除'); render(); },
     'note-skip-other'() { N.finish(N.pending().map(N.parse).filter((p) => p.kind === 'other').map((p) => p.id), '略過'); render(); },
     'note-other'() { ui.noteOther = !ui.noteOther; render(); },
     'note-do'() { doNotes(); },
@@ -3013,7 +3014,8 @@ document.addEventListener('focusout', (ev) => {
 document.addEventListener('focusin', (ev) => {
   if (!form || !form.kp || !/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName || '') || ev.target.type === 'file') return;
   form.kp = false;
-  const panel = document.querySelector('.kp-panel'); if (panel) panel.remove();
+  // 這裡不重畫整頁（會打斷正在打的字），所以數字鍵盤的位置要自己換回下面的儲存鍵
+  const panel = document.querySelector('.kp-panel'); if (panel) panel.outerHTML = SAVE_BOTTOM;
   const scr = document.querySelector('.screen.full'); if (scr) scr.classList.remove('kp-open');
   document.querySelectorAll('.fxf.editing').forEach((x) => x.classList.remove('editing'));
   const am = document.querySelector('.amount-main'); if (am) { am.classList.remove('editing'); am.setAttribute('aria-expanded', 'false'); const c = am.querySelector('.caret'); if (c) c.remove(); }
