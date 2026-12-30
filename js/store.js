@@ -246,7 +246,36 @@ export function upsertTx(t) {
 }
 // 刪除一筆；連帶刪掉跟它綁在一起的國外交易手續費
 export const linkedOf = (id) => db.tx.filter((t) => t.linkedTo === id);
-export function deleteTx(id) { db.tx = db.tx.filter((t) => t.id !== id && t.linkedTo !== id); save(); }
+export function deleteTx(id) {
+  const old = db.tx.find((t) => t.id === id), top = db.tx.some((t) => t.linkedTo === id && t.type === 'topup');
+  db.tx = db.tx.filter((t) => t.id !== id && t.linkedTo !== id); save();
+  if (old && top) autoTopup(old.acctId);   // 連動的自動儲值也拿掉了：後面的花費如果還不夠，重新補
+}
+
+// ---------------- 儲值卡餘額不足自動儲值 ----------------
+// 儲值卡帳戶設定 autoTop（開關）、topAmt（每次儲多少）、payAcctId（從哪個帳戶扣）。記了花費後餘額變負的，就補一筆儲值。
+// 補的那筆用 linkedTo 記住是哪筆花費引起的：刪掉或改了那筆花費，儲值會跟著重算；手動改過的儲值就不再連動
+export const autoTopOn = (a) => !!(a && a.type === 'stored' && a.cur === 'TWD' && (a.storedMode || 'track') === 'track' && a.autoTop && a.topAmt > 0 && account(a.payAcctId));
+// 餘額是負的就補到不是負的（每次儲值金額的倍數）。回傳補了多少，沒補就是 0
+export function autoTopup(acctId, spend = null) {
+  const a = account(acctId); if (!autoTopOn(a)) return 0;
+  const bal = balances()[a.id]; if (!(bal < -0.005)) return 0;
+  const by = spend && !isFuture(spend) ? spend : db.tx.filter((t) => t.acctId === a.id && !isFuture(t)).sort((x, y) => y.date.localeCompare(x.date) || (y.createdAt || 0) - (x.createdAt || 0))[0];
+  const amount = Math.ceil((-bal - 0.005) / a.topAmt) * a.topAmt;
+  db.tx.push({ id: uid(), type: 'topup', date: by ? by.date : today(), acctId: a.payAcctId, toAcctId: a.id, cur: 'TWD', amount, twd: amount, auto: true,
+    note: '', photo: null, createdAt: by ? (by.createdAt || Date.now()) - 1 : Date.now(), source: 'manual', ...(by ? { linkedTo: by.id } : {}) });
+  save();
+  return amount;
+}
+// 改花費之前先拿掉它引起的自動儲值，存好之後再重算
+export function dropAutoTopup(tx) { if (autoTopOn(account(tx.acctId))) db.tx = db.tx.filter((t) => !(t.linkedTo === tx.id && t.type === 'topup')); }
+// 換日時：之前記的「預計」花費今天到了，檢查餘額夠不夠。回傳補了幾筆
+export function runAutoTopup() {
+  const cards = db.accounts.filter(autoTopOn), now = today(), last = db.settings.topDay;
+  if (!cards.length || last === now) return 0;
+  db.settings.topDay = now; save({ silent: true });
+  return last ? cards.filter((a) => db.tx.some((t) => t.acctId === a.id && t.date > last && t.date <= now) && autoTopup(a.id)).length : 0;
+}
 // 信用卡的國外交易手續費率（%），沒設定的卡用 1.5%
 export const feeRateOf = (a) => (a && a.type === 'card' ? (a.feeRate ?? 1.5) : 0);
 
@@ -408,7 +437,7 @@ export function saveRecurring(r) {
   r.next = recurOcc(r, past ? nextDay(past > now ? now : past) : r.start);
   const i = db.recurring.findIndex((x) => x.id === r.id);
   if (i >= 0) db.recurring[i] = r; else db.recurring.push(r);
-  save(); runRecurring();
+  save(); runRecurring(); autoTopup(r.acctId);
 }
 export function deleteRecurring(id) {
   const now = today();

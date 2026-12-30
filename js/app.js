@@ -495,6 +495,9 @@ function flowPick(act, label, a, meta) {
   return `<button class="pick" data-act="${act}" aria-haspopup="dialog" aria-label="${label}帳戶 ${esc(S.acctLabel(a))}，點一下更換"><span class="k">${label}</span>${icon(I[a?.type] || I.wallet, 18, 2)}<b class="ell">${esc(S.acctLabel(a))}</b><span class="small muted">${esc(meta)}</span>${icon(DOWN, 16, 2.2)}</button>`;
 }
 
+// 可以拿來儲值的帳戶：新台幣的信用卡、銀行、現金
+const topSources = () => ['card', 'bank', 'cash'].flatMap((type) => S.getDb().accounts.filter((a) => a.type === type && a.cur === 'TWD'));
+
 function topupBody() {
   const f = form;
   const db = S.getDb();
@@ -533,6 +536,9 @@ function feeInfo(e) {
 
 // 手續費那筆的名稱：「原本那筆的名稱 手續費」；原本沒有名稱就用「國外交易手續費」
 const feeNote = (note) => ((note || '').trim() ? (note || '').trim() + ' 手續費' : '國外交易手續費');
+
+// 刪除前的提醒：跟這筆綁在一起、會一起刪掉的
+const linkedWarn = (id) => { const l = S.linkedOf(id); return l.length ? '連同它的' + [l.some((t) => t.type !== 'topup') && '國外交易手續費', l.some((t) => t.type === 'topup') && '自動儲值'].filter(Boolean).join('和') + '會一起刪除。' : ''; };
 
 function saveForm(again = false) {
   const f = form, e = effective();
@@ -585,9 +591,15 @@ function saveForm(again = false) {
   if (t.type === 'exp') G.setDiet(t.id, f.diet && isFoodCat(t.catId) ? dietMealOf(f) : '');   // 要在存檔前排好，存檔會觸發同步
   else if (f.id) G.setDiet(t.id, '');
   if (f.noteId && f.last4 && t.acctId) rememberCard(f.last4, t.acctId, t.type === 'tr' ? t.toAcctId : '');
+  const was = f.id ? S.getDb().tx.find((x) => x.id === f.id) : null;
+  const moved = was && ['type', 'date', 'acctId', 'amount', 'twd'].some((k) => was[k] !== t[k]);
+  if (moved) S.dropAutoTopup(was);
   if (S.upsertTx(t)) {
+    // 儲值卡餘額不夠：自動補一筆儲值（改了帳戶的話，原本那張也重算）
+    const topped = !f.id || moved ? S.autoTopup(t.acctId, t) : 0;
+    if (moved && was.acctId !== t.acctId) S.autoTopup(was.acctId);
     if (f.noteId) N.finish(f.noteIds, '入帳');
-    toast((f.id ? '已更新' : feeTx ? '已記下，另外記了手續費 NT$ ' + fmt(feeTx.amount) : '已記下') + (S.isFuture(t) ? '。這筆是預計，' + md(t.date) + ' 當天才會算進去' : ''));
+    toast((f.id ? '已更新' : feeTx ? '已記下，另外記了手續費 NT$ ' + fmt(feeTx.amount) : '已記下') + (topped ? '，' + S.acctLabel(S.account(t.acctId)) + '餘額不足，自動儲值 NT$ ' + fmt(topped) : '') + (S.isFuture(t) ? '。這筆是預計，' + md(t.date) + ' 當天才會算進去' : ''));
     ui.month = t.date.slice(0, 7);
     if (ui.day) ui.day = t.date;   // 記完跳到那一天，馬上看得到剛記的那筆
     if (again) { form = blankForm(t.date); window.scrollTo(0, 0); render(); return; }   // 再記一筆：留在這頁，開一張同一天的空白單
@@ -1503,7 +1515,7 @@ function viewAccounts() {
           <button class="sa-edit" data-act="sheet-editacct" data-id="${a.id}" tabindex="-1" aria-label="編輯 ${esc(S.acctLabel(a))}">${icon(I.edit, 20, 2)}</button>
           <button class="sa-del" data-act="swipe-del-acct" data-id="${a.id}" tabindex="-1" aria-label="刪除 ${esc(S.acctLabel(a))}">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>
         </div><button class="list-item swipe-main" data-act="open-acct" data-id="${a.id}">${accountTile(a)}
-        <span class="grow"><div class="li-title">${esc(S.acctLabel(a))}</div><div class="li-meta">${S.cur(a.cur).name} ${a.cur}${type === 'card' && a.closingDay ? '・' + a.closingDay + ' 日結帳' : ''}${type === 'card' && a.dueDay ? '・' + a.dueDay + ' 日繳款' : ''}${type === 'card' && S.account(a.payAcctId) ? '・扣 ' + esc(S.acctLabel(S.account(a.payAcctId))) : ''}${type === 'card' && a.reward === 'points' ? '・' + ptText(S.pointBalance(a.id)) : ''}${type === 'stored' ? '・' + ((a.storedMode || 'track') === 'track' ? '逐筆記帳' : '儲值即支出') : ''}</div></span>
+        <span class="grow"><div class="li-title">${esc(S.acctLabel(a))}</div><div class="li-meta">${S.cur(a.cur).name} ${a.cur}${type === 'card' && a.closingDay ? '・' + a.closingDay + ' 日結帳' : ''}${type === 'card' && a.dueDay ? '・' + a.dueDay + ' 日繳款' : ''}${type === 'card' && S.account(a.payAcctId) ? '・扣 ' + esc(S.acctLabel(S.account(a.payAcctId))) : ''}${type === 'card' && a.reward === 'points' ? '・' + ptText(S.pointBalance(a.id)) : ''}${type === 'stored' ? '・' + ((a.storedMode || 'track') === 'track' ? '逐筆記帳' : '儲值即支出') + (S.autoTopOn(a) ? '・不足自動儲 ' + fmt(a.topAmt) : '') : ''}</div></span>
         <span style="text-align:right;white-space:nowrap;flex-shrink:0">${type === 'invest' ? investRight(a) : type === 'card' ? `<div class="small muted">待繳</div><b>${ui.showBal ? money(bal[a.id], a.cur) : MASK}</b>` : (type === 'stored' && a.storedMode === 'spend') ? '<span class="small muted">不追蹤餘額</span>' : `<b>${ui.showBal ? (bal[a.id] < 0 ? '-' : '') + money(bal[a.id], a.cur) : MASK}</b>`}</span>
       </button></div>${list.length > 1 ? dragHandle(S.acctLabel(a)) : ''}</div>`).join('')}</div></section>`;
   }).join('');
@@ -1973,6 +1985,7 @@ function doNotes() {
     if (r.fee) { S.ensureFeeCategory(); db.tx.push({ ...base, ...post, id: id + '-fee', type: 'exp', catId: 'fee', title: feeNote(r.merchant), cur: 'TWD', amount: r.fee, twd: r.fee, createdAt: r.when + 1, linkedTo: id }); }
   });
   if (!S.save()) return;
+  new Set(rows.map((r) => r.acctId)).forEach((id) => S.autoTopup(id));
   N.finish(rows.flatMap((r) => r.ids), '入帳');
   toast('已入帳 ' + rows.length + ' 筆');
   if (N.pending().length) render(); else { ui.month = rows[0].date.slice(0, 7); if (ui.day) ui.day = rows[0].date; go('#/'); }
@@ -2190,6 +2203,9 @@ function sheetHtml() {
         <div><label for="afee" class="form-label">國外交易手續費（%）</label><input id="afee" class="field" inputmode="decimal" placeholder="1.5" value="${esc(v.feeRate ?? 1.5)}" data-in="draft-fee"><p class="small muted" style="padding:4px 4px 0;line-height:1.5">刷外幣時會自動多記一筆手續費。卡片免手續費就填 0。</p></div>`
         : v.type === 'invest' ? '' : `<div><label for="ainit" class="form-label">期初餘額</label><input id="ainit" class="field" inputmode="decimal" value="${esc(v.init || 0)}" data-in="draft-init"></div>`}
       ${v.type === 'stored' ? `<div><span class="form-label">花費怎麼記</span><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="radiogroup"><button role="radio" aria-checked="${(v.storedMode || 'track') === 'track'}" data-act="draft-mode" data-v="track">逐筆記帳</button><button role="radio" aria-checked="${v.storedMode === 'spend'}" data-act="draft-mode" data-v="spend">儲值即支出</button></div></div>` : ''}
+      ${v.type === 'stored' && (v.storedMode || 'track') === 'track' && (v.cur || 'TWD') === 'TWD' ? `<button class="switch" role="switch" aria-checked="${!!v.autoTop}" data-act="draft-autotop"><span class="grow"><b style="font-size:14px;font-weight:500">餘額不足自動儲值</b><div class="small muted">記花費後餘額變成負的，就自動補一筆儲值</div></span><span class="knob"></span></button>
+        ${v.autoTop ? `<div class="btn-row"><div><label for="atop" class="form-label">每次儲值</label><input id="atop" class="field" inputmode="numeric" placeholder="500" value="${esc(v.topAmt ?? '')}" data-in="draft-topamt"></div>
+          <div><label for="atopfrom" class="form-label">從哪裡扣</label><select id="atopfrom" class="field" data-in="draft-pay"><option value="">請選擇</option>${topSources().map((x) => `<option value="${x.id}" ${v.payAcctId === x.id ? 'selected' : ''}>${esc(S.acctLabel(x))}</option>`).join('')}</select></div></div>` : ''}` : ''}
       <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-acct">${a ? '儲存' : '新增'}</button></div>
       ${a ? (inUse ? '<p class="small muted" style="padding:0 4px">這個帳戶有紀錄，不能刪除，也不能改幣別。</p>' : '<button class="btn danger" data-act="del-acct">刪除這個帳戶</button>') : ''}`);
   }
@@ -2459,8 +2475,7 @@ document.addEventListener('click', (ev) => {
     'swipe-copy'() { if (openTradeFor(el.dataset.id, true)) return; form = null; go('#/add?copy=' + el.dataset.id); },
     'copy-tx'() { const id = f.id; form = null; go('#/add?copy=' + id); },
     'swipe-del'() {
-      const linked = S.linkedOf(el.dataset.id).length;
-      if (!confirm('確定要刪除這筆紀錄？' + (linked ? '連同它的國外交易手續費會一起刪除。' : ''))) { closeSwipe(); return; }
+      if (!confirm('確定要刪除這筆紀錄？' + linkedWarn(el.dataset.id))) { closeSwipe(); return; }
       S.deleteTx(el.dataset.id); toast('已刪除'); render();
     },
     period() { ui.period = el.dataset.v; ui.statsBar = ''; render(); },
@@ -2564,7 +2579,7 @@ document.addEventListener('click', (ev) => {
     'kp-open'() { f.kp = f.kp === 'amt' ? false : 'amt'; render(); },
     'kp-close'() { f.kp = false; render(); },
     'sheet-photosrc'() { ui.sheet = { kind: 'photosrc' }; renderSheet(); },
-    'del-tx'() { if (confirm('確定要刪除這筆紀錄？' + (S.linkedOf(f.id).length ? '連同它的國外交易手續費會一起刪除。' : ''))) { S.deleteTx(f.id); toast('已刪除'); goBack(); } },
+    'del-tx'() { if (confirm('確定要刪除這筆紀錄？' + linkedWarn(f.id))) { S.deleteTx(f.id); toast('已刪除'); goBack(); } },
     'add-close'() { goBack(); },
     swap() { [f.trFrom, f.trTo] = [f.trTo, f.trFrom]; render(); },
     'rm-photo'() { f.photo = null; f.photoId = null; render(); },
@@ -2683,6 +2698,16 @@ document.addEventListener('click', (ev) => {
     'save-reward'() { saveReward(); },
     'del-point'() { if (confirm('確定要刪除這筆點數紀錄？')) { S.deletePoint(ui.sheet.pid); ui.sheet = null; render(); toast('已刪除'); } },
     'pts-all'() { ui.ptsAll = !ui.ptsAll; render(); },
+    'draft-autotop'() {
+      const sh = ui.sheet, d = sh.draft; d.autoTop = !d.autoTop;
+      if (d.autoTop) {   // 第一次打開：先帶上次儲值的金額和帳戶
+        const last = S.getDb().tx.filter((t) => t.type === 'topup' && t.toAcctId === sh.id).sort((a, b) => b.date.localeCompare(a.date))[0];
+        const src = topSources();
+        if (!(d.topAmt > 0)) d.topAmt = last ? last.amount : 500;
+        if (!src.some((x) => x.id === d.payAcctId)) d.payAcctId = ((last && src.find((x) => x.id === last.acctId)) || src[0] || {}).id || '';
+      }
+      renderSheet();
+    },
     'draft-autopay'() { ui.sheet.draft.autoPay = !ui.sheet.draft.autoPay; renderSheet(); },
     'sheet-paybill'() {
       const bill = B.allBills().find((x) => x.card.id === el.dataset.id);
@@ -2715,7 +2740,14 @@ document.addEventListener('click', (ev) => {
         data.reward = S.REWARDS[v.reward] ? v.reward : '';
         if (data.reward === 'cash') { if (!S.account(v.rewardAcctId)) return toast('請選回饋匯進哪個帳戶'); data.rewardAcctId = v.rewardAcctId; }
       }
-      if (v.type === 'stored') data.storedMode = v.storedMode || 'track';
+      if (v.type === 'stored') {
+        data.storedMode = v.storedMode || 'track'; data.autoTop = !!v.autoTop && data.storedMode === 'track' && data.cur === 'TWD';
+        if (data.autoTop) {
+          data.topAmt = Math.round(parseFloat(v.topAmt)); data.payAcctId = v.payAcctId;
+          if (!(data.topAmt > 0)) return toast('請填每次儲值多少');
+          if (!topSources().some((x) => x.id === data.payAcctId)) return toast('請選從哪個帳戶扣');
+        }
+      }
       if (v.type === 'invest') {
         const pay = S.account(v.payAcctId) || S.getDb().accounts.find((x) => x.type === 'bank' || x.type === 'cash');
         if (!pay) return toast('請先新增一個銀行帳戶當交割帳戶');
@@ -2728,7 +2760,7 @@ document.addEventListener('click', (ev) => {
         const dr = parseFloat(v.dcaRate); data.dcaRate = dr >= 0 && dr <= 3 ? dr : data.brokerRate;
         const dm = parseFloat(v.dcaMin); data.dcaMin = dm >= 0 ? dm : dft.dcaMin;
       }
-      if (sh.id) { S.updateAccount(sh.id, data); ui.sheet = null; render(); toast('已儲存'); return; }
+      if (sh.id) { S.updateAccount(sh.id, data); const topped = S.autoTopup(sh.id); ui.sheet = null; render(); toast('已儲存' + (topped ? '。目前餘額是負的，先補了一筆儲值 NT$ ' + fmt(topped) : '')); return; }
       const a = S.addAccount(data);
       if (form && sh.back) {
         const t = sh.back.target;
@@ -2806,6 +2838,7 @@ document.addEventListener('input', (ev) => {
   else if (k === 'sheet-name') ui.sheet.name = el.value;
   else if (k.startsWith('proj-')) ui.sheet[k.slice(5)] = el.value;
   else if (k === 'draft-name') ui.sheet.draft.name = el.value;
+  else if (k === 'draft-topamt') ui.sheet.draft.topAmt = el.value;
   else if (k === 'draft-init') ui.sheet.draft.init = el.value;
   else if (k === 'draft-close') ui.sheet.draft.closingDay = el.value;
   else if (k === 'draft-due') ui.sheet.draft.dueDay = el.value;
@@ -2880,7 +2913,7 @@ document.addEventListener('change', async (ev) => {
   else if (k === 'stats-week' && el.value) { ui.statsRef = el.value; render(); }
   else if (k === 'stats-proj') { ui.statsProject = el.value; if (el.value) ui.period = 'all'; render(); }
   else if (k === 'post' && el.value) { f.postOffset = Math.max(0, diffDays(el.value, f.date)); render(); }
-  else if (k === 'draft-cur') ui.sheet.draft.cur = el.value;
+  else if (k === 'draft-cur') { ui.sheet.draft.cur = el.value; if (ui.sheet.draft.type === 'stored') renderSheet(); }
   else if (k === 'draft-pay') {
     const d = ui.sheet.draft, before = investDefaults(d).cur; d.payAcctId = el.value;
     if (d.type === 'invest' && investDefaults(d).cur !== before) { delete d.brokerRate; delete d.minFee; renderSheet(); }   // 換了不同幣別的交割帳戶：手續費預設值跟著換
@@ -2955,11 +2988,12 @@ document.addEventListener('scroll', (ev) => {
   $app.querySelectorAll('.hero-dots button').forEach((b, i) => b.setAttribute('aria-selected', i === k));
   $app.querySelectorAll('[data-page-list]').forEach((x) => { x.hidden = Number(x.dataset.pageList) !== k; });
 }, true);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(true); if (S.runRecurring() && !ui.sheet && route().path !== '/add') render(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(true); if (S.runRecurring() + S.runAutoTopup() && !ui.sheet && route().path !== '/add') render(); } });
 G.start();
 loadNotes();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadNotes(); });
 S.runRecurring();   // 固定收支：補上到期的和下一期
+S.runAutoTopup();   // 儲值卡：「預計」的花費到期後餘額不夠就補儲值
 G.onStatus(() => { const p = route().path; if ((p === '/' || p === '' || p === '/me') && !ui.sheet) rerenderKeepFocus(); });
 render();
 // 節日和季節動畫：打開 App 播一次；放到背景超過 10 分鐘再回來，也再播一次
