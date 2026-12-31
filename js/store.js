@@ -218,6 +218,7 @@ function alertStorage(e) { storageWarn(e); }
 export const getDb = () => db;
 export function replaceDb(next, opts = {}) {
   if (!next || !Array.isArray(next.tx) || !Array.isArray(next.accounts)) throw new Error('檔案格式不對');
+  if (!next.diet && db.diet) next = { ...next, diet: db.diet };   // 舊的備份沒有飲食：手機上的飲食留著
   db = { ...seed(), ...next, settings: { ...seed().settings, ...(next.settings || {}) } };
   save(opts);
 }

@@ -2,6 +2,8 @@ import * as S from './store.js';
 import { esc, fmt, round, todayISO, addDays, diffDays, fromISO, toISO, md, dayLabel, WEEK, calc, pressKey, prettyExpr, isOp, icon, shrinkImage, download } from './util.js';
 import { parseCSV, normalizeRows, classify, sampleCSV, guessCategory, isRewardText } from './importer.js';
 import * as G from './gsync.js';
+import * as D from './diet.js';
+import * as DU from './dietui.js';
 import * as N from './notify.js';
 import * as B from './billing.js';
 import { APP_VERSION } from './version.js';
@@ -85,7 +87,7 @@ function formFromTx(t) {
     f.expr = String(t.amount); f.cat[t.type] = t.catId; f.acct = t.acctId; f.cur = t.cur;
     if (t.cur !== 'TWD') { f.fxSrc = 'out'; f.fxOut = String(t.twd); f.fxKey = t.cur + '>TWD'; }
     if (t.postDate) f.postOffset = diffDays(t.postDate, t.date);
-    f.diet = G.dietState(t.id) === 'queued'; f.meal = G.dietMeal(t.id);
+    f.diet = D.linkState(t.id) === 'pending'; f.meal = D.linkMeal(t.id);
   } else if (t.type === 'tr') {
     f.expr = String(t.amount); f.trFrom = t.acctId; f.trTo = t.toAcctId;
     const a = S.account(t.acctId), b = S.account(t.toAcctId);
@@ -115,7 +117,7 @@ const go = (hash) => { location.hash = hash; };
 function tabbar(active) {
   const t = (href, key, label, d) => `<a href="${href}" ${active === key ? 'aria-current="page"' : ''}>${icon(d, 22, 2)}${label}</a>`;
   return `<nav class="tabbar" aria-label="主選單">
-    ${t('#/assets', 'assets', '資產', 'M4 20V10M10 20V4M16 20v-7M21 20H3')}
+    ${t('#/diet', 'diet', '飲食', DU.TAB_ICON)}
     ${t('#/', 'home', '明細', 'M5 6h14M5 12h14M5 18h9')}
     ${t('#/accounts', 'accounts', '帳戶', I.wallet)}
     <a href="#/add" aria-label="新增記帳"><span class="plus">${icon('M12 5v14M5 12h14', 24, 2.4)}</span></a>
@@ -147,7 +149,7 @@ function homeCalendar() {
       <h2>${dl ? Number(ui.month.slice(5)) + ' 月・' + monthTx(ui.month).length + ' 筆' : '整個月的紀錄'}</h2>
       <div class="row" style="gap:6px">${ui.day !== today ? `<button class="chipbtn sm" data-act="cal-today">今天</button>` : ''}${ui.day ? `<button class="chipbtn sm" data-act="cal-all">整月</button>` : ''}
         <button class="chipbtn sm" data-act="cal-toggle" aria-expanded="${ui.calOpen}" aria-label="${ui.calOpen ? '收成一週' : '展開整個月'}"><span style="display:flex;transform:rotate(${ui.calOpen ? 180 : 0}deg)">${icon('M6 9l6 6 6-6', 16, 2)}</span></button></div></div>
-    <div class="cal" role="group" aria-label="選擇日期">${WEEK.map((w) => `<span class="wk">${w}</span>`).join('')}${cells}</div>
+    <div class="cal-view"><div class="cal" role="group" aria-label="選擇日期">${WEEK.map((w) => `<span class="wk">${w}</span>`).join('')}${cells}</div></div>
   </section>`;
 }
 function monthTx(ym) { return S.getDb().tx.filter((t) => t.date.slice(0, 7) === ym); }
@@ -342,8 +344,8 @@ function viewBill(id) {
 function accountTile(a) { return `<span class="tile">${icon(I[a?.type] || I.wallet, 18)}</span>`; }
 function accountMini(a) { return icon(I[a?.type] || I.wallet, 16, 2); }
 
-// ---------------- 記到飲食（送到 Diet Book） ----------------
-const DIET_MEALS = ['早餐', '午餐', '晚餐', '點心', '宵夜'];
+// ---------------- 記到飲食 ----------------
+const DIET_MEALS = D.MEALS;
 // 吃的喝的分類才出現：內建的「餐飲」，或自己取名跟吃喝有關的
 function isFoodCat(id) { const c = S.category(id); return !!c && c.kind === 'exp' && (c.id === 'food' || /[餐食飲吃喝]|咖啡|零嘴|點心|宵夜/.test(c.name)); }
 function dietMealOf(f) {
@@ -453,9 +455,9 @@ function viewAdd() {
   const fee = feeInfo(e);
   const feeChip = fee ? `<button class="chipbtn ${f.fee ? 'on' : ''}" role="switch" aria-checked="${f.fee}" data-act="toggle-fee" aria-label="加記國外交易手續費 ${fee.rate}%，NT$ ${fmt(fee.amount)}">${icon(f.fee ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 5v14M5 12h14', 14, 2.4)}<span>手續費 <b class="fee-amt">${fmt(fee.amount)}</b></span></button>` : '';
   const postChip = showPost ? `<label class="chipbtn"><span class="muted">入帳</span><b>${md(post)}</b><input type="date" class="overlay-input" aria-label="選擇信用卡入帳日" value="${post}" min="${f.date}" data-in="post"></label>` : '';
-  const dietOn = dietAble(f) && f.diet, dietSent = dietAble(f) && G.dietState(f.id) === 'sent';
+  const dietOn = dietAble(f) && f.diet, dietSent = dietAble(f) && D.linkState(f.id) === 'done';
   const dietChip = !dietAble(f) ? '' : dietSent ? `<span class="chipbtn on">${icon('M5 12.5l4.5 4.5L19 7.5', 14, 2.4)}<span>已記到飲食</span></span>`
-    : `<button class="chipbtn ${dietOn ? 'on' : ''}" role="switch" aria-checked="${dietOn}" data-act="toggle-diet" aria-label="把這筆記到 Diet Book">${icon(dietOn ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 5v14M5 12h14', 14, 2.4)}<span>記到飲食</span></button>`;
+    : `<button class="chipbtn ${dietOn ? 'on' : ''}" role="switch" aria-checked="${dietOn}" data-act="toggle-diet" aria-label="把這筆也記到飲食">${icon(dietOn ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 5v14M5 12h14', 14, 2.4)}<span>記到飲食</span></button>`;
   const mealChip = dietOn && !dietSent ? `<button class="chipbtn" data-act="sheet-choose" data-v="meal" aria-haspopup="dialog" aria-label="哪一餐，目前 ${dietMealOf(f)}"><b>${dietMealOf(f)}</b>${icon(DOWN, 14, 2.2)}</button>` : '';
   // 金額區塊下面那一排：專案、手續費（支出／收入才有）、加照片，縮圖接在最後
   const chips = `<div class="row extras">
@@ -594,8 +596,7 @@ function saveForm(again = false) {
       l.title = feeNote(nameOf(t));
     });
   }
-  if (t.type === 'exp') G.setDiet(t.id, f.diet && isFoodCat(t.catId) ? dietMealOf(f) : '');   // 要在存檔前排好，存檔會觸發同步
-  else if (f.id) G.setDiet(t.id, '');
+  const ate = D.linkTx(t, t.type === 'exp' && f.diet && isFoodCat(t.catId) ? dietMealOf(f) : '');   // 跟這筆一起存檔
   if (f.noteId && f.last4 && t.acctId) rememberCard(f.last4, t.acctId, t.type === 'tr' ? t.toAcctId : '');
   const was = f.id ? S.getDb().tx.find((x) => x.id === f.id) : null;
   const moved = was && ['type', 'date', 'acctId', 'amount', 'twd'].some((k) => was[k] !== t[k]);
@@ -605,8 +606,9 @@ function saveForm(again = false) {
     const topped = !f.id || moved ? S.autoTopup(t.acctId, t) : 0;
     if (moved && was.acctId !== t.acctId) S.autoTopup(was.acctId);
     if (f.noteId) N.finish(f.noteIds, '入帳');
-    toast((f.id ? '已更新' : feeTx ? '已記下，另外記了手續費 NT$ ' + fmt(feeTx.amount) : '已記下') + (topped ? '，' + S.acctLabel(S.account(t.acctId)) + '餘額不足，自動儲值 NT$ ' + fmt(topped) : '') + (S.isFuture(t) ? '。這筆是預計，' + md(t.date) + ' 當天才會算進去' : ''));
+    toast((f.id ? '已更新' : feeTx ? '已記下，另外記了手續費 NT$ ' + fmt(feeTx.amount) : '已記下') + (topped ? '，' + S.acctLabel(S.account(t.acctId)) + '餘額不足，自動儲值 NT$ ' + fmt(topped) : '') + (!ate ? '' : ate.pending ? '，接著補飲食的熱量' : '，飲食也記了 ' + fmt(ate.kcal) + ' kcal') + (S.isFuture(t) ? '。這筆是預計，' + md(t.date) + ' 當天才會算進去' : ''));
     ui.month = t.date.slice(0, 7);
+    if (ate && ate.fresh && !again && !f.noteId) { const back = f.backTo; form = null; ui.sheet = null; DU.openInbox(t.id, back); return; }   // 查不到熱量：接著補
     if (ui.day) ui.day = t.date;   // 記完跳到那一天，馬上看得到剛記的那筆
     if (again) { form = blankForm(t.date); window.scrollTo(0, 0); render(); return; }   // 再記一筆：留在這頁，開一張同一天的空白單
     goBack();
@@ -701,7 +703,7 @@ function viewStats() {
       <span class="row" style="gap:6px;min-width:0">${icon(I.tag, 16, 2)}<span class="ell" style="max-width:none">${proj ? '專案：' + esc(S.project(proj).name) : '全部（不分專案）'}</span></span>${icon('M6 9l6 6 6-6', 14, 2.2)}
       <select class="overlay-input" aria-label="選擇要看的專案" data-in="stats-proj"><option value="">全部（不分專案）</option>${projects.map((p) => `<option value="${p.id}" ${p.id === proj ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : '';
   return `<main class="screen">
-    <div class="sticky tight"><div class="topbar"><h1 class="title-lg">統計</h1>${isNow ? '' : `<button class="chipbtn" data-act="stats-today">回到現在</button>`}</div>
+    <div class="sticky tight"><div class="topbar"><h1 class="title-lg grow">統計</h1>${isNow ? '' : `<button class="chipbtn" data-act="stats-today">回到現在</button>`}<a class="chipbtn" href="#/assets" style="text-decoration:none;color:inherit">${icon('M4 20V10M10 20V4M16 20v-7M21 20H3', 16, 2)}資產總覽</a></div>
     <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="收入或支出">
       <button data-act="stats-kind" data-v="exp" aria-pressed="${kind === 'exp'}">支出</button><button data-act="stats-kind" data-v="inc" aria-pressed="${kind === 'inc'}">收入</button>
     </div>
@@ -1044,7 +1046,7 @@ function viewAssets() {
   db.tx.forEach((x) => { if (x.date.slice(0, 7) === ym) { inc += S.txIncomeTwd(x); exp += S.txExpenseTwd(x); } });
   const bar = assets > 0 ? `<div class="as-bar" role="img" aria-label="資產組成：${list.map((g) => g.label + ' ' + pct(g.v)).join('、')}">${list.filter((g) => g.v > 0).map((g) => `<i style="flex:${g.v};background:${g.color}"></i>`).join('')}</div>` : '';
   return `<main class="screen">
-    <div class="sticky"><div class="topbar"><h1 class="title-lg">資產總覽</h1><span style="width:44px"></span></div>
+    <div class="sticky"><div class="topbar"><a class="iconbtn" href="#/stats" aria-label="返回統計">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1 class="title-lg">資產總覽</h1><span style="width:44px"></span></div>
       <div class="hero compact">
         <div><div class="row" style="justify-content:space-between"><div class="label">淨資產</div><button class="eye" data-act="toggle-bal" aria-pressed="${show}" aria-label="${show ? '隱藏金額' : '顯示金額'}">${icon(eye, 20, 2)}</button></div>
           <div class="big">${amt(net)}</div>
@@ -1061,7 +1063,7 @@ function viewAssets() {
     <section><div class="section-head"><h2>${t.getMonth() + 1} 月收支</h2><a class="small" href="#/stats" style="color:var(--accent-text)">看統計</a></div>
       <div class="card as-month"><div><div class="stat-k">收入</div><div class="stat-v">${num(inc)}</div></div><div><div class="stat-k">支出</div><div class="stat-v">${num(exp)}</div></div><div><div class="stat-k">結餘</div><div class="stat-v" style="color:${show && inc - exp < 0 ? 'var(--danger)' : 'inherit'}">${num(inc - exp)}</div></div></div></section>
     ${netWorthCard('always')}
-  </main>${tabbar('assets')}`;
+  </main>${tabbar('stats')}`;
 }
 
 // ---------------- 帳戶：淨資產趨勢 ----------------
@@ -2266,13 +2268,14 @@ function render() {
   } else {
     form = null;
     if (path !== '/import') ui.imp = null;
+    if (path !== '/dietadd') DU.leave();
     if (path !== '/notes') ui.notePick = {};
     const rfKey = path === '/recurring' ? (params.get('id') || (params.get('new') ? 'new' : '')) : '';
     if (!rfKey) ui.rf = null; else if (!ui.rf || ui.rf.key !== rfKey) ui.rf = recurDraft(params.get('id'));
     if (ui.rf && ui.rf.key !== 'new' && !ui.rf.id) ui.rf = null;   // 找不到那一筆（例如已經刪掉）：回清單
-    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/stocks' ? viewStocks() : path === '/recurring' ? (ui.rf ? viewRecurForm() : viewRecurring()) : path === '/stock' ? viewStock(params.get('inv'), params.get('sym')) : path === '/assets' ? viewAssets() : path === '/bill' ? viewBill(params.get('id')) : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/notes' ? viewNotes() : path === '/notify' ? viewNotify() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
+    $app.innerHTML = path === '/stats' ? viewStats() : path === '/accounts' ? viewAccounts() : path === '/stocks' ? viewStocks() : path === '/recurring' ? (ui.rf ? viewRecurForm() : viewRecurring()) : path === '/stock' ? viewStock(params.get('inv'), params.get('sym')) : path === '/diet' ? DU.view() : path === '/dietadd' ? DU.viewAdd() : path === '/assets' ? viewAssets() : path === '/bill' ? viewBill(params.get('id')) : path === '/me' ? viewMe() : path === '/import' ? viewImport() : path === '/notes' ? viewNotes() : path === '/notify' ? viewNotify() : path === '/projects' ? viewProjects(params.get('id')) : path === '/categories' ? viewCategories() : path === '/statcat' ? viewStatCat(params.get('id') || '') : path === '/account' ? viewAccount(params.get('id')) : viewHome();
   }
-  if (path !== '/add') { lastPath = path; lastHash = location.hash || '#/'; }
+  if (path !== '/add' && path !== '/dietadd') { lastPath = path; lastHash = location.hash || '#/'; }
   curHash = location.hash || '#/';
   if (restoreHash && restoreHash === curHash) { const y = scrollMem[curHash] || 0; requestAnimationFrame(() => window.scrollTo(0, y)); }
   restoreHash = null;
@@ -2453,6 +2456,64 @@ function endDrag() {
 }
 document.addEventListener('pointerup', endDrag);
 document.addEventListener('pointercancel', endDrag);
+// ---------------- 明細頁日曆左右滑：切上一個／下一個月 ----------------
+function shiftMonth(n) {
+  const [y, m] = ui.month.split('-').map(Number);
+  ui.month = toISO(new Date(y, m - 1 + n, 1)).slice(0, 7);
+  ui.day = ui.month === todayISO().slice(0, 7) ? todayISO() : '';
+  render();
+}
+let calDrag = null;
+document.addEventListener('pointerdown', (ev) => {
+  if (calDrag) { if (!ev.isPrimary) endCalDrag(ev, true); return; }   // 第二根手指碰到：取消
+  const cal = ev.target.closest('.homecal .cal');
+  if (!cal || !ev.isPrimary || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+  calDrag = { cal, x0: ev.clientX, y0: ev.clientY, t0: ev.timeStamp, on: false, dx: 0 };
+});
+document.addEventListener('pointermove', (ev) => {
+  const d = calDrag;
+  if (!d || !ev.isPrimary) return;
+  if (!d.cal.isConnected) { calDrag = null; return; }   // 滑到一半畫面重畫了
+  const dx = ev.clientX - d.x0, dy = ev.clientY - d.y0;
+  if (!d.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { calDrag = null; return; }  // 是在上下捲動
+    if (Math.abs(dx) < 8) return;
+    d.on = true;
+  }
+  d.dx = dx;
+  d.cal.style.transform = `translateX(${dx}px)`;
+});
+function endCalDrag(ev, cancel) {
+  const d = calDrag;
+  if (!d || (!cancel && !ev.isPrimary)) return;
+  calDrag = null;
+  if (!d.on || !d.cal.isConnected) return;
+  suppressClick = true; setTimeout(() => { suppressClick = false; }, 350);  // 滑完放開時不要當成點到某一天
+  const old = d.cal, w = old.offsetWidth;
+  const calm = !old.animate || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const opt = { duration: 200, easing: 'ease-out' };
+  old.style.transform = '';
+  const far = Math.abs(d.dx) > w * .22, flick = Math.abs(d.dx) > 30 && ev.timeStamp - d.t0 < 250;
+  if (cancel || !(far || flick)) {   // 滑得不夠遠：彈回原位
+    if (!calm) old.animate([{ transform: `translateX(${d.dx}px)` }, { transform: 'none' }], opt);
+    return;
+  }
+  const n = d.dx < 0 ? 1 : -1;   // 往左滑＝下個月，往右滑＝上個月
+  shiftMonth(n);
+  const cal = $app.querySelector('.homecal .cal');
+  if (calm || !cal) return;
+  // 舊的月份跟著滑出去，新的月份從另一邊接著進來
+  old.classList.add('leaving'); old.inert = true; old.setAttribute('aria-hidden', 'true');
+  cal.after(old);
+  cal.animate([{ transform: `translateX(${d.dx + n * w}px)` }, { transform: 'none' }], opt);
+  const out = old.animate([{ transform: `translateX(${d.dx}px)` }, { transform: `translateX(${-n * w}px)` }], { ...opt, fill: 'forwards' });
+  out.onfinish = out.oncancel = () => old.remove();
+}
+// 左右滑的時候不要讓瀏覽器也當成捲動，不然滑完馬上點按鈕會沒反應
+document.addEventListener('touchmove', (ev) => { if (calDrag && calDrag.on && ev.cancelable) ev.preventDefault(); }, { passive: false });
+document.addEventListener('pointerup', (ev) => endCalDrag(ev, false));
+document.addEventListener('pointercancel', (ev) => endCalDrag(ev, true));
+
 document.addEventListener('click', (ev) => {
   if (suppressClick) { suppressClick = false; ev.preventDefault(); ev.stopImmediatePropagation(); return; }
   if (swOpen) {
@@ -2467,7 +2528,7 @@ document.addEventListener('click', (ev) => {
   const act = el.dataset.act;
   const f = form;
   const A = {
-    month() { const [y, m] = ui.month.split('-').map(Number); const d = new Date(y, m - 1 + Number(el.dataset.d), 1); ui.month = toISO(d).slice(0, 7); ui.day = ui.month === todayISO().slice(0, 7) ? todayISO() : ''; render(); },
+    month() { shiftMonth(Number(el.dataset.d)); },
     'cal-day'() { const v = el.dataset.v; ui.day = ui.day === v ? '' : v; ui.month = v.slice(0, 7); render(); },
     'cal-all'() { ui.day = ''; render(); },
     'day-nav'() { if (!ui.day) return; ui.day = addDays(ui.day, Number(el.dataset.d)); ui.month = ui.day.slice(0, 7); window.scrollTo(0, 0); render(); },
@@ -2475,10 +2536,7 @@ document.addEventListener('click', (ev) => {
     'cal-toggle'() { ui.calOpen = !ui.calOpen; render(); },
     edit() { if (openTradeFor(el.dataset.id)) return; form = null; go('#/add?id=' + el.dataset.id); },
     'toggle-fee'() { f.fee = !f.fee; render(); },
-    'toggle-diet'() {
-      if (!f.diet && !G.info().connected) return toast('要先到「設定」連接 Google 試算表，才能記到飲食');
-      f.diet = !f.diet; render();
-    },
+    'toggle-diet'() { f.diet = !f.diet; render(); },
     'swipe-edit'() { if (openTradeFor(el.dataset.id)) return; form = null; go('#/add?id=' + el.dataset.id); },
     'swipe-copy'() { if (openTradeFor(el.dataset.id, true)) return; form = null; go('#/add?copy=' + el.dataset.id); },
     'copy-tx'() { const id = f.id; form = null; go('#/add?copy=' + id); },
@@ -3002,6 +3060,7 @@ document.addEventListener('scroll', (ev) => {
   $app.querySelectorAll('[data-page-list]').forEach((x) => { x.hidden = Number(x.dataset.pageList) !== k; });
 }, true);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(true); if (S.runRecurring() + S.runAutoTopup() && !ui.sheet && route().path !== '/add') render(); } });
+DU.init({ toast, render, go, tabbar, editIcon: I.edit });
 G.start();
 loadNotes();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadNotes(); });
