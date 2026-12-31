@@ -67,7 +67,7 @@ function blankForm(date = todayISO()) {
     date, cat: { exp: 'food', inc: 'salary' },
     acct: null, cur: null,   // 帳戶不預設，一定要自己選
     postOffset: 2, title: '', note: '', photo: null, project: (S.projectForDate(date) || {}).id || null, projAuto: true, fee: true,
-    diet: false, meal: '',   // 記到飲食：要自己勾；meal 空的就照時間猜
+    meal: '',   // 記到飲食的哪一餐；空的就照名稱和時間猜
     fxSrc: 'rate', fxRate: '', fxOut: '', fxKey: '',
     trFrom: firstOf('bank') || (db.accounts[0] || {}).id, trTo: firstOf('cash') || (db.accounts[1] || {}).id,
     tuFrom: (db.accounts.find((a) => a.type === 'card') || twdAccts[0] || {}).id,
@@ -87,7 +87,7 @@ function formFromTx(t) {
     f.expr = String(t.amount); f.cat[t.type] = t.catId; f.acct = t.acctId; f.cur = t.cur;
     if (t.cur !== 'TWD') { f.fxSrc = 'out'; f.fxOut = String(t.twd); f.fxKey = t.cur + '>TWD'; }
     if (t.postDate) f.postOffset = diffDays(t.postDate, t.date);
-    f.diet = D.linkState(t.id) === 'pending'; f.meal = D.linkMeal(t.id);
+    f.meal = D.linkMeal(t.id) || D.SKIP;   // 以前的帳沒有飲食：改的時候也不會自己補
   } else if (t.type === 'tr') {
     f.expr = String(t.amount); f.trFrom = t.acctId; f.trTo = t.toAcctId;
     const a = S.account(t.acctId), b = S.account(t.toAcctId);
@@ -344,17 +344,10 @@ function viewBill(id) {
 function accountTile(a) { return `<span class="tile">${icon(I[a?.type] || I.wallet, 18)}</span>`; }
 function accountMini(a) { return icon(I[a?.type] || I.wallet, 16, 2); }
 
-// ---------------- 記到飲食 ----------------
-const DIET_MEALS = D.MEALS;
-// 吃的喝的分類才出現：內建的「餐飲」，或自己取名跟吃喝有關的
+// ---------------- 自動記到飲食 ----------------
+// 吃的喝的分類：內建的「餐飲」，或自己取名跟吃喝有關的。選了這些就多一排選哪一餐，存檔時飲食跟著多一筆
 function isFoodCat(id) { const c = S.category(id); return !!c && c.kind === 'exp' && (c.id === 'food' || /[餐食飲吃喝]|咖啡|零嘴|點心|宵夜/.test(c.name)); }
-function dietMealOf(f) {
-  if (f.meal) return f.meal;
-  const named = DIET_MEALS.find((m) => (f.title || '').includes(m));   // 名稱寫了「午餐」就用午餐
-  if (named) return named;
-  const h = new Date().getHours();
-  return h < 10 ? '早餐' : h < 14 ? '午餐' : h < 17 ? '點心' : h < 21 ? '晚餐' : '宵夜';
-}
+const dietMealOf = (f) => f.meal || D.guessMeal(f.title || '', (S.category(f.cat.exp) || {}).name || '');
 const dietAble = (f) => f.mode === 'exp' && isFoodCat(f.cat.exp);
 
 // 選擇用的那一行：左邊是欄位名稱，後面是目前選的，點一下跳出對話框。act 空的＝不能改
@@ -365,7 +358,6 @@ function pickLine({ act, v = '', label, name, ic, meta = '', aria = '' }) {
 }
 // 只有兩三個選項的對話框（sheet kind 'choose'）：標題、目前選的、選項 [值, 名稱, 說明]
 function chooseOf(what) {
-  if (what === 'meal') return { title: '記到哪一餐', now: dietMealOf(form), opts: DIET_MEALS.map((m) => [m, m, '']) };
   if (what === 'tumode') {
     const to = S.account(form.tuTo) || {};
     return { title: S.acctLabel(to) + '的花費怎麼記', now: to.storedMode || 'track', opts: [
@@ -433,6 +425,8 @@ function viewAdd() {
 
   const curCat = S.category(f.cat[f.mode]);
   const catsHtml = (f.mode === 'exp' || f.mode === 'inc') ? pickLine({ act: 'sheet-cat', label: '分類', name: curCat ? curCat.name : '請選擇', ic: I[curCat && curCat.icon] || I.other }) : '';
+  const mealNow = dietAble(f) ? dietMealOf(f) : '';
+  const mealHtml = mealNow ? `<div class="pills dt-7" role="radiogroup" aria-label="記到飲食的哪一餐">${D.LINK_OPTS.map((m) => `<button class="pill" role="radio" aria-checked="${m === mealNow}" data-act="diet-meal" data-v="${m}" ${m === D.SKIP ? 'aria-label="不記到飲食"' : ''}>${m}</button>`).join('')}</div>` : '';
 
   let trHtml = '';
   if (e.isTr) {
@@ -455,13 +449,9 @@ function viewAdd() {
   const fee = feeInfo(e);
   const feeChip = fee ? `<button class="chipbtn ${f.fee ? 'on' : ''}" role="switch" aria-checked="${f.fee}" data-act="toggle-fee" aria-label="加記國外交易手續費 ${fee.rate}%，NT$ ${fmt(fee.amount)}">${icon(f.fee ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 5v14M5 12h14', 14, 2.4)}<span>手續費 <b class="fee-amt">${fmt(fee.amount)}</b></span></button>` : '';
   const postChip = showPost ? `<label class="chipbtn"><span class="muted">入帳</span><b>${md(post)}</b><input type="date" class="overlay-input" aria-label="選擇信用卡入帳日" value="${post}" min="${f.date}" data-in="post"></label>` : '';
-  const dietOn = dietAble(f) && f.diet, dietSent = dietAble(f) && D.linkState(f.id) === 'done';
-  const dietChip = !dietAble(f) ? '' : dietSent ? `<span class="chipbtn on">${icon('M5 12.5l4.5 4.5L19 7.5', 14, 2.4)}<span>已記到飲食</span></span>`
-    : `<button class="chipbtn ${dietOn ? 'on' : ''}" role="switch" aria-checked="${dietOn}" data-act="toggle-diet" aria-label="把這筆也記到飲食">${icon(dietOn ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 5v14M5 12h14', 14, 2.4)}<span>記到飲食</span></button>`;
-  const mealChip = dietOn && !dietSent ? `<button class="chipbtn" data-act="sheet-choose" data-v="meal" aria-haspopup="dialog" aria-label="哪一餐，目前 ${dietMealOf(f)}"><b>${dietMealOf(f)}</b>${icon(DOWN, 14, 2.2)}</button>` : '';
   // 金額區塊下面那一排：專案、手續費（支出／收入才有）、加照片，縮圖接在最後
   const chips = `<div class="row extras">
-      ${f.mode === 'exp' || f.mode === 'inc' ? `<button class="chipbtn ${proj ? 'on' : ''}" data-act="sheet-proj" aria-haspopup="dialog" aria-label="專案，目前${proj ? ' ' + esc(proj.name) : '沒有指定'}">${icon(I.tag, 16, 2)}<span class="ell">${proj ? esc(proj.name) : '專案'}</span></button>${feeChip}${dietChip}${mealChip}` : ''}
+      ${f.mode === 'exp' || f.mode === 'inc' ? `<button class="chipbtn ${proj ? 'on' : ''}" data-act="sheet-proj" aria-haspopup="dialog" aria-label="專案，目前${proj ? ' ' + esc(proj.name) : '沒有指定'}">${icon(I.tag, 16, 2)}<span class="ell">${proj ? esc(proj.name) : '專案'}</span></button>${feeChip}` : ''}
       <button class="chipbtn photo" data-act="sheet-photosrc" aria-haspopup="dialog" aria-label="${f.photo || f.photoId ? '換一張照片' : '加照片：拍照或從相簿選'}">${icon('M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7', 18, 2)}<span>${f.photo || f.photoId ? '換照片' : '加照片'}</span></button>
       ${f.photo ? `<div class="thumb"><button class="thumb-img" data-act="sheet-photo" aria-label="放大看照片"><img src="${f.photo}" alt="已附加的照片"></button><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : f.photoId ? `<div class="thumb"><a class="iconbtn" href="https://drive.google.com/file/d/${esc(f.photoId)}/view" target="_blank" rel="noopener" aria-label="打開雲端硬碟上的照片">${icon('M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4 4 0 0 1 0 8.5z', 20)}</a><button data-act="rm-photo" aria-label="移除照片">${icon('M6 6l12 12M18 6L6 18', 10, 3.5)}</button></div>` : ''}
     </div>`;
@@ -475,7 +465,7 @@ function viewAdd() {
   const keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', 'del', '+'];
   const aria = { '÷': '除', '×': '乘', '−': '減', '+': '加', '.': '小數點', del: '刪除' };
   return `<main class="screen full ${f.kp ? 'kp-open' : ''}">${head}
-    ${catsHtml}${trHtml}
+    ${catsHtml}${mealHtml}${trHtml}
     <div class="amt-card">
       <div class="row" style="gap:6px">${acctBtn}${postChip}${curBtn}</div>
       <button class="amount-main ${f.mode === 'inc' ? 'inc' : ''} ${f.kp === 'amt' ? 'editing' : ''}" data-act="kp-open" aria-expanded="${f.kp === 'amt'}" aria-label="金額 ${esc(main)}，點一下${f.kp === 'amt' ? '收起' : '打開'}數字鍵盤">
@@ -546,7 +536,7 @@ function feeInfo(e) {
 const feeNote = (note) => ((note || '').trim() ? (note || '').trim() + ' 手續費' : '國外交易手續費');
 
 // 刪除前的提醒：跟這筆綁在一起、會一起刪掉的
-const linkedWarn = (id) => { const l = S.linkedOf(id); return l.length ? '連同它的' + [l.some((t) => t.type !== 'topup') && '國外交易手續費', l.some((t) => t.type === 'topup') && '自動儲值'].filter(Boolean).join('和') + '會一起刪除。' : ''; };
+const linkedWarn = (id) => { const l = S.linkedOf(id); return (l.length ? '連同它的' + [l.some((t) => t.type !== 'topup') && '國外交易手續費', l.some((t) => t.type === 'topup') && '自動儲值'].filter(Boolean).join('和') + '會一起刪除。' : '') + (D.linkMeal(id) ? '飲食那筆也會一起刪除。' : ''); };
 
 function saveForm(again = false) {
   const f = form, e = effective();
@@ -596,7 +586,7 @@ function saveForm(again = false) {
       l.title = feeNote(nameOf(t));
     });
   }
-  const ate = D.linkTx(t, t.type === 'exp' && f.diet && isFoodCat(t.catId) ? dietMealOf(f) : '');   // 跟這筆一起存檔
+  const ate = D.linkTx(t, t.type === 'exp' && isFoodCat(t.catId) ? dietMealOf(f) : '', f.id ? S.getDb().tx.find((x) => x.id === f.id) : null);   // 跟這筆一起存檔
   if (f.noteId && f.last4 && t.acctId) rememberCard(f.last4, t.acctId, t.type === 'tr' ? t.toAcctId : '');
   const was = f.id ? S.getDb().tx.find((x) => x.id === f.id) : null;
   const moved = was && ['type', 'date', 'acctId', 'amount', 'twd'].some((k) => was[k] !== t[k]);
@@ -606,9 +596,8 @@ function saveForm(again = false) {
     const topped = !f.id || moved ? S.autoTopup(t.acctId, t) : 0;
     if (moved && was.acctId !== t.acctId) S.autoTopup(was.acctId);
     if (f.noteId) N.finish(f.noteIds, '入帳');
-    toast((f.id ? '已更新' : feeTx ? '已記下，另外記了手續費 NT$ ' + fmt(feeTx.amount) : '已記下') + (topped ? '，' + S.acctLabel(S.account(t.acctId)) + '餘額不足，自動儲值 NT$ ' + fmt(topped) : '') + (!ate ? '' : ate.pending ? '，接著補飲食的熱量' : '，飲食也記了 ' + fmt(ate.kcal) + ' kcal') + (S.isFuture(t) ? '。這筆是預計，' + md(t.date) + ' 當天才會算進去' : ''));
+    toast((f.id ? '已更新' : feeTx ? '已記下，另外記了手續費 NT$ ' + fmt(feeTx.amount) : '已記下') + (topped ? '，' + S.acctLabel(S.account(t.acctId)) + '餘額不足，自動儲值 NT$ ' + fmt(topped) : '') + (!ate ? '' : ate.gone ? '，飲食那筆拿掉了' : !ate.fresh ? '' : ate.todo ? '，飲食也記了一筆，熱量還沒填' : '，飲食也記了 ' + fmt(ate.kcal) + ' kcal') + (S.isFuture(t) ? '。這筆是預計，' + md(t.date) + ' 當天才會算進去' : ''));
     ui.month = t.date.slice(0, 7);
-    if (ate && ate.fresh && !again && !f.noteId) { const back = f.backTo; form = null; ui.sheet = null; DU.openInbox(t.id, back); return; }   // 查不到熱量：接著補
     if (ui.day) ui.day = t.date;   // 記完跳到那一天，馬上看得到剛記的那筆
     if (again) { form = blankForm(t.date); window.scrollTo(0, 0); render(); return; }   // 再記一筆：留在這頁，開一張同一天的空白單
     goBack();
@@ -2246,7 +2235,7 @@ function render() {
       const src = copyId && S.getDb().tx.find((x) => x.id === copyId);
       if (src) {
         // 複製：內容照抄（分類、帳戶、金額、幣別、備註、專案），變成一筆新的；日期改成今天，照片不帶
-        form = formFromTx(src); form.id = null; form.date = todayISO(); form.photo = null; form.photoId = null; if (form.stock) form.stock.id = null;
+        form = formFromTx(src); form.id = null; form.meal = ''; form.date = todayISO(); form.photo = null; form.photoId = null; if (form.stock) form.stock.id = null;
         toast('已複製成新的一筆，日期是今天。確認後按右上角的勾');
       } else if (params.get('note') && noteForm(params.get('note'))) form = noteForm(params.get('note'));
       else form = t ? formFromTx(t) : blankForm(lastPath === '/' && ui.day ? ui.day : todayISO());
@@ -2536,7 +2525,7 @@ document.addEventListener('click', (ev) => {
     'cal-toggle'() { ui.calOpen = !ui.calOpen; render(); },
     edit() { if (openTradeFor(el.dataset.id)) return; form = null; go('#/add?id=' + el.dataset.id); },
     'toggle-fee'() { f.fee = !f.fee; render(); },
-    'toggle-diet'() { f.diet = !f.diet; render(); },
+    'diet-meal'() { f.meal = el.dataset.v; render(); },
     'swipe-edit'() { if (openTradeFor(el.dataset.id)) return; form = null; go('#/add?id=' + el.dataset.id); },
     'swipe-copy'() { if (openTradeFor(el.dataset.id, true)) return; form = null; go('#/add?copy=' + el.dataset.id); },
     'copy-tx'() { const id = f.id; form = null; go('#/add?copy=' + id); },
@@ -2892,7 +2881,7 @@ document.addEventListener('input', (ev) => {
   const f = form;
   if (k === 'note') f.note = el.value;
   else if (k === 'note-title') notePick(el.dataset.id).title = el.value;
-  else if (k === 'title') f.title = el.value;
+  else if (k === 'title') { f.title = el.value; const m = dietAble(f) && dietMealOf(f); document.querySelectorAll('[data-act="diet-meal"]').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === m)); }
   else if (k === 'tuCustom') { f.tuCustom = el.value.replace(/[^\d]/g, ''); f.tuAmt = null; rerenderKeepFocus(); }
   else if (k === 'fxRate' || k === 'fxOut') {
     const e0 = effective();

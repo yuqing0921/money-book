@@ -249,7 +249,9 @@ export function upsertTx(t) {
 export const linkedOf = (id) => db.tx.filter((t) => t.linkedTo === id);
 export function deleteTx(id) {
   const old = db.tx.find((t) => t.id === id), top = db.tx.some((t) => t.linkedTo === id && t.type === 'topup');
-  db.tx = db.tx.filter((t) => t.id !== id && t.linkedTo !== id); save();
+  db.tx = db.tx.filter((t) => t.id !== id && t.linkedTo !== id);
+  if (db.diet) ['foods', 'drinks'].forEach((k) => { if (db.diet[k]) db.diet[k] = db.diet[k].filter((x) => x.txId !== id); });   // 自動記到飲食的那筆也拿掉
+  save();
   if (old && top) autoTopup(old.acctId);   // 連動的自動儲值也拿掉了：後面的花費如果還不夠，重新補
 }
 

@@ -681,10 +681,6 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .dt-step input { width: 56px; border: 0; background: transparent; text-align: center; font-weight: 600; padding: 0; outline-offset: 4px; appearance: textfield; -moz-appearance: textfield; }
 .dt-step input::-webkit-inner-spin-button { -webkit-appearance: none; }
 .btn.dt-go { width: auto; height: 44px; padding: 0 18px; font-size: 15px; flex-shrink: 0; }
-.dt-in { display: flex; align-items: center; border-bottom: 1px solid var(--line-soft); }
-.dt-in:last-child { border-bottom: 0; }
-.dt-in .list-item { flex: 1; min-width: 0; border-bottom: 0; }
-.dt-in .iconbtn { margin-right: -12px; color: var(--muted); }
 .dt-kpi { padding: 0; margin: 8px 0; }
 .dt-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 12px 0 8px; }
 .dt-week button { border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; color: inherit; }
@@ -715,6 +711,8 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .dt-add { gap: 12px; padding-bottom: calc(24px + var(--safe-b)); }
 .pills.dt-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .pills.dt-5 .pill { font-size: 14px; padding: 0; }
+.pills.dt-7 { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; flex-shrink: 0; }
+.pills.dt-7 .pill { height: 40px; min-height: 0; font-size: 13px; padding: 0; }
 .dt-combo { position: relative; }
 .dt-combo .field { padding-right: 48px; }
 .dt-combo button { position: absolute; right: 0; top: 0; width: 44px; height: 44px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: var(--muted); }

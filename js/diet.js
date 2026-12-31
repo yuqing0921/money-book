@@ -13,13 +13,13 @@ const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
 
 // foods  [{id, date, meal, name, qty, kcal, note, ts, txId}]    drinks [{id, date, name, ml, sugar, kcal, hydrate, ts, txId}]
 // body   [{date, height, weight}]                              custom [{store, kind, name, kcal, ml, sugar}] 自己在某家店輸入過的
-// inbox  [{id, date, meal, name, note, ts}] 記帳勾了「記到飲食」、還沒補熱量的，id 是那筆記帳的編號
 export function data() {
   const db = S.getDb(), d = db.diet;
   if (!d || !d.ready) {
     const x = d || {};
-    db.diet = { ready: true, settings: { ...SETTINGS, ...(x.settings || {}) }, body: arr(x.body), foods: arr(x.foods), drinks: arr(x.drinks), custom: arr(x.custom), inbox: arr(x.inbox) };
+    db.diet = { ready: true, settings: { ...SETTINGS, ...(x.settings || {}) }, body: arr(x.body), foods: arr(x.foods), drinks: arr(x.drinks), custom: arr(x.custom), inbox: x.inbox };
   }
+  if (db.diet.inbox) adoptInbox(db.diet);
   return db.diet;
 }
 const save = () => S.save();
@@ -86,28 +86,27 @@ function clean(kind, p) {
   if (!num(p.ml)) throw new Error('請填容量');
   return { date: p.date, name: name || '水', ml: num(p.ml), sugar: num(p.sugar), kcal: Math.round(num(p.kcal)), hydrate: !!p.hydrate };
 }
-// opt：edit 要改的那筆 {kind, id}；inbox 從記帳帶來的編號。吃的改成喝的（或反過來）也可以
+// opt：edit 要改的那筆 {kind, id}。吃的改成喝的（或反過來）也可以
 export function put(kind, p, opt = {}) {
   const d = data(), rec = clean(kind, p), old = opt.edit && find(opt.edit.kind, opt.edit.id);
-  const keep = old ? { ts: old.ts, ...(old.txId ? { txId: old.txId } : {}) } : { ts: Date.now(), ...(opt.inbox ? { txId: opt.inbox } : {}) };
-  if (old && opt.edit.kind === kind) Object.assign(old, rec);
+  const keep = old ? { ts: old.ts, ...(old.txId ? { txId: old.txId } : {}) } : { ts: Date.now() };
+  if (old && opt.edit.kind === kind) { Object.assign(old, rec); delete old.todo; }
   else {
     if (old) d[listOf(opt.edit.kind)] = d[listOf(opt.edit.kind)].filter((x) => x !== old);
     d[listOf(kind)].push({ id: old ? old.id : S.newId(), ...rec, ...keep });
   }
-  if (opt.inbox) d.inbox = d.inbox.filter((x) => x.id !== opt.inbox);
-  if (!opt.silent) save();
+  save();
 }
 export function remove(kind, id) { const d = data(), k = listOf(kind); d[k] = d[k].filter((x) => x.id !== id); save(); }
 
 export function day(date) {
   const d = data(), t = targets(date);
   const foods = d.foods.filter((x) => x.date === date), drinks = d.drinks.filter((x) => x.date === date);
-  let kcal = 0, water = 0, drinkMl = 0, drinkKcal = 0, cups = 0, sugar = 0;
-  foods.forEach((f) => { kcal += f.kcal; });
-  drinks.forEach((x) => { kcal += x.kcal; sugar += x.sugar; if (x.hydrate) water += x.ml; else { drinkMl += x.ml; drinkKcal += x.kcal; cups++; } });   // 水以外都算飲料
+  let todo = 0, kcal = 0, water = 0, drinkMl = 0, drinkKcal = 0, cups = 0, sugar = 0;
+  foods.forEach((f) => { kcal += f.kcal; if (f.todo) todo++; });
+  drinks.forEach((x) => { if (x.todo) todo++; kcal += x.kcal; sugar += x.sugar; if (x.hydrate) water += x.ml; else { drinkMl += x.ml; drinkKcal += x.kcal; cups++; } });   // 水以外都算飲料
   sugar = Math.round(sugar * 10) / 10;
-  return { date, foods, drinks, kcal, kcalTarget: t.kcal, water, waterTarget: t.water, waterOk: water >= t.water, drinkMl, drinkKcal, cups, sugar, sugarLimit: t.sugar, sugarOver: sugar > t.sugar };
+  return { date, foods, drinks, todo, kcal, kcalTarget: t.kcal, water, waterTarget: t.water, waterOk: water >= t.water, drinkMl, drinkKcal, cups, sugar, sugarLimit: t.sugar, sugarOver: sugar > t.sugar };
 }
 // 有紀錄的日期，新的在前
 export function dates() { const d = data(); return [...new Set([...d.foods, ...d.drinks].map((x) => x.date))].sort().reverse(); }
@@ -141,33 +140,78 @@ export function splitStore(kind, name) {
   return st ? { store: st.name, name: name.slice(st.name.length + 1) } : { store: '', name };
 }
 // 名稱剛好是清單裡的：回傳可以直接記的一筆，熱量不用補。要選杯型甜度的不算
-export function lookup(full) {
-  for (const kind of ['food', 'drink']) {
-    const { store, name } = splitStore(kind, full), it = items(kind, store)[name];
-    if (!it) continue;
-    if (kind === 'food') return { kind, rec: { name: full, qty: 1, kcal: it.kcal } };
-    if (it.sizes.length === 1 && !it.adjustable) { const z = it.sizes[0]; return { kind, rec: { name: full, ml: z.ml, sugar: z.sugar, kcal: z.kcal, hydrate: false } }; }
-  }
-  return null;
+function lookup(full, kind) {
+  const { store, name } = splitStore(kind, full), it = items(kind, store)[name];
+  if (!it) return null;
+  if (kind === 'food') return { kind, rec: { name: full, qty: 1, kcal: it.kcal } };
+  if (it.sizes.length !== 1 || it.adjustable) return null;
+  const z = it.sizes[0];
+  return { kind, rec: { name: full, ml: z.ml, sugar: z.sugar, kcal: z.kcal, hydrate: false } };
 }
 
-// ---------------- 從記帳帶來的 ----------------
-export const linkState = (id) => { if (!id) return ''; const d = data(); return d.foods.some((x) => x.txId === id) || d.drinks.some((x) => x.txId === id) ? 'done' : d.inbox.some((x) => x.id === id) ? 'pending' : ''; };
-export const linkMeal = (id) => (data().inbox.find((x) => x.id === id) || {}).meal || '';
-export const inboxFind = (id) => data().inbox.find((x) => x.id === id) || null;
-export const inbox = () => data().inbox.filter((x) => S.getDb().tx.some((t) => t.id === x.id)).sort((a, b) => (a.date === b.date ? (a.ts || 0) - (b.ts || 0) : a.date < b.date ? 1 : -1));
-export function inboxSkip(id) { const d = data(); d.inbox = d.inbox.filter((x) => x.id !== id); save(); }
-// 記帳那筆存檔前呼叫（不自己存檔，跟著那筆一起存）。meal 空的＝沒勾。
-// 回傳 null，或記好的那筆 { kcal }，或 { pending: true } 要補熱量
-export function linkTx(t, meal) {
-  const d = data(), was = linkState(t.id);
-  if (was === 'done') return null;
-  d.inbox = d.inbox.filter((x) => x.id !== t.id);
-  if (!meal) return null;
-  const name = (t.title || '').trim(), hit = name && lookup(name);
-  if (hit) { put(hit.kind, { ...hit.rec, date: t.date, meal, note: '' }, { inbox: t.id, silent: true }); return { kcal: hit.rec.kcal }; }
-  d.inbox.push({ id: t.id, date: t.date, meal, name, note: t.note || '', ts: t.createdAt || Date.now() });
-  return { pending: true, fresh: was !== 'pending' };
+// ---------------- 記帳選了吃喝的分類：自動多一筆 ----------------
+// 飲食那筆用 txId 記住是哪筆帳。todo＝熱量還沒填
+export const DRINK = '飲料', SKIP = '不記';
+export const LINK_OPTS = [...MEALS, DRINK, SKIP];
+export const mealNow = () => { const h = new Date().getHours(); return h < 10 ? '早餐' : h < 14 ? '午餐' : h < 17 ? '點心' : h < 21 ? '晚餐' : '宵夜'; };
+const inList = (kind, full) => { const x = splitStore(kind, full); return !!items(kind, x.store)[x.name]; };
+// 看名稱和分類猜是哪一餐、還是飲料；猜不出來就看現在幾點
+export function guessMeal(title, catName = '') {
+  const n = title.trim(), named = MEALS.find((m) => n.includes(m));
+  if (named) return named;
+  if (/食材|買菜|菜市場/.test(n + catName)) return SKIP;   // 買回家煮的，不是這餐吃掉的
+  if (n.includes('下午茶')) return '點心';
+  if (n && inList('food', n)) return mealNow();
+  if (n && (inList('drink', n) || /(茶|咖啡|拿鐵|美式|鮮奶|牛奶|可樂|果汁|豆漿|汽水|啤酒|氣泡水|飲料)( |$)/.test(n))) return DRINK;
+  if (/飲料|咖啡|手搖/.test(catName)) return DRINK;
+  return mealNow();
+}
+const linkOf = (id) => { if (!id) return null; const d = data(), a = d.foods.find((x) => x.txId === id); if (a) return { kind: 'food', rec: a }; const b = d.drinks.find((x) => x.txId === id); return b ? { kind: 'drink', rec: b } : null; };
+export const linkMeal = (id) => { const l = linkOf(id); return !l ? '' : l.kind === 'drink' ? DRINK : l.rec.meal; };
+const nameOf = (t, meal) => (t.title || '').trim() || (t.note || '').trim().split('\n')[0].slice(0, 40) || meal;
+const todoRec = (kind, name) => (kind === 'drink' ? { name, ml: 0, sugar: 0, kcal: 0, hydrate: false, todo: true } : { name, qty: 1, kcal: 0, todo: true });
+// 同一個名稱以前填過熱量就沿用最近一次的。只寫「午餐」或只寫店名的每次吃的不一樣，不沿用
+function usual(kind, name) {
+  if (LINK_OPTS.includes(name) || STORES.some((s) => s.name === name)) return null;
+  const x = data()[listOf(kind)].filter((y) => y.name === name && !y.todo && (y.kcal || kind === 'drink')).sort((a, b) => (a.date === b.date ? (b.ts || 0) - (a.ts || 0) : a.date < b.date ? 1 : -1))[0];
+  return !x ? null : kind === 'food' ? { name, qty: x.qty, kcal: x.kcal } : { name, ml: x.ml, sugar: x.sugar, kcal: x.kcal, hydrate: x.hydrate };
+}
+const autoRec = (kind, name) => { const hit = lookup(name, kind); return hit ? hit.rec : usual(kind, name) || todoRec(kind, name); };
+// 記帳那筆存檔前呼叫（不自己存檔，跟著那筆一起存）。old：改之前的那筆帳；meal：早餐…宵夜、飲料、不記，空的＝不是吃喝的分類
+// 回傳 null（沒有飲食），或 { kcal, todo, fresh, gone }
+export function linkTx(t, meal, old) {
+  const d = data(), l = linkOf(t.id);
+  if (!meal || meal === SKIP) { if (l) { d[listOf(l.kind)] = d[listOf(l.kind)].filter((x) => x !== l.rec); return { gone: true }; } return null; }
+  const kind = meal === DRINK ? 'drink' : 'food', name = nameOf(t, meal);
+  const where = { date: t.date, ...(kind === 'food' ? { meal, note: '' } : {}) };
+  if (!l) {
+    const rec = { id: S.newId(), ...where, ...autoRec(kind, name), ts: t.createdAt || Date.now(), txId: t.id };
+    d[listOf(kind)].push(rec); return { kcal: rec.kcal, todo: !!rec.todo, fresh: true };
+  }
+  // 改帳：日期、哪一餐跟著改。品名和熱量只有在名稱改了、而且飲食那邊沒有自己改過品名時才跟著換
+  let x = l.rec; const was = old ? nameOf(old, linkMeal(t.id)) : name, auto = lookup(was, l.kind), sameName = x.name === was;
+  if (l.kind !== kind) {   // 吃的改成飲料，或反過來：品名和填過的熱量留著，容量要重填
+    d[listOf(l.kind)] = d[listOf(l.kind)].filter((y) => y !== x);
+    const n = sameName ? name : x.name, hit = lookup(n, kind);
+    x = { id: x.id, ...where, ...(hit ? hit.rec : { ...todoRec(kind, n), kcal: x.kcal }), ts: x.ts, txId: x.txId };
+    d[listOf(kind)].push(x);
+  } else {
+    x.date = t.date; if (kind === 'food') x.meal = meal;
+    if (sameName && name !== was) {
+      const hit = lookup(name, kind), mine = !x.todo && !(auto && auto.rec.kcal === x.kcal);   // mine：熱量是自己填的
+      if (hit) { delete x.todo; Object.assign(x, hit.rec); } else if (mine) x.name = name; else Object.assign(x, todoRec(kind, name));
+    }
+  }
+  return { kcal: x.kcal, todo: !!x.todo };
+}
+// 舊版「還沒補熱量」那一區的：改成直接是一筆，標成還沒填
+function adoptInbox(d) {
+  const list = arr(d.inbox); delete d.inbox;
+  list.forEach((x) => {
+    if (!isDate(x.date) || d.foods.concat(d.drinks).some((y) => y.txId === x.id) || !S.getDb().tx.some((t) => t.id === x.id)) return;
+    const meal = MEALS.includes(x.meal) ? x.meal : '點心';
+    d.foods.push({ id: S.newId(), date: x.date, meal, note: '', ...todoRec('food', x.name || meal), ts: x.ts || 0, txId: x.id });
+  });
 }
 
 // ---------------- Google 試算表 ----------------
@@ -183,19 +227,19 @@ const joinLong = (rows, k) => arr(rows).filter((r) => r[0] === k).map((r) => str
 export function tables() {
   const d = data(), st = d.settings;
   return {
-    飲食: [['日期', '餐別', '品項', '份數', '熱量kcal', '備註', '編號', '建立時間', '記帳編號'], ...d.foods.slice().sort(byDate).map((f) => [f.date, f.meal, f.name, f.qty, f.kcal, f.note || '', f.id, iso(f.ts), f.txId || ''])],
-    飲水: [['日期', '品項', '容量ml', '糖g', '熱量kcal', '計入水分', '編號', '建立時間', '記帳編號'], ...d.drinks.slice().sort(byDate).map((x) => [x.date, x.name, x.ml, x.sugar, x.kcal, x.hydrate ? '是' : '否', x.id, iso(x.ts), x.txId || ''])],
+    飲食: [['日期', '餐別', '品項', '份數', '熱量kcal', '備註', '編號', '建立時間', '記帳編號', '熱量還沒填'], ...d.foods.slice().sort(byDate).map((f) => [f.date, f.meal, f.name, f.qty, f.kcal, f.note || '', f.id, iso(f.ts), f.txId || '', f.todo ? '是' : ''])],
+    飲水: [['日期', '品項', '容量ml', '糖g', '熱量kcal', '計入水分', '編號', '建立時間', '記帳編號', '熱量還沒填'], ...d.drinks.slice().sort(byDate).map((x) => [x.date, x.name, x.ml, x.sugar, x.kcal, x.hydrate ? '是' : '否', x.id, iso(x.ts), x.txId || '', x.todo ? '是' : ''])],
     身體: [['日期', '身高cm', '體重kg', 'BMI', '判定'], ...d.body.map((b) => { const v = bmi(b.height, b.weight); return [b.date, b.height, b.weight, v, bmiStatus(v)]; })],
     飲食每日: [['日期', '總熱量kcal', '熱量目標kcal', '喝水ml', '建議水量ml', '水分', '飲料ml', '飲料糖g', '糖上限g', '飲料'], ...dates().map((x) => { const s = day(x); return [x, s.kcal, s.kcalTarget || '', s.water, s.waterTarget, s.waterOk ? '達標' : '不足', s.drinkMl, s.sugar, s.sugarLimit, s.sugarOver ? '超標' : '正常']; })],
     飲食設定: [['項目', '內容'], ['飲食資料', 1], ['每公斤喝水ml', st.mlPerKg], ['飲料糖上限g', st.sugarLimit], ['每日熱量目標kcal', st.kcalTarget || ''], ['每杯水ml', st.waterUnit],
       ['性別', SEX[st.sex] || ''], ['出生年', st.birthYear || ''], ['活動量係數', st.activity], ['熱量目標方向', GOAL[st.goal] || '維持'],
-      ...long('自己加的品項', JSON.stringify(d.custom)), ...long('待補熱量', JSON.stringify(d.inbox))]
+      ...long('自己加的品項', JSON.stringify(d.custom))]
   };
 }
 const str = (v) => (v == null ? '' : String(v));
 const at = (v) => Date.parse(v) || 0;
-const foodRow = (r) => ({ date: str(r[0]).slice(0, 10), meal: str(r[1]), name: str(r[2]), qty: Number(r[3]) || 1, kcal: Number(r[4]) || 0, note: str(r[5]), id: str(r[6]), ts: at(r[7]), ...(r[8] ? { txId: str(r[8]) } : {}) });
-const drinkRow = (r) => ({ date: str(r[0]).slice(0, 10), name: str(r[1]), ml: Number(r[2]) || 0, sugar: Number(r[3]) || 0, kcal: Number(r[4]) || 0, hydrate: r[5] === '是', id: str(r[6]), ts: at(r[7]), ...(r[8] ? { txId: str(r[8]) } : {}) });
+const foodRow = (r) => ({ date: str(r[0]).slice(0, 10), meal: str(r[1]), name: str(r[2]), qty: Number(r[3]) || 1, kcal: Number(r[4]) || 0, note: str(r[5]), id: str(r[6]), ts: at(r[7]), ...(r[8] ? { txId: str(r[8]) } : {}), ...(r[9] === '是' ? { todo: true } : {}) });
+const drinkRow = (r) => ({ date: str(r[0]).slice(0, 10), name: str(r[1]), ml: Number(r[2]) || 0, sugar: Number(r[3]) || 0, kcal: Number(r[4]) || 0, hydrate: r[5] === '是', id: str(r[6]), ts: at(r[7]), ...(r[8] ? { txId: str(r[8]) } : {}), ...(r[9] === '是' ? { todo: true } : {}) });
 const bodyRow = (r) => ({ date: str(r[0]).slice(0, 10), height: Number(r[1]) || 0, weight: Number(r[2]) || 0 });
 const good = (x) => isDate(x.date) && x.id && x.name;
 const mapOf = (rows) => { const m = {}; arr(rows).forEach(([k, v]) => { m[k] = v; }); return m; };
@@ -206,5 +250,5 @@ const parse = (v) => { try { return arr(JSON.parse(v || '[]')); } catch (e) { re
 export function fromTables(t) {
   const m = mapOf(t.飲食設定); if (!m['飲食資料']) return null;
   return { ready: true, settings: { ...SETTINGS, ...settingsOf(m) }, body: arr(t.身體).slice(1).map(bodyRow).filter((b) => isDate(b.date) && b.weight), foods: arr(t.飲食).slice(1).map(foodRow).filter(good), drinks: arr(t.飲水).slice(1).map(drinkRow).filter(good),
-    custom: parse(joinLong(t.飲食設定, '自己加的品項')), inbox: parse(joinLong(t.飲食設定, '待補熱量')) };
+    custom: parse(joinLong(t.飲食設定, '自己加的品項')), ...(joinLong(t.飲食設定, '待補熱量') ? { inbox: parse(joinLong(t.飲食設定, '待補熱量')) } : {}) };
 }
