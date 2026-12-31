@@ -117,12 +117,12 @@ const go = (hash) => { location.hash = hash; };
 function tabbar(active) {
   const t = (href, key, label, d) => `<a href="${href}" ${active === key ? 'aria-current="page"' : ''}>${icon(d, 22, 2)}${label}</a>`;
   return `<nav class="tabbar" aria-label="主選單">
-    ${t('#/diet', 'diet', '飲食', DU.TAB_ICON)}
     ${t('#/', 'home', '明細', 'M5 6h14M5 12h14M5 18h9')}
     ${t('#/accounts', 'accounts', '帳戶', I.wallet)}
-    <a href="#/add" aria-label="新增記帳"><span class="plus">${icon('M12 5v14M5 12h14', 24, 2.4)}</span></a>
     ${t('#/stocks', 'stocks', '股票', 'M4 19h16M5 15l4-5 4 3 6-8M15 5h4v4')}
+    <a href="#/add" aria-label="新增記帳"><span class="plus">${icon('M12 5v14M5 12h14', 24, 2.4)}</span></a>
     ${t('#/stats', 'stats', '統計', 'M12 3a9 9 0 1 0 9 9h-9zM15 3.5A9 9 0 0 1 20.5 9H15z')}
+    ${t('#/diet', 'diet', '飲食', DU.TAB_ICON)}
     ${t('#/me', 'me', '設定', 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4')}
   </nav>`;
 }
