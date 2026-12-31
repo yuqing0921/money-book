@@ -126,6 +126,7 @@ function openEdit(kind, id) {
   const x = D.find(kind, id); if (!x) return;
   const n = blank(kind, x.date), s = D.splitStore(kind, x.name), all = D.items(kind, s.store);
   Object.assign(n, { store: s.store, name: s.name, edit: { kind, id }, kcal: x.kcal || '', note: x.note || '', todo: !!x.todo });
+  if (x.todo && D.storesFor(kind).some((t) => t.name === x.name)) Object.assign(n, { store: x.name, name: '' });   // 記帳只寫了店名
   if (kind === 'food') Object.assign(n, { meal: x.meal, qty: x.qty, base: x.kcal / (x.qty || 1), item: all[s.name] || null });
   else {
     Object.assign(n, { ml: x.ml, sugar: x.sugar || '', hydrate: x.hydrate });
@@ -150,20 +151,31 @@ function pick(name) {
   if (f.kind === 'food') { f.base = f.item.kcal; f.kcal = Math.round(f.base * f.qty); return; }
   f.size = sizeOf(f.item, f.size).label; fillDrink();
 }
-function fillDrink() {
-  const z = sizeOf(f.item, f.size); if (!z) return;
-  const sugar = f.item.adjustable ? Math.round(z.sugar * f.sweet) : z.sugar;
-  Object.assign(f, { ml: z.ml, sugar, kcal: Math.max(0, Math.round(z.kcal - (z.sugar - sugar) * 4)), hydrate: false });
-}
+function fillDrink() { Object.assign(f, D.cup(f.item, f.size, f.sweet), { hydrate: false }); }
 const variants = () => {
   const it = f.item; if (f.kind === 'food' || !it) return '';
   const pills = (act, list, cur) => `<div class="pills dt-5">${list.map(([v, t]) => `<button type="button" class="pill" role="radio" aria-checked="${String(cur) === String(v)}" data-dact="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
   return (it.sizes.length > 1 ? `<div><div class="form-label">杯型</div>${pills('size', it.sizes.map((z) => [z.label, `${z.label} ${z.ml}`]), f.size)}</div>` : '') + (it.adjustable ? `<div><div class="form-label">甜度</div>${pills('sweet', SWEETNESS.map(([t, v]) => [v, t]), f.sweet)}</div>` : '');
 };
+// 沒選店家時，打的字也會去每家店找（打店名就列出那家店的），吃的喝的都找；點了會自動選好店家
 function options(q) {
-  const all = D.items(f.kind, f.store), z = (it) => sizeOf(it);
-  return Object.keys(all).filter((n) => !q || n.includes(q)).slice(0, 200).map((n) => `<button type="button" class="opt" data-dact="preset" data-v="${esc(n)}"><span class="grow">${esc(n)}</span><span class="small muted">${f.kind === 'food' ? all[n].kcal : (all[n].adjustable ? '全糖 ' : '') + z(all[n]).kcal} kcal</span></button>`).join('');
+  const flat = (t) => t.replace(/\s/g, ''), key = flat(q);
+  const list = (kind, store) => { const all = D.items(kind, store); return Object.keys(all).filter((n) => !key || flat(n).includes(key) || (!f.store && store && (store.includes(key) || (key.startsWith(store) && flat(n).includes(key.slice(store.length)))))).map((n) => [kind, store, n, all[n]]); };
+  let out = list(f.kind, f.store);
+  if (!f.store && key) [f.kind, f.kind === 'food' ? 'drink' : 'food'].forEach((k) => D.storesFor(k).forEach((s) => { out = out.concat(list(k, s.name)); }));
+  return out.slice(0, 200).map(([k, s, n, it]) => `<button type="button" class="opt" data-dact="preset" data-v="${esc(n)}" data-kind="${k}" data-store="${esc(s)}"><span class="grow">${s && !f.store ? `<span class="muted">${esc(s)}</span> ` : ''}${esc(n)}</span><span class="small muted">${k === 'food' ? it.kcal : (it.adjustable ? '全糖 ' : '') + sizeOf(it).kcal} kcal</span></button>`).join('');
 }
+// 換店家。選到只賣飲料（或只賣吃的）的店，上面的「吃的／喝的」跟著換
+function setStore(v, kind = f.kind) {
+  if (v && !D.storesFor(kind).some((s) => s.name === v)) kind = kind === 'food' ? 'drink' : 'food';
+  if (kind !== f.kind) Object.assign(f, { kind, qty: 1, sweet: 1, kcal: '' });
+  Object.assign(f, { store: v, item: null, base: 0, size: '' });
+}
+const storeOpts = () => {
+  const mine = D.storesFor(f.kind), other = D.storesFor(f.kind === 'food' ? 'drink' : 'food').filter((s) => !mine.includes(s));
+  const opt = (s) => `<option value="${esc(s.name)}" ${f.store === s.name ? 'selected' : ''}>${esc(s.name)}</option>`;
+  return mine.map(opt).join('') + (other.length ? `<optgroup label="${f.kind === 'food' ? '飲料店' : '只有吃的'}">${other.map(opt).join('')}</optgroup>` : '');
+};
 export function viewAdd() {
   if (!f) f = blank('food', ui.date);
   const food = f.kind === 'food', dl = dayLabel(f.date);
@@ -179,9 +191,9 @@ export function viewAdd() {
       <label>${icon(CAL, 16, 2)}<b>${dl.head}</b><span class="muted">${dl.week}</span><input type="date" class="overlay-input" aria-label="選擇日期" value="${f.date}" data-din="date"></label>
       <button data-dact="fday" data-v="1" aria-label="後一天">${icon(NEXT, 18, 2)}</button></div>
     ${food ? `<div class="pills dt-5" role="radiogroup" aria-label="哪一餐">${D.MEALS.map((m) => `<button class="pill" role="radio" aria-checked="${f.meal === m}" data-dact="meal" data-v="${m}">${m}</button>`).join('')}</div>` : ''}
-    <div><label for="dt-store" class="form-label">店家（可不選）</label><select id="dt-store" class="field" data-din="store"><option value="">不指定</option>${D.storesFor(f.kind).map((s) => `<option value="${esc(s.name)}" ${f.store === s.name ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
+    <div><label for="dt-store" class="form-label">店家（可不選）</label><select id="dt-store" class="field" data-din="store"><option value="">不指定</option>${storeOpts()}</select></div>
     <div><label for="dt-name" class="form-label">${food ? '吃了什麼' : '喝了什麼'}</label>
-      <div class="dt-combo"><input id="dt-name" class="field" data-din="name" autocomplete="off" maxlength="60" enterkeyhint="done" placeholder="${f.store ? '打幾個字找，或自己輸入' : food ? '例如：雞腿便當' : '例如：無糖茶'}" value="${esc(f.name)}"><button data-dact="list" aria-label="打開清單">${icon(DOWN, 18, 2)}</button></div>
+      <div class="dt-combo"><input id="dt-name" class="field" data-din="name" autocomplete="off" maxlength="60" enterkeyhint="done" placeholder="${f.store ? '打幾個字找，或自己輸入' : food ? '例如：雞腿便當' : '打品項或店名，例如：青山'}" value="${esc(f.name)}"><button data-dact="list" aria-label="打開清單">${icon(DOWN, 18, 2)}</button></div>
       <div class="dt-list card" hidden></div></div>
     <div class="dt-var">${variants()}</div>
     ${food ? `<div class="btn-row"><div><label for="dt-qty" class="form-label">份數</label><div class="dt-step"><button data-dact="qty" data-v="-1" aria-label="少一份">−</button><label><input id="dt-qty" data-din="qty" type="number" inputmode="decimal" step="any" value="${f.qty}"></label><button data-dact="qty" data-v="1" aria-label="多一份">＋</button></div></div>${inp('kcal', '熱量 kcal', 'placeholder="不知道可以不填"')}</div>
@@ -239,7 +251,11 @@ const ACT = {
   fday(v) { f.date = addDays(f.date, Number(v)); app.render(); },
   meal(v) { f.meal = v; app.render(); },
   list() { const b = document.querySelector('.dt-list'); showList(b.hidden ? options('') : ''); },
-  preset(v) { pick(v); showList(''); document.getElementById('dt-name').value = v; patchForm(); },
+  preset(v, el) {
+    const { kind, store } = el.dataset;
+    if (store !== f.store || kind !== f.kind) { setStore(store, kind); pick(v); app.render(); return; }
+    pick(v); showList(''); document.getElementById('dt-name').value = v; patchForm();
+  },
   size(v) { f.size = v; fillDrink(); patchForm(); },
   sweet(v) { f.sweet = Number(v); fillDrink(); patchForm(); },
   hydrate() { f.hydrate = !f.hydrate; patchForm(); },
@@ -272,7 +288,7 @@ export function init(deps) {
     const k = ev.target.dataset && ev.target.dataset.din, v = ev.target.value;
     if (k === 'day' && v) { ui.date = v; app.render(); }
     else if (k === 'date' && v && f) { f.date = v; app.render(); }
-    else if (k === 'store' && f) { Object.assign(f, { store: v, item: null, base: 0, size: '' }); pick(f.name); app.render(); }
+    else if (k === 'store' && f) { setStore(v); pick(f.name); app.render(); }
   });
   document.addEventListener('submit', (ev) => {
     const kind = ev.target.dataset.dform; if (!kind) return;

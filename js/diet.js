@@ -1,7 +1,7 @@
 // 飲食的資料：放在記帳那份資料裡的 db.diet，所以備份、還原、Google 同步都跟記帳一起走
 import * as S from './store.js';
 import { FOODS, DRINKS } from './foods.js';
-import { STORES } from './stores.js';
+import { STORES, SWEETNESS } from './stores.js';
 import { todayISO } from './util.js';
 
 export const MEALS = ['早餐', '午餐', '晚餐', '點心', '宵夜'];
@@ -139,14 +139,46 @@ export function splitStore(kind, name) {
   const st = storesFor(kind).find((s) => name.startsWith(s.name + ' '));
   return st ? { store: st.name, name: name.slice(st.name.length + 1) } : { store: '', name };
 }
-// 名稱剛好是清單裡的：回傳可以直接記的一筆，熱量不用補。要選杯型甜度的不算
+// 認出名稱是清單裡的哪一樣：「青山 夏青那堤 M 半糖」「青山夏青那堤半糖」「夏青那堤」都認得。認不出來回傳 null
+// 回傳 { store, name, it, size, sweet }；名稱裡沒寫的杯型是空的、甜度是 null
+const TAIL = [['去冰'], ['少冰'], ['微冰'], ['正常冰'], ['中杯', 'M'], ['大杯', 'L'], ['M', 'M'], ['L', 'L'], ...SWEETNESS.map(([t, v]) => [t, null, v]), ['7分糖', null, 0.7], ['5分糖', null, 0.5], ['3分糖', null, 0.3]];
+function inStore(kind, store, name) {
+  const all = items(kind, store), key = [name, name + '（估）'].find((n) => all[n]);
+  return key ? { store, name: key, it: all[key] } : null;
+}
+function findItem(kind, text) {
+  const own = storesFor(kind).filter((s) => text.startsWith(s.name) && text.length > s.name.length).map((s) => inStore(kind, s.name, text.slice(s.name.length).trim())).find(Boolean);
+  if (own) return own;
+  const plain = inStore(kind, '', text); if (plain) return plain;
+  const hits = storesFor(kind).map((s) => inStore(kind, s.name, text)).filter(Boolean);
+  return hits.length === 1 ? hits[0] : null;   // 好幾家都有同名的：不知道是哪一家
+}
+export function resolve(kind, full) {
+  let text = full.trim(), size = '', sweet = null;
+  while (text) {
+    const hit = findItem(kind, text);
+    if (hit) return { ...hit, size: kind === 'drink' && hit.it.sizes.some((z) => z.label === size) ? size : '', sweet };
+    const t = TAIL.find(([w]) => text.endsWith(w) && text.length > w.length); if (!t) return null;
+    text = text.slice(0, -t[0].length).trim();
+    if (t[1]) size = t[1];
+    if (t[2] != null) sweet = t[2];
+  }
+  return null;
+}
+// 一杯的容量、糖、熱量：少掉的糖每公克扣 4 大卡
+export function cup(it, size, sweet) {
+  const z = it.sizes.find((x) => x.label === size) || it.sizes[it.sizes.length - 1];   // 沒指定就拿最大杯
+  const sugar = it.adjustable ? Math.round(z.sugar * sweet) : z.sugar;
+  return { ml: z.ml, sugar, kcal: Math.max(0, Math.round(z.kcal - (z.sugar - sugar) * 4)) };
+}
+const base = (r) => (r.store ? r.store + ' ' : '') + r.name;
+const fullName = (r) => base(r) + (r.size ? ' ' + r.size : '') + (r.it.adjustable && r.sweet != null ? ' ' + SWEETNESS.find((x) => x[1] === r.sweet)[0] : '');
+// 清單裡有、而且不用再問杯型甜度的：回傳可以直接記的一筆
 function lookup(full, kind) {
-  const { store, name } = splitStore(kind, full), it = items(kind, store)[name];
-  if (!it) return null;
-  if (kind === 'food') return { kind, rec: { name: full, qty: 1, kcal: it.kcal } };
-  if (it.sizes.length !== 1 || it.adjustable) return null;
-  const z = it.sizes[0];
-  return { kind, rec: { name: full, ml: z.ml, sugar: z.sugar, kcal: z.kcal, hydrate: false } };
+  const r = resolve(kind, full); if (!r) return null;
+  if (kind === 'food') return { kind, rec: { name: base(r), qty: 1, kcal: r.it.kcal } };
+  if ((r.it.sizes.length > 1 && !r.size) || (r.it.adjustable && r.sweet == null)) return null;
+  return { kind, rec: { name: fullName(r), ...cup(r.it, r.size, r.sweet), hydrate: false } };
 }
 
 // ---------------- 記帳選了吃喝的分類：自動多一筆 ----------------
@@ -154,27 +186,30 @@ function lookup(full, kind) {
 export const DRINK = '飲料', SKIP = '不記';
 export const LINK_OPTS = [...MEALS, DRINK, SKIP];
 export const mealNow = () => { const h = new Date().getHours(); return h < 10 ? '早餐' : h < 14 ? '午餐' : h < 17 ? '點心' : h < 21 ? '晚餐' : '宵夜'; };
-const inList = (kind, full) => { const x = splitStore(kind, full); return !!items(kind, x.store)[x.name]; };
 // 看名稱和分類猜是哪一餐、還是飲料；猜不出來就看現在幾點
 export function guessMeal(title, catName = '') {
   const n = title.trim(), named = MEALS.find((m) => n.includes(m));
   if (named) return named;
   if (/食材|買菜|菜市場/.test(n + catName)) return SKIP;   // 買回家煮的，不是這餐吃掉的
   if (n.includes('下午茶')) return '點心';
-  if (n && inList('food', n)) return mealNow();
-  if (n && (inList('drink', n) || /(茶|咖啡|拿鐵|美式|鮮奶|牛奶|可樂|果汁|豆漿|汽水|啤酒|氣泡水|飲料)( |$)/.test(n))) return DRINK;
+  if (n && resolve('food', n)) return mealNow();
+  if (STORES.some((s) => !s.foods && (n === s.name || n.startsWith(s.name + ' ')))) return DRINK;   // 只賣飲料的店
+  if (n && (resolve('drink', n) || /(茶|咖啡|拿鐵|美式|鮮奶|牛奶|可樂|果汁|豆漿|汽水|啤酒|氣泡水|飲料)( |$)/.test(n))) return DRINK;
   if (/飲料|咖啡|手搖/.test(catName)) return DRINK;
   return mealNow();
 }
 const linkOf = (id) => { if (!id) return null; const d = data(), a = d.foods.find((x) => x.txId === id); if (a) return { kind: 'food', rec: a }; const b = d.drinks.find((x) => x.txId === id); return b ? { kind: 'drink', rec: b } : null; };
 export const linkMeal = (id) => { const l = linkOf(id); return !l ? '' : l.kind === 'drink' ? DRINK : l.rec.meal; };
 const nameOf = (t, meal) => (t.title || '').trim() || (t.note || '').trim().split('\n')[0].slice(0, 40) || meal;
-const todoRec = (kind, name) => (kind === 'drink' ? { name, ml: 0, sugar: 0, kcal: 0, hydrate: false, todo: true } : { name, qty: 1, kcal: 0, todo: true });
-// 同一個名稱以前填過熱量就沿用最近一次的。只寫「午餐」或只寫店名的每次吃的不一樣，不沿用
-function usual(kind, name) {
+const known = (kind, name) => { const r = resolve(kind, name); return r ? (kind === 'food' ? base(r) : fullName(r)) : name; };   // 認得的就寫成「店家 品項」
+const todoRec = (kind, text, name = known(kind, text)) => (kind === 'drink' ? { name, ml: 0, sugar: 0, kcal: 0, hydrate: false, todo: true } : { name, qty: 1, kcal: 0, todo: true });
+// 同一個名稱以前填過熱量就沿用最近一次的；喝的沒寫杯型甜度，就用上次那杯的。只寫「午餐」或只寫店名的每次吃的不一樣，不沿用
+const VARIANT = /^( [ML])?( (全糖|少糖|半糖|微糖|無糖))?$/;
+function usual(kind, text) {
+  const name = known(kind, text);
   if (LINK_OPTS.includes(name) || STORES.some((s) => s.name === name)) return null;
-  const x = data()[listOf(kind)].filter((y) => y.name === name && !y.todo && (y.kcal || kind === 'drink')).sort((a, b) => (a.date === b.date ? (b.ts || 0) - (a.ts || 0) : a.date < b.date ? 1 : -1))[0];
-  return !x ? null : kind === 'food' ? { name, qty: x.qty, kcal: x.kcal } : { name, ml: x.ml, sugar: x.sugar, kcal: x.kcal, hydrate: x.hydrate };
+  const x = data()[listOf(kind)].filter((y) => (y.name === name || (kind === 'drink' && y.name.startsWith(name) && VARIANT.test(y.name.slice(name.length)))) && !y.todo && (y.kcal || kind === 'drink')).sort((a, b) => (a.date === b.date ? (b.ts || 0) - (a.ts || 0) : a.date < b.date ? 1 : -1))[0];
+  return !x ? null : kind === 'food' ? { name, qty: x.qty, kcal: x.kcal } : { name: x.name, ml: x.ml, sugar: x.sugar, kcal: x.kcal, hydrate: x.hydrate };
 }
 const autoRec = (kind, name) => { const hit = lookup(name, kind); return hit ? hit.rec : usual(kind, name) || todoRec(kind, name); };
 // 記帳那筆存檔前呼叫（不自己存檔，跟著那筆一起存）。old：改之前的那筆帳；meal：早餐…宵夜、飲料、不記，空的＝不是吃喝的分類
@@ -189,7 +224,7 @@ export function linkTx(t, meal, old) {
     d[listOf(kind)].push(rec); return { kcal: rec.kcal, todo: !!rec.todo, fresh: true };
   }
   // 改帳：日期、哪一餐跟著改。品名和熱量只有在名稱改了、而且飲食那邊沒有自己改過品名時才跟著換
-  let x = l.rec; const was = old ? nameOf(old, linkMeal(t.id)) : name, auto = lookup(was, l.kind), sameName = x.name === was;
+  let x = l.rec; const was = old ? nameOf(old, linkMeal(t.id)) : name, auto = lookup(was, l.kind), sameName = x.name === was || (x.name.startsWith(known(l.kind, was)) && VARIANT.test(x.name.slice(known(l.kind, was).length)));
   if (l.kind !== kind) {   // 吃的改成飲料，或反過來：品名和填過的熱量留著，容量要重填
     d[listOf(l.kind)] = d[listOf(l.kind)].filter((y) => y !== x);
     const n = sameName ? name : x.name, hit = lookup(n, kind);
@@ -198,7 +233,7 @@ export function linkTx(t, meal, old) {
   } else {
     x.date = t.date; if (kind === 'food') x.meal = meal;
     if (sameName && name !== was) {
-      const hit = lookup(name, kind), mine = !x.todo && !(auto && auto.rec.kcal === x.kcal);   // mine：熱量是自己填的
+      const hit = lookup(name, kind), mine = !x.todo && !(auto && auto.rec.kcal === x.kcal) && !(kind === 'drink' && resolve(kind, was));   // mine：熱量是自己填的
       if (hit) { delete x.todo; Object.assign(x, hit.rec); } else if (mine) x.name = name; else Object.assign(x, todoRec(kind, name));
     }
   }
