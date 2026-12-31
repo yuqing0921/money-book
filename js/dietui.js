@@ -1,10 +1,10 @@
 // 飲食分頁的畫面和操作。資料在 diet.js；按鈕用 data-dact、輸入框用 data-din，跟記帳的 data-act / data-in 分開
 import * as D from './diet.js';
 import { SWEETNESS } from './stores.js';
-import { esc, fmt, todayISO, addDays, fromISO, dayLabel, WEEK, icon } from './util.js';
+import { esc, fmt, todayISO, addDays, fromISO, md, dayLabel, WEEK, icon } from './util.js';
 
 let app = null;   // app.js 給的：{ toast, render, go, tabbar, editIcon }
-const ui = { tab: 'day', date: todayISO(), today: todayISO() };
+const ui = { tab: 'day', date: todayISO(), today: todayISO(), week: 0 };
 let f = null;     // 新增／修改中的那筆
 
 const PLUS = 'M12 5v14M5 12h14', X = 'M6 6l12 12M18 6L6 18', OK = 'M5 12.5l4.5 4.5L19 7.5', DOWN = 'M6 9l6 6 6-6', PREV = 'M15 6l-6 6 6 6', NEXT = 'M9 6l6 6-6 6', CAL = 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', TRASH = 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13';
@@ -77,14 +77,22 @@ function inboxBody() {
 
 function logBody() {
   const t = todayISO(), all = D.dates(), has = new Set(all);
-  const week = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6)).map((d) => ({ d, s: D.day(d), has: has.has(d) }));
-  const on = week.filter((w) => w.has);
-  const max = Math.max(1, ...week.map((w) => Math.max(w.s.kcal, w.s.kcalTarget)));
-  return `<section class="card" style="padding:14px 16px"><h2 style="font-size:14px">最近 7 天</h2>
+  // 一週從週一到週日，可以往前翻
+  const thisMon = addDays(t, -((fromISO(t).getDay() + 6) % 7)), mon = addDays(thisMon, 7 * ui.week), sun = addDays(mon, 6);
+  const week = Array.from({ length: 7 }, (_, i) => addDays(mon, i)).map((d) => ({ d, s: D.day(d), has: has.has(d) }));
+  const on = week.filter((w) => w.has), aim = week.some((w) => w.s.kcalTarget);
+  // 熱量和水分單位不同：都換成「目標的幾成」來畫，目標是同一條虛線。沒有熱量目標時，熱量跟這週最高的那天比
+  const topK = Math.max(1, ...week.map((w) => w.s.kcal));
+  const kr = (s) => s.kcal / (aim ? s.kcalTarget || topK : topK), wr = (s) => s.water / s.waterTarget;
+  const max = Math.min(1.6, Math.max(1.1, ...week.flatMap((w) => [kr(w.s), wr(w.s)])));
+  const h = (v) => (v > 0 ? Math.max(3, pct(v, max)) : 0);
+  return `<section class="card" style="padding:14px 16px"><div class="dt-weekhead"><h2>${ui.week === 0 ? '這週' : ui.week === -1 ? '上週' : '一週'} <span class="small muted">${md(mon)}–${md(sun)}</span></h2>
+        <button class="iconbtn ghost" data-dact="week" data-v="-1" aria-label="前一週">${icon(PREV, 18, 2)}</button><button class="iconbtn ghost" data-dact="week" data-v="1" aria-label="後一週" ${ui.week >= 0 ? 'disabled' : ''}>${icon(NEXT, 18, 2)}</button></div>
       <div class="as-month dt-kpi"><div><div class="stat-k">平均熱量</div><div class="stat-v">${fmt(on.length ? on.reduce((a, w) => a + w.s.kcal, 0) / on.length : 0)}</div></div><div><div class="stat-k">水分達標</div><div class="stat-v">${on.filter((w) => w.s.waterOk).length} / ${on.length} 天</div></div><div><div class="stat-k">糖超標</div><div class="stat-v">${on.filter((w) => w.s.sugarOver).length} 天</div></div></div>
-      <div class="dt-week">${week.map((w) => `<button data-dact="goto" data-v="${w.d}" aria-label="${longDate(w.d)}，${fmt(w.s.kcal)} kcal">
-        <span class="small muted">${w.has ? fmt(w.s.kcal) : ''}</span><span class="col"><i class="${w.s.kcalTarget && w.s.kcal > w.s.kcalTarget ? 'over' : ''}" style="height:${pct(w.s.kcal, max)}%"></i></span><span class="small ${w.d === t ? 'now' : 'muted'}">${WEEK[fromISO(w.d).getDay()]}</span></button>`).join('')}</div>
-      <p class="small muted">柱子是每天的熱量，點一下看那天。</p></section>
+      <div class="dt-week">${week.map((w) => `<button data-dact="goto" data-v="${w.d}" ${w.d > t && !w.has ? 'disabled' : ''} aria-label="${longDate(w.d)}，熱量 ${fmt(w.s.kcal)} kcal，水 ${fmt(w.s.water)} ml">
+        <span class="nums"><b>${w.has ? fmt(w.s.kcal) : ''}</b><b class="wa">${w.has ? fmt(w.s.water) : ''}</b></span>
+        <span class="col"><em style="bottom:${pct(1, max)}%"></em><i class="${w.s.kcalTarget && w.s.kcal > w.s.kcalTarget ? 'over' : ''}" style="height:${h(kr(w.s))}%"></i><i class="wa" style="height:${h(wr(w.s))}%"></i></span><span class="small ${w.d === t ? 'now' : 'muted'}">${WEEK[fromISO(w.d).getDay()]}</span></button>`).join('')}</div>
+      <p class="dt-legend small muted"><span><i></i>熱量 kcal</span>${aim ? '<span><i class="over"></i>熱量超標</span>' : ''}<span><i class="wa"></i>水分 ml</span><span><i class="aim"></i>${aim ? '目標' : '水分目標'}</span></p></section>
     <section><div class="section-head"><h2>每天的紀錄</h2><span class="small muted">${all.length} 天</span></div>${all.length ? `<div class="card">${all.slice(0, ui.more ? 9999 : 60).map((d) => {
       const s = D.day(d);
       return `<button class="list-item" data-dact="goto" data-v="${d}"><span class="grow"><div class="li-title">${longDate(d)}</div><div class="li-meta">水 ${fmt(s.water)} ml・糖 ${s.sugar} g${s.sugarOver ? '，超標' : ''}</div></span><span class="amt">${fmt(s.kcal)} <span class="small muted">kcal</span></span></button>`;
@@ -227,10 +235,11 @@ function save() {
 
 // ---------------- 事件 ----------------
 const ACT = {
-  tab(v) { ui.tab = v; window.scrollTo(0, 0); app.render(); },
+  tab(v) { ui.tab = v; ui.week = 0; window.scrollTo(0, 0); app.render(); },
   today() { ui.date = todayISO(); app.render(); },
   day(v) { ui.date = addDays(ui.date, Number(v)); app.render(); },
   goto(v) { ui.date = v; ui.tab = 'day'; window.scrollTo(0, 0); app.render(); },
+  week(v) { ui.week = Math.min(0, ui.week + Number(v)); app.render(); },
   more() { ui.more = true; app.render(); },
   add(v) { openForm(blank(v, ui.date)); },
   edit(v, el) { openEdit(el.dataset.kind, el.dataset.id); },

@@ -690,9 +690,26 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .dt-week button { border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; color: inherit; }
 .dt-week .small { min-height: 16px; font-size: 11px; }
 .dt-week .now { font-weight: 700; }
-.dt-week .col { height: 80px; width: 100%; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--line); }
-.dt-week .col i { display: block; width: 70%; max-width: 26px; background: var(--mark); border-radius: 4px 4px 0 0; }
+.dt-weekhead { display: flex; align-items: center; }
+.dt-weekhead h2 { flex: 1; font-size: 14px; }
+.dt-weekhead .iconbtn { margin: -8px -4px; }
+.dt-weekhead .iconbtn:last-child { margin-right: -12px; }
+.dt-weekhead .iconbtn:disabled { opacity: .3; }
+.dt-week button:disabled { cursor: default; }
+.dt-week .nums { display: flex; flex-direction: column; align-items: center; min-height: 30px; line-height: 15px; }
+.dt-week .nums b { font-size: 11px; font-weight: 600; min-height: 15px; }
+.dt-week .nums .wa { color: var(--blue); }
+.dt-week .col { position: relative; gap: 2px; height: 96px; width: 100%; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--line); }
+.dt-week .col i { display: block; width: 36%; max-width: 15px; background: var(--mark); border-radius: 4px 4px 0 0; }
 .dt-week .col i.over { background: var(--danger); }
+.dt-week .col i.wa { background: var(--blue); }
+.dt-week .col em { position: absolute; left: -3px; right: -3px; border-top: 1px dashed var(--muted); }
+.dt-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.dt-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.dt-legend i { width: 9px; height: 9px; border-radius: 3px; background: var(--mark); }
+.dt-legend i.over { background: var(--danger); }
+.dt-legend i.wa { background: var(--blue); }
+.dt-legend i.aim { width: 14px; height: 0; border-radius: 0; background: none; border-top: 1px dashed var(--muted); }
 .dt-spark { display: block; width: 100%; height: 60px; }
 .dt-form { display: flex; flex-direction: column; gap: 10px; }
 .dt-add { gap: 12px; padding-bottom: calc(24px + var(--safe-b)); }
