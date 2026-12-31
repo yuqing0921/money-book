@@ -13,6 +13,7 @@ const DROP = 'M12 3.5c3.4 4.2 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2.1-5.8 5.5-10
 const pct = (v, max) => (max > 0 ? Math.max(0, Math.min(100, Math.round(v / max * 100))) : 0);
 const r1 = (n) => Math.round(n * 10) / 10;
 const seg = (n, label, body) => `<div class="seg" style="grid-template-columns:repeat(${n},minmax(0,1fr))" role="group" aria-label="${label}">${body}</div>`;
+const cafText = (c) => (c.src === 'est' || c.src === 'range' ? '約 ' : '') + fmt(c.mg) + ' mg';
 const nowMeal = D.mealNow;
 const longDate = (d) => { const l = dayLabel(d); return l.head + ' ' + l.week; };
 
@@ -41,6 +42,7 @@ const row = (kind, x, d, meta, right) => `<div class="swipe"><div class="swipe-a
     <span class="grow"><div class="li-title">${esc(x.name)}${x.qty && x.qty !== 1 ? ' ×' + x.qty : ''}</div>${meta ? `<div class="li-meta">${esc(meta)}</div>` : ''}</span>
     ${x.todo ? '<span class="badge b-new">補熱量</span>' : `<span class="amt">${right}</span>`}</button></div>`;
 
+const cafMeta = (x) => { const c = D.cafOf(x); return c.mg ? '咖啡因 ' + cafText(c) : ''; };
 function dayBody() {
   const s = D.day(ui.date), left = s.kcalTarget - s.kcal, st = D.settings();
   const pill = (t, over) => `<span class="dt-pill ${over ? 'over' : ''}">${t}</span>`;
@@ -50,7 +52,7 @@ function dayBody() {
       <div class="card">${list.map((x) => row('food', x, BOWL, x.note, fmt(x.kcal) + ' <span class="small muted">kcal</span>')).join('')}</div></section>`;
   }).join('');
   const drinks = s.drinks.length ? `<section><div class="section-head"><h2>喝的</h2><span class="small muted">${fmt(s.drinks.reduce((a, x) => a + x.ml, 0))} ml</span></div>
-    <div class="card">${s.drinks.map((x) => row('drink', x, x.hydrate ? DROP : CUP, [x.todo ? '還沒填容量' : x.hydrate ? '算進水分' : '飲料', x.sugar ? '糖 ' + x.sugar + ' g' : '', x.kcal ? x.kcal + ' kcal' : ''].filter(Boolean).join('・'), fmt(x.ml) + ' <span class="small muted">ml</span>')).join('')}</div></section>` : '';
+    <div class="card">${s.drinks.map((x) => row('drink', x, x.hydrate ? DROP : CUP, [x.todo ? '還沒填容量' : x.hydrate ? '算進水分' : '', x.sugar ? '糖 ' + x.sugar + ' g' : '', x.kcal ? x.kcal + ' kcal' : '', cafMeta(x)].filter(Boolean).join('・'), fmt(x.ml) + ' <span class="small muted">ml</span>')).join('')}</div></section>` : '';
   return `<div class="hero compact">
       <div><div class="row" style="justify-content:space-between"><div class="label">吃進的熱量${s.todo ? `・還有 ${s.todo} 筆沒填` : ''}</div>${!s.kcalTarget ? '' : left >= 0 ? pill('還可以吃 ' + fmt(left)) : pill('超過 ' + fmt(-left), true)}</div>
         <div class="big">${fmt(s.kcal)} <span class="label">${s.kcalTarget ? '/ ' + fmt(s.kcalTarget) + ' kcal' : 'kcal'}</span></div></div>
@@ -58,6 +60,7 @@ function dayBody() {
       <div class="hero-grid">
         <div><div class="label">水分${s.waterOk ? '達標' : '，還差 ' + fmt(s.waterTarget - s.water)}</div><div class="v">${fmt(s.water)} <span class="label">/ ${fmt(s.waterTarget)} ml</span></div><div class="bar dt-thin"><i style="width:${pct(s.water, s.waterTarget)}%"></i></div></div>
         <div><div class="label">${s.sugarOver ? '糖超標 ' + r1(s.sugar - s.sugarLimit) + ' g' : '飲料 ' + s.cups + ' 杯'}</div><div class="v">糖 ${s.sugar} <span class="label">/ ${s.sugarLimit} g</span></div><div class="bar dt-thin ${s.sugarOver ? 'over' : ''}"><i style="width:${pct(s.sugar, s.sugarLimit)}%"></i></div></div>
+        ${s.caf ? `<div class="dt-caf"><div class="label">${s.cafOver ? '咖啡因超過 ' + fmt(s.caf - s.cafLimit) + ' mg' : '咖啡因'}</div><div class="v">${s.cafAbout ? '約 ' : ''}${fmt(s.caf)} <span class="label">/ ${fmt(s.cafLimit)} mg</span></div><div class="bar dt-thin ${s.cafOver ? 'over' : ''}"><i style="width:${pct(s.caf, s.cafLimit)}%"></i></div></div>` : ''}
       </div>
     </div>
     <div class="btn-row"><button class="btn" data-dact="add" data-v="food">${icon(PLUS, 18, 2.2)}&nbsp;吃的</button><button class="btn secondary" data-dact="add" data-v="drink">${icon(PLUS, 18, 2.2)}&nbsp;飲料</button></div>
@@ -87,7 +90,7 @@ function logBody() {
       <p class="dt-legend small muted"><span><i></i>熱量 kcal</span>${aim ? '<span><i class="over"></i>熱量超標</span>' : ''}<span><i class="wa"></i>水分 ml</span><span><i class="aim"></i>${aim ? '目標' : '水分目標'}</span></p></section>
     <section><div class="section-head"><h2>每天的紀錄</h2><span class="small muted">${all.length} 天</span></div>${all.length ? `<div class="card">${all.slice(0, ui.more ? 9999 : 60).map((d) => {
       const s = D.day(d);
-      return `<button class="list-item" data-dact="goto" data-v="${d}"><span class="grow"><div class="li-title">${longDate(d)}</div><div class="li-meta">水 ${fmt(s.water)} ml・糖 ${s.sugar} g${s.sugarOver ? '，超標' : ''}${s.todo ? `・${s.todo} 筆沒填熱量` : ''}</div></span><span class="amt">${fmt(s.kcal)} <span class="small muted">kcal</span></span></button>`;
+      return `<button class="list-item" data-dact="goto" data-v="${d}"><span class="grow"><div class="li-title">${longDate(d)}</div><div class="li-meta">水 ${fmt(s.water)} ml・糖 ${s.sugar} g${s.sugarOver ? '，超標' : ''}${s.caf ? `・咖啡因 ${s.cafAbout ? '約 ' : ''}${fmt(s.caf)} mg${s.cafOver ? '，超過' : ''}` : ''}${s.todo ? `・${s.todo} 筆沒填熱量` : ''}</div></span><span class="amt">${fmt(s.kcal)} <span class="small muted">kcal</span></span></button>`;
     }).join('')}</div>${all.length > 60 && !ui.more ? '<button class="btn secondary" data-dact="more" style="margin-top:8px">看更早的</button>' : ''}` : '<div class="empty">開始記錄後，這裡會列出每一天。</div>'}</section>`;
 }
 
@@ -113,12 +116,13 @@ function bodyBody() {
     <section><div class="section-head"><h2>每日目標</h2></div><form data-dform="goals" class="card dt-form" style="padding:14px 16px">
       ${inp('kcalTarget', '熱量 kcal（不填就用建議熱量）', st.kcalTarget)}
       <div class="btn-row">${inp('sugarLimit', '飲料糖上限 g', st.sugarLimit)}${inp('mlPerKg', '每公斤體重喝水 ml', st.mlPerKg)}</div>
+      ${inp('cafLimit', '咖啡因上限 mg（衛福部建議 300 以下）', st.cafLimit || 300)}
       ${inp('waterUnit', '喝水一次幾 ml', st.waterUnit)}
       <button class="btn secondary">儲存目標</button></form></section>`;
 }
 
 // ---------------- 新增／修改 ----------------
-function blank(kind, date) { return { kind, date, meal: nowMeal(), store: '', name: '', qty: 1, base: 0, item: null, size: '', sweet: 1, kcal: '', ml: '', sugar: '', hydrate: false, note: '', edit: null, todo: false, back: '#/diet' }; }
+function blank(kind, date) { return { kind, date, meal: nowMeal(), store: '', name: '', qty: 1, base: 0, item: null, size: '', sweet: 1, kcal: '', ml: '', sugar: '', caf: '', cafSelf: false, hydrate: false, note: '', edit: null, todo: false, back: '#/diet' }; }
 const sizeOf = (it, label) => it.sizes.find((z) => z.label === label) || it.sizes[it.sizes.length - 1];   // 沒指定就拿最大杯
 function openForm(next) { f = next; app.go('#/dietadd'); }
 // 修改：品名是「店家 品項 杯型 甜度」拼起來的，拆回去，畫面才會跟新增時選的一樣
@@ -129,7 +133,7 @@ function openEdit(kind, id) {
   if (x.todo && D.storesFor(kind).some((t) => t.name === x.name)) Object.assign(n, { store: x.name, name: '' });   // 記帳只寫了店名
   if (kind === 'food') Object.assign(n, { meal: x.meal, qty: x.qty, base: x.kcal / (x.qty || 1), item: all[s.name] || null });
   else {
-    Object.assign(n, { ml: x.ml, sugar: x.sugar || '', hydrate: x.hydrate });
+    Object.assign(n, { ml: x.ml, sugar: x.sugar || '', hydrate: x.hydrate, cafSelf: x.caf != null, caf: x.caf ?? '' });
     let rest = s.name; const sw = SWEETNESS.find(([t]) => rest.endsWith(' ' + t));
     if (all[rest]) n.item = all[rest];
     else {
@@ -139,6 +143,7 @@ function openEdit(kind, id) {
     }
     if (n.item) n.size = sizeOf(n.item, n.size).label;
   }
+  if (kind === 'drink') { const keep = f; f = n; fillCaf(); f = keep; }
   if (x.todo && n.item) { const k = n.kcal; f = n; pick(n.name); if (k) n.kcal = k; }   // 還沒填的：清單裡有這個品項就先帶入
   openForm(n);
 }
@@ -149,9 +154,25 @@ function pick(name) {
   f.name = name; f.item = D.items(f.kind, f.store)[name] || null;
   if (!f.item) return;
   if (f.kind === 'food') { f.base = f.item.kcal; f.kcal = Math.round(f.base * f.qty); return; }
-  f.size = sizeOf(f.item, f.size).label; fillDrink();
+  f.cafSelf = false; f.size = sizeOf(f.item, f.size).label; fillDrink();
 }
-function fillDrink() { Object.assign(f, D.cup(f.item, f.size, f.sweet), { hydrate: false }); }
+function fillDrink() {
+  const c = D.cup(f.item, f.size, f.sweet); if (c.caf != null && !f.cafSelf) f.cafSelf = true; else delete c.caf;   // 自己加的品項，記過咖啡因就帶出來
+  Object.assign(f, c, { hydrate: false }); fillCaf();
+}
+// 存起來的品名：「店家 品項 杯型 甜度」
+function fullName() {
+  const typed = f.name.trim(), it = f.kind === 'drink' && f.item && D.items(f.kind, f.store)[typed] ? f.item : null;
+  const tag = it ? (it.sizes.length > 1 ? ' ' + f.size : '') + (it.adjustable ? ' ' + SWEETNESS.find((x) => x[1] === f.sweet)[0] : '') : '';
+  return (f.store && typed ? f.store + ' ' : '') + typed + tag;
+}
+// 咖啡因：沒自己填就照品名和容量算
+const cafNow = () => D.cafOf({ name: fullName(), ml: Number(f.ml) || 0, hydrate: f.hydrate, caf: f.cafSelf ? Number(f.caf) || 0 : null });
+function fillCaf() { if (f.kind !== 'drink' || f.cafSelf) return; const c = cafNow(); f.caf = c.src === 'unknown' ? '' : c.mg; }
+const cafHint = () => {
+  const c = cafNow(); if (!f.name.trim() && c.src !== 'self') return '';
+  return { self: '咖啡因是自己填的。清空就改回自動算', pub: '咖啡因是店家公布的每杯最高值', range: `咖啡因店家只標 ${c.range}，這是估的`, est: '咖啡因是用同類飲料估的，跟實際會有落差', none: '', unknown: f.ml ? '看不出有沒有咖啡因，知道的話可以自己填' : '' }[c.src];
+};
 const variants = () => {
   const it = f.item; if (f.kind === 'food' || !it) return '';
   const pills = (act, list, cur) => `<div class="pills dt-5">${list.map(([v, t]) => `<button type="button" class="pill" role="radio" aria-checked="${String(cur) === String(v)}" data-dact="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
@@ -198,7 +219,7 @@ export function viewAdd() {
     <div class="dt-var">${variants()}</div>
     ${food ? `<div class="btn-row"><div><label for="dt-qty" class="form-label">份數</label><div class="dt-step"><button data-dact="qty" data-v="-1" aria-label="少一份">−</button><label><input id="dt-qty" data-din="qty" type="number" inputmode="decimal" step="any" value="${f.qty}"></label><button data-dact="qty" data-v="1" aria-label="多一份">＋</button></div></div>${inp('kcal', '熱量 kcal', 'placeholder="不知道可以不填"')}</div>
       ${inp('note', '備註（可不填）', 'maxlength="100"').replace('inputmode="decimal"', '')}`
-    : `<div class="btn-row">${inp('ml', '容量 ml')}${inp('sugar', '糖 g')}</div>${inp('kcal', '熱量 kcal')}
+    : `<div class="btn-row">${inp('ml', '容量 ml')}${inp('sugar', '糖 g')}</div><div><div class="btn-row">${inp('kcal', '熱量 kcal')}${inp('caf', '咖啡因 mg')}</div><p class="small muted dt-caf-hint">${cafHint()}</p></div>
       <button class="switch" role="switch" aria-checked="${f.hydrate}" data-dact="hydrate"><span class="grow"><b style="font-size:14px;font-weight:500">算進水分</b><div class="small muted">白開水才開，其他都算飲料</div></span><span class="knob"></span></button>`}
     <button class="btn" data-dact="save">儲存</button>
   </main>`;
@@ -206,21 +227,21 @@ export function viewAdd() {
 function showList(html) { const b = document.querySelector('.dt-list'); if (b) { b.innerHTML = html; b.hidden = !html; b.scrollTop = 0; } }
 // 只更新算出來的格子，不重畫整頁（重畫鍵盤會收起來）
 function patchForm(except) {
-  ['kcal', 'ml', 'sugar', 'qty'].forEach((k) => { const el = document.getElementById('dt-' + k); if (el && k !== except) el.value = f[k] ?? ''; });
+  fillCaf();
+  ['kcal', 'ml', 'sugar', 'caf', 'qty'].forEach((k) => { const el = document.getElementById('dt-' + k); if (el && k !== except) el.value = f[k] ?? ''; });
   const v = document.querySelector('.dt-var'); if (v) v.innerHTML = variants();
+  const ch = document.querySelector('.dt-caf-hint'); if (ch) ch.textContent = cafHint();
   const h = document.querySelector('[data-dact="hydrate"]'); if (h) h.setAttribute('aria-checked', f.hydrate);
 }
 function save() {
   const typed = f.name.trim(), food = f.kind === 'food';
   if (food && !typed) return app.toast('請填吃了什麼');
-  const it = f.item && D.items(f.kind, f.store)[typed] ? f.item : null;
-  const tag = it && !food ? (it.sizes.length > 1 ? ' ' + f.size : '') + (it.adjustable ? ' ' + SWEETNESS.find((x) => x[1] === f.sweet)[0] : '') : '';
-  const name = (f.store && typed ? f.store + ' ' : '') + typed + tag;
+  const name = fullName(), caf = f.cafSelf ? f.caf : '';
   try {
     // 選了店家、打的是清單裡沒有的：記下來，下次這家店的清單就有
     const fresh = f.store && typed && !D.items(f.kind, f.store)[typed];
-    D.put(f.kind, { ...f, name }, { edit: f.edit });
-    if (fresh) { D.rememberItem({ store: f.store, kind: f.kind, name: typed, kcal: food ? Math.round(Number(f.kcal) / (Number(f.qty) || 1)) || 0 : Math.round(Number(f.kcal)) || 0, ...(food ? {} : { ml: Number(f.ml) || 0, sugar: Number(f.sugar) || 0 }) }); D.commit(); }
+    D.put(f.kind, { ...f, name, caf }, { edit: f.edit });
+    if (fresh) { D.rememberItem({ store: f.store, kind: f.kind, name: typed, kcal: food ? Math.round(Number(f.kcal) / (Number(f.qty) || 1)) || 0 : Math.round(Number(f.kcal)) || 0, ...(food ? {} : { ml: Number(f.ml) || 0, sugar: Number(f.sugar) || 0, ...(f.cafSelf ? { caf: Math.round(Number(f.caf)) || 0 } : {}) }) }); D.commit(); }
   } catch (e) { return app.toast(e.message); }
   app.toast(f.edit ? '已更新' : '已記下');
   ui.date = f.date; ui.tab = 'day';
@@ -247,7 +268,7 @@ const ACT = {
   close() { close(); },
   save() { save(); },
   'del-form'() { if (!confirm('確定要刪除這筆飲食？')) return; D.remove(f.edit.kind, f.edit.id); app.toast('已刪除'); close(); },
-  kind(v) { if (f.kind === v) return; Object.assign(f, { kind: v, item: null, base: 0, qty: 1, size: '', sweet: 1 }); if (!D.storesFor(v).some((s) => s.name === f.store)) f.store = ''; pick(f.name); app.render(); },
+  kind(v) { if (f.kind === v) return; Object.assign(f, { kind: v, item: null, base: 0, qty: 1, size: '', sweet: 1 }); if (!D.storesFor(v).some((s) => s.name === f.store)) f.store = ''; pick(f.name); fillCaf(); app.render(); },
   fday(v) { f.date = addDays(f.date, Number(v)); app.render(); },
   meal(v) { f.meal = v; app.render(); },
   list() { const b = document.querySelector('.dt-list'); showList(b.hidden ? options('') : ''); },
@@ -256,7 +277,7 @@ const ACT = {
     if (store !== f.store || kind !== f.kind) { setStore(store, kind); pick(v); app.render(); return; }
     pick(v); showList(''); document.getElementById('dt-name').value = v; patchForm();
   },
-  size(v) { f.size = v; fillDrink(); patchForm(); },
+  size(v) { f.size = v; f.cafSelf = false; fillDrink(); patchForm(); },
   sweet(v) { f.sweet = Number(v); fillDrink(); patchForm(); },
   hydrate() { f.hydrate = !f.hydrate; patchForm(); },
   // 一次 1 份；1 份再減是半份。要其他數字直接在中間輸入
@@ -273,13 +294,15 @@ export function init(deps) {
     const k = ev.target.dataset && ev.target.dataset.din, v = ev.target.value;
     if (!k || !f || ['day', 'date', 'store'].includes(k)) return;
     f[k] = v;
+    if (k === 'caf') f.cafSelf = v.trim() !== '';
     if (k === 'name') {
       const q = v.trim(); showList(q ? options(q) : '');
       if (D.items(f.kind, f.store)[q]) { pick(q); f.name = v; patchForm(); }
       else if (f.item) { f.item = null; f.base = 0; patchForm(); }
-      if (f.kind === 'drink') { const w = !f.store && (q === '水' || q === '白開水'); if (f.hydrate !== w) { f.hydrate = w; patchForm(); } }
+      if (f.kind === 'drink') { const w = !f.store && (q === '水' || q === '白開水'); f.hydrate = w; patchForm(); }
     } else if (k === 'qty') { if (f.base) { f.kcal = Math.round(f.base * (Number(v) || 0)); patchForm('qty'); } }
     else if (k === 'kcal' && f.kind === 'food') f.base = (Number(v) || 0) / (Number(f.qty) || 1);
+    else if (k === 'ml' || k === 'caf') patchForm(k);
     else if (k === 'sugar' && Number(v) > 0 && f.hydrate) { f.hydrate = false; patchForm('sugar'); }
   });
   document.addEventListener('focusin', (ev) => { if (ev.target.id === 'dt-name' && f && f.store && !f.name) showList(options('')); });
@@ -288,7 +311,7 @@ export function init(deps) {
     const k = ev.target.dataset && ev.target.dataset.din, v = ev.target.value;
     if (k === 'day' && v) { ui.date = v; app.render(); }
     else if (k === 'date' && v && f) { f.date = v; app.render(); }
-    else if (k === 'store' && f) { setStore(v); pick(f.name); app.render(); }
+    else if (k === 'store' && f) { setStore(v); pick(f.name); fillCaf(); app.render(); }
   });
   document.addEventListener('submit', (ev) => {
     const kind = ev.target.dataset.dform; if (!kind) return;

@@ -674,6 +674,11 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
 .hero .big .label, .hero .v .label { font-weight: 500; letter-spacing: 0; }
 .hero .bar.dt-thin { height: 5px; margin-top: 7px; }
 .hero .bar.dt-thin > i { height: 5px; }
+.hero .hero-grid .dt-caf { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
+.hero .hero-grid .dt-caf .v .label { display: inline; }
+.hero .hero-grid .dt-caf .bar { width: 100%; }
+.dt-caf-hint { margin-top: 6px; }
+.dt-caf-hint:empty { display: none; }
 .dt-water { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
 .dt-step { flex: 1; min-width: 0; display: flex; align-items: center; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .dt-step button { width: 44px; height: 42px; border: 0; background: transparent; font-size: 20px; flex-shrink: 0; padding: 0; }
