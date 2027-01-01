@@ -1,11 +1,12 @@
 // 離線快取：改了檔案後把版本號加 1，使用者下次開啟就會拿到新版
-const VERSION = 'moneybook-v168';
+const VERSION = 'moneybook-v169';
 const FILES = [
   './', './index.html', './css/app.css', './css/skins.css',
   './js/app.js', './js/store.js', './js/util.js', './js/importer.js', './js/gsync.js', './js/notify.js', './js/config.js', './js/version.js', './js/diet.js', './js/dietui.js', './js/foods.js', './js/caffeine.js', './js/stores.js', './js/billing.js', './js/pdfbill.js', './js/season.js', './js/cats.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
   './img/pets/orange.webp', './img/pets/white.webp', './img/pets/calico.webp', './img/pets/ragdoll.webp', './img/pets/maine.webp', './img/pets/forest.webp', './img/pets/shiba.webp', './img/pets/corgi.webp', './img/pets/westie.webp', './img/pets/samoyed.webp', './img/pets/husky.webp', './img/pets/fox.webp', './img/pets/snow.webp', './img/pets/barbet.webp', './img/pets/magpie.webp', './img/pets/heron.webp', './img/pets/sibia.webp', './img/pets/tit.webp', './img/pets/barbet-fly.webp', './img/pets/magpie-fly.webp', './img/pets/heron-fly.webp', './img/pets/sibia-fly.webp', './img/pets/tit-fly.webp', './img/pets/orange-jump.webp', './img/pets/white-jump.webp', './img/pets/calico-jump.webp', './img/pets/ragdoll-jump.webp', './img/pets/maine-jump.webp', './img/pets/forest-jump.webp', './img/pets/orange-play.webp', './img/pets/white-play.webp', './img/pets/calico-play.webp', './img/pets/ragdoll-play.webp', './img/pets/maine-play.webp', './img/pets/forest-play.webp', './img/pets/shiba-play.webp', './img/pets/corgi-play.webp', './img/pets/westie-play.webp', './img/pets/samoyed-play.webp', './img/pets/husky-play.webp', './img/pets/fox-play.webp', './img/pets/snow-play.webp', './img/pets/brawl.webp', './img/pets/wolf.webp', './img/pets/wolf-play.webp', './img/pets/ball.webp', './img/pets/yarn.webp', './img/pets/rope.webp', './img/pets/say.webp', './img/pets/night.webp', './img/pets/night-fly.webp', './img/pets/cormorant.webp', './img/pets/cormorant-fly.webp',
-  './fonts/techo.woff2', './fonts/cute.woff2'
+  './fonts/techo.woff2', './fonts/cute.woff2', './fonts/quilt.woff2', './fonts/memo.woff2', './fonts/stamp.woff2', './fonts/crayon.woff2',
+  './img/skins/crayon-line.webp', './img/skins/crayon-line-d.webp', './img/skins/crayon-fill.webp', './img/skins/crayon-dot.webp'
 ];
 
 // 裝新版：整套檔案一次抓齊放進新的快取（cache: 'reload' = 不吃瀏覽器的舊暫存），全部成功才算數

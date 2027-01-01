@@ -614,7 +614,11 @@ function saveForm(again = false) {
 const SKINS = {
   warm: { name: '暖黃', bg: ['#F3E9D2', '#151210'] },
   techo: { name: '手帳', bg: ['#FAEBC0', '#1C1811'] },
-  cute: { name: '可愛', bg: ['#FFEFF3', '#20181D'] }
+  cute: { name: '可愛', bg: ['#FFEFF3', '#20181D'] },
+  quilt: { name: '拼布', bg: ['#E6EFEF', '#1A2230'] },
+  memo: { name: '便利貼', bg: ['#E9F2DE', '#1A2119'] },
+  stamp: { name: '郵票', bg: ['#E6D1AA', '#211913'] },
+  crayon: { name: '蠟筆', bg: ['#FFE6D2', '#1B1A20'] }
 };
 // 每個主題色四個值：主色、較深、很淺的底、深色底上用的亮色
 const THEMES = {

@@ -1,4 +1,4 @@
-這個資料夾的字體都是 SIL Open Font License 1.1 授權。只保留英數字和常用符號，並改了檔名。
+這個資料夾的字體除了 stamp.woff2 以外都是 SIL Open Font License 1.1 授權（stamp.woff2 是 Apache License 2.0，全文在 LICENSE-stamp.txt）。只保留英數字和常用符號，並改了檔名。
 These fonts are subsets (modified versions) of the following fonts, licensed under the SIL Open Font License 1.1.
 
 techo.woff2 — patrick-hand
@@ -6,6 +6,18 @@ Copyright (c) 2010-2012 Patrick Wagesreiter (mail@patrickwagesreiter.at)
 
 cute.woff2 — fredoka
 Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
+
+quilt.woff2 — mali
+Copyright 2018 The Mali Project Authors (https://github.com/cadsondemak/Mali)
+
+memo.woff2 — kalam
+Copyright (c) 2014, Indian Type Foundry (info@indiantypefoundry.com)
+
+crayon.woff2 — gaegu
+Copyright 2018 The Gaegu Project Authors
+
+stamp.woff2 — special-elite（Apache License 2.0，不是 OFL；縮成只剩英數字和符號）
+Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved.
 
 ------------------------------------------------------------
 

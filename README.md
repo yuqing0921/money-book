@@ -136,7 +136,7 @@ index.html            入口
 css/app.css           樣式
 js/cats.js            在下面選單上走來走去的動物，貓會跳到卡片上，鳥會在畫面上飛（每次打開隨機兩隻），用手點會撒嬌、玩耍
 js/season.js          節日和季節動畫（下雪、鞭炮、櫻花、楓葉）和日期範圍
-css/skins.css         外觀風格（手帳、可愛）；暖黃不受影響
+css/skins.css         外觀風格（手帳、可愛、拼布、便利貼、郵票、蠟筆）；暖黃不受影響
 img/pets/             散步動物的圖，一種一張（走路八格、坐著、睡覺）；鳥多一張 -fly（拍翅膀八格），貓多一張 -jump（跳三格）
 fonts/                風格用的英數字字體（授權見 fonts/LICENSE.txt）
 js/app.js             畫面與操作

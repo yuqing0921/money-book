@@ -1,4 +1,4 @@
-/* 外觀風格：手帳、可愛。
+/* 外觀風格：手帳、可愛、拼布、便利貼、郵票、蠟筆。
    「暖黃」是原本的樣子，不會有 data-skin，所以這個檔案除了最下面的選擇器小圖以外都不影響它。
    結構：1 字體　2 每種風格的顏色和尺寸（淺、深）　3 所有風格共用的規則　4 每種風格自己的造型　5 設定頁的風格選擇 */
 /* ---------- 1 字體（只有英數字，中文用手機內建字體；授權見 fonts/LICENSE.txt） ---------- */
@@ -15,6 +15,10 @@
   font-weight: 100 900;
   font-display: swap;
 }
+@font-face { font-family: "mb-quilt"; src: url(../fonts/quilt.woff2) format("woff2"); font-display: swap; size-adjust: 97%; }
+@font-face { font-family: "mb-memo"; src: url(../fonts/memo.woff2) format("woff2"); font-display: swap; size-adjust: 108%; ascent-override: 98%; descent-override: 34%; line-gap-override: 0%; }
+@font-face { font-family: "mb-stamp"; src: url(../fonts/stamp.woff2) format("woff2"); font-display: swap; size-adjust: 97%; ascent-override: 100%; descent-override: 27%; line-gap-override: 0%; }
+@font-face { font-family: "mb-crayon"; src: url(../fonts/crayon.woff2) format("woff2"); font-display: swap; size-adjust: 114%; }
 /* 花紋和圖案（SVG）：愛心、貓耳朵、腳印 */
 :root {
   --img-heart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21.5C4 16 1 12.2 1 8a6 6 0 0 1 11-3.3A6 6 0 0 1 23 8c0 4.200-3 8-11 13.500z'/%3E%3C/svg%3E");
@@ -141,6 +145,98 @@
   --panel-acc: var(--a-tint);
 }
 
+/* 拼布：格子布、縫線、鈕扣 */
+:root[data-skin=quilt] {
+  --bg: #DCE8EA; --card: #FFFCF4; --ink: #2F3B45; --muted: #4F5D67; --line: #C3D2D6; --line-soft: #DFE7E6; --chip: #EDF2EF; --seg: #C9DADD; --seg-on: #FFFCF4; --key: #FFFCF4;
+  --hero: #33424D; --hero-2: #4A5A66; --dash: #93AAB1; --knob: #A9BEC4; --disabled: #93A4AA;
+  --ging: rgba(120, 165, 178, .17);
+  --page: repeating-linear-gradient(90deg, var(--ging) 0 12px, transparent 12px 24px), repeating-linear-gradient(var(--ging) 0 12px, transparent 12px 24px), #E6EFEF;
+  --panel: #FFFCF4; --panel-ink: #2F3B45; --panel-sub: #56646E; --panel-cell: color-mix(in srgb, var(--a-tint) 24%, #FFFCF4); --panel-line: #CFDCDD; --panel-acc: var(--accent-text);
+  --stitch: color-mix(in srgb, var(--a) 45%, #B9C9CC);
+  --t1: #FBDDD6; --t2: #FCEBC2; --t3: #D5EBDD; --t4: #DCE0F5;
+  --font: 'mb-quilt', 'Hiragino Maru Gothic ProN', 'Yuanti TC', -apple-system, 'PingFang TC', sans-serif;
+  --r-card: 16px; --r-ctl: 14px; --r-in: 10px; --r-sheet: 24px;
+}
+:root[data-skin=quilt][data-theme=dark] {
+  --bg: #1A2230; --card: #263143; --ink: #EEF2F4; --muted: #A9B6C4; --line: #42506A; --line-soft: #354258; --chip: #314055; --seg: #202B3C; --seg-on: #46587A; --key: #314055;
+  --hero: #314055; --hero-2: #40516A; --dash: #6A7C99; --knob: #5A6C8A; --disabled: #55647C;
+  --accent-soft: color-mix(in srgb, var(--a) 34%, #263143);
+  --ging: rgba(140, 170, 220, .055);
+  --page: repeating-linear-gradient(90deg, var(--ging) 0 12px, transparent 12px 24px), repeating-linear-gradient(var(--ging) 0 12px, transparent 12px 24px), #1A2230;
+  --panel: #263143; --panel-ink: #EEF2F4; --panel-sub: #A9B6C4; --panel-cell: color-mix(in srgb, var(--a) 26%, #263143); --panel-line: #42506A;
+  --stitch: color-mix(in srgb, var(--a-tint) 45%, #6A7C99);
+  --t1: #5A3A3D; --t2: #54482C; --t3: #2C4F45; --t4: #3F4470;
+}
+
+/* 便利貼：方格紙、便條、圖釘、螢光筆 */
+:root[data-skin=memo] {
+  --bg: #E5EFD9; --card: #FFFFFB; --ink: #333A2C; --muted: #5C6650; --line: #CBD8B8; --line-soft: #E3EAD7; --chip: #F0F5E6; --seg: #D2E0BE; --seg-on: #FFFFFB; --key: #FFFFFB;
+  --hero: #3A4231; --hero-2: #515B45; --dash: #9DB082; --knob: #B3C39A; --disabled: #96A383;
+  --grid: #D3E1C1;
+  --page: linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 18px 18px, linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 18px 18px, #E9F2DE;
+  --panel: #FFEE9C; --panel-ink: #40371A; --panel-sub: #665A2E; --panel-cell: rgba(255, 255, 255, .55); --panel-line: rgba(120, 95, 10, .2); --panel-acc: var(--accent-text);
+  --fold: #E3C95C;
+  --t1: #FFD9DE; --t2: #FFEDA3; --t3: #CDEBF5; --t4: #D9F0C4;
+  --lift: 0 1px 2px rgba(60, 80, 30, .16), 0 5px 9px -4px rgba(60, 80, 30, .22);
+  --font: 'mb-memo', 'Hiragino Maru Gothic ProN', 'Yuanti TC', -apple-system, 'PingFang TC', sans-serif;
+  --r-card: 4px; --r-ctl: 8px; --r-in: 5px; --r-sheet: 12px;
+}
+:root[data-skin=memo][data-theme=dark] {
+  --bg: #1A2119; --card: #283126; --ink: #F0F4E8; --muted: #AFBAA2; --line: #465240; --line-soft: #384334; --chip: #354031; --seg: #212A1F; --seg-on: #4D5C46; --key: #354031;
+  --hero: #354031; --hero-2: #46533F; --dash: #6F8064; --knob: #5E6E54; --disabled: #56634E;
+  --accent-soft: color-mix(in srgb, var(--a) 34%, #283126);
+  --grid: #242E22;
+  --page: linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 18px 18px, linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 18px 18px, #1A2119;
+  --panel: #51461D; --panel-ink: #FFF6D6; --panel-sub: #DDCF9C; --panel-cell: rgba(0, 0, 0, .2); --panel-line: rgba(0, 0, 0, .3); --panel-acc: var(--a-tint);
+  --fold: #78692F;
+  --t1: #633C45; --t2: #5B4E22; --t3: #2B4F5C; --t4: #3D5630;
+  --lift: 0 2px 6px rgba(0, 0, 0, .35);
+}
+
+/* 郵票：牛皮紙、郵票齒孔、航空信封的紅藍邊、郵戳 */
+:root[data-skin=stamp] {
+  --bg: #E6D1AA; --card: #FFFAEC; --ink: #3A2C1F; --muted: #5B4933; --line: #D9C296; --line-soft: #EBDDBF; --chip: #F6EACF; --seg: #D5BC8D; --seg-on: #FFFAEC; --key: #FFFAEC;
+  --hero: #3F3023; --hero-2: #594534; --dash: #AE8F5C; --knob: #BFA371; --disabled: #A18A62;
+  --page: repeating-linear-gradient(91deg, rgba(120, 82, 30, .05) 0 1px, transparent 1px 5px), repeating-linear-gradient(2deg, rgba(255, 245, 220, .16) 0 2px, transparent 2px 7px), #E6D1AA;
+  --panel: #FFFAEC; --panel-ink: #3A2C1F; --panel-sub: #66533D; --panel-cell: #F6EACF; --panel-line: #DCC79D; --panel-acc: var(--accent-text);
+  --air-r: #CC5A4E; --air-b: #4C78A8;
+  --t1: #F6D5C4; --t2: #F5E2AE; --t3: #D3E3CF; --t4: #CFDFEA;
+  --font: 'mb-stamp', 'Hiragino Maru Gothic ProN', 'Yuanti TC', -apple-system, 'PingFang TC', sans-serif;
+  --r-card: 5px; --r-ctl: 6px; --r-in: 4px; --r-sheet: 10px;
+}
+:root[data-skin=stamp][data-theme=dark] {
+  --bg: #211913; --card: #31271E; --ink: #F6EBDA; --muted: #BFAC92; --line: #56452F; --line-soft: #453726; --chip: #3E3226; --seg: #2A2019; --seg-on: #5F4C37; --key: #3E3226;
+  --hero: #3E3226; --hero-2: #524233; --dash: #7D6748; --knob: #6E5A40; --disabled: #655540;
+  --accent-soft: color-mix(in srgb, var(--a) 34%, #31271E);
+  --page: repeating-linear-gradient(91deg, rgba(255, 220, 170, .022) 0 1px, transparent 1px 5px), #211913;
+  --panel: #31271E; --panel-ink: #F6EBDA; --panel-sub: #BFAC92; --panel-cell: #3E3226; --panel-line: #56452F;
+  --air-r: #A84B42; --air-b: #426C99;
+  --t1: #5C3B30; --t2: #57472A; --t3: #38503C; --t4: #324B60;
+}
+
+/* 蠟筆：圖畫紙、蠟筆框線、塗滿的色塊（img/skins 的三種筆觸） */
+:root[data-skin=crayon] {
+  --bg: #FFE6D2; --card: #FFFBF3; --ink: #4A3428; --muted: #735544; --line: #E9C7AB; --line-soft: #F5E0CF; --chip: #FFF0E2; --seg: #F8D2B5; --seg-on: #FFFBF3; --key: #FFFBF3;
+  --hero: #523A2D; --hero-2: #6C5040; --dash: #C79C7D; --knob: #DCB597; --disabled: #BC9C86;
+  --page: radial-gradient(circle at 30% 20%, rgba(190, 110, 60, .1) 1px, transparent 1.5px) 0 0 / 11px 13px, radial-gradient(circle, rgba(255, 255, 255, .55) 1px, transparent 1.6px) 3px 5px / 7px 9px, #FFE6D2;
+  --panel: #FFFBF3; --panel-ink: #43301F; --panel-sub: #6B4E3D; --panel-cell: rgba(255, 251, 243, .78); --panel-line: rgba(120, 80, 50, .22); --panel-acc: var(--a-dark);
+  --scrib: color-mix(in srgb, var(--a-tint) 62%, #FFFBF3);
+  --frame: url(../img/skins/crayon-line.webp);
+  --t1: #FFC9B8; --t2: #FFE08F; --t3: #BDE6C3; --t4: #BFDDF7;
+  --font: 'mb-crayon', 'Hiragino Maru Gothic ProN', 'Yuanti TC', -apple-system, 'PingFang TC', sans-serif;
+  --r-card: 16px; --r-ctl: 15px 12px 16px 11px / 12px 16px 11px 15px; --r-in: 10px; --r-sheet: 22px;
+}
+:root[data-skin=crayon][data-theme=dark] {
+  --bg: #1B1A20; --card: #28262E; --ink: #FAF1E6; --muted: #BDB1AC; --line: #4C4752; --line-soft: #3B3741; --chip: #37343E; --seg: #222027; --seg-on: #55505E; --key: #37343E;
+  --hero: #37343E; --hero-2: #494552; --dash: #77707F; --knob: #665F6E; --disabled: #5C5664;
+  --accent-soft: color-mix(in srgb, var(--a) 34%, #28262E);
+  --page: radial-gradient(circle, rgba(255, 255, 255, .035) 1px, transparent 1.6px) 3px 5px / 7px 9px, #1B1A20;
+  --panel: #28262E; --panel-ink: #FFF8EE; --panel-sub: #DCD2CC; --panel-cell: rgba(20, 18, 24, .42); --panel-line: rgba(0, 0, 0, .35); --panel-acc: var(--a-tint);
+  --scrib: color-mix(in srgb, var(--a) 52%, #28262E);
+  --frame: url(../img/skins/crayon-line-d.webp);
+  --t1: #6C382E; --t2: #665423; --t3: #2A5039; --t4: #2C4C69;
+}
+
 /* ---------- 3 共用 ---------- */
 :root[data-skin] {
   background: var(--page);
@@ -254,7 +350,7 @@
 }
 
 /* 底色變深一點，紅綠字和主題色的字也跟著深一點才清楚 */
-:root[data-skin=techo][data-theme=light] {
+:root:is([data-skin=techo], [data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon])[data-theme=light] {
   --accent-text: color-mix(in srgb, var(--a) 78%, #000) !important;
   --up: #B21F1F;
   --danger: #A82015;
@@ -538,7 +634,159 @@
   background: #403860;
 }
 
-/* ---------- 4-3 動物散步：在下面的選單上走來走去，貓會跳到卡片上，鳥會在畫面上飛（三種風格都有；誰來、走去哪由 js/cats.js 決定） ---------- */
+/* ---------- 4-3 拼布、便利貼、郵票、蠟筆共用：線條、圖示底色 ---------- */
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) :is(.field, .chipbtn, .iconbtn, .datebar, .cat, .pill, .switch, .key, .dt-step) { border: 1.5px solid var(--line); }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) .iconbtn.ghost { border-color: transparent; }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) :is(.key.done, .key.eq, .iconbtn.save-top) { border-color: color-mix(in srgb, var(--accent) 70%, #000); }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) :is(.cat, .pill)[aria-checked=true] { border-color: var(--accent); }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) .amt-card .chipbtn { border: 0; }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) .dt-step { border-radius: var(--r-ctl); }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) .section-head { align-items: center; }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) .section-head:has(.day-totals) { align-items: flex-start; }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) .section-head h2 { position: relative; isolation: isolate; }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) .section-head h2::before { content: ""; position: absolute; z-index: -1; }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) :is(.hero, .card.homecal)::before { content: ""; position: absolute; pointer-events: none; }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) :is(.hero, .homecal) > * { position: relative; }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) .tile { background-color: var(--t1); }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) :is(.swipe, .sort-row, .card > .list-item):nth-child(4n+2) .tile { background-color: var(--t2); }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) :is(.swipe, .sort-row, .card > .list-item):nth-child(4n+3) .tile { background-color: var(--t3); }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) :is(.swipe, .sort-row, .card > .list-item):nth-child(4n) .tile { background-color: var(--t4); }
+:root:is([data-skin=quilt], [data-skin=memo], [data-skin=stamp], [data-skin=crayon]) .hero-pages { padding: 12px 5px 7px; margin: -4px -5px -7px; gap: 22px; scroll-padding: 0 5px; }
+
+/* ---------- 4-4 拼布 ---------- */
+/* 縫線在布邊裡面一點：虛線是框線，外面那圈是同一塊布 */
+:root[data-skin=quilt] :is(.card, .donut-card, .bar-card, .flow, .hero, .card.homecal, .amt-card) { border: 1.5px dashed var(--stitch); box-shadow: 0 0 0 4px var(--card), 0 4px 0 4px rgba(70, 105, 118, .17); }
+:root[data-skin=quilt][data-theme=dark] :is(.card, .donut-card, .bar-card, .flow, .hero, .card.homecal, .amt-card) { box-shadow: 0 0 0 4px var(--card), 0 4px 0 4px rgba(0, 0, 0, .3); }
+:root[data-skin=quilt] .card.bill.late { box-shadow: 0 0 0 4px var(--late-bg); border-color: var(--danger); }
+:root[data-skin=quilt] .screen { gap: 20px; }
+:root[data-skin=quilt] .screen.full { gap: 10px; }
+:root[data-skin=quilt] .inv-list { gap: 20px; }
+:root[data-skin=quilt] .section-head { margin-bottom: 12px; }
+:root[data-skin=quilt] :is(.list-item, .swipe, .kv, .rank, .sort-row) { border-bottom-color: var(--line-soft); }
+/* 標題：縫上去的小布標 */
+:root[data-skin=quilt] .section-head h2 { padding: 4px 13px; margin-left: -2px; }
+:root[data-skin=quilt] .section-head h2::before { inset: 1px; border-radius: 6px; border: 1.5px dashed color-mix(in srgb, var(--a) 55%, transparent); background: color-mix(in srgb, var(--a-tint) 58%, #FFFCF4); box-shadow: 0 0 0 3px color-mix(in srgb, var(--a-tint) 58%, #FFFCF4); }
+:root[data-skin=quilt][data-theme=dark] .section-head h2::before { border-color: color-mix(in srgb, var(--a-tint) 60%, transparent); background: color-mix(in srgb, var(--a) 62%, #263143); box-shadow: 0 0 0 3px color-mix(in srgb, var(--a) 62%, #263143); }
+/* 總覽：上緣一排小三角布，兩邊各一顆鈕扣 */
+:root[data-skin=quilt] :is(.hero, .card.homecal) { margin-top: 10px; }
+:root[data-skin=quilt] :is(.hero, .card.homecal)::before { top: -14px; left: 10px; right: 10px; height: 22px;
+  background: var(--btn-l) left center / 22px 22px no-repeat, var(--btn-r) right center / 22px 22px no-repeat; }
+:root[data-skin=quilt] {
+  --btn-l: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='13' r='10.500' fill='%23000' opacity='.15'/%3E%3Ccircle cx='12' cy='12' r='10.500' fill='%23EE9A86'/%3E%3Ccircle cx='12' cy='12' r='7.300' fill='none' stroke='%23CF7461' stroke-width='1.300'/%3E%3Cg fill='%23A3503F'%3E%3Ccircle cx='9.700' cy='9.700' r='1.350'/%3E%3Ccircle cx='14.300' cy='9.700' r='1.350'/%3E%3Ccircle cx='9.700' cy='14.300' r='1.350'/%3E%3Ccircle cx='14.300' cy='14.300' r='1.350'/%3E%3C/g%3E%3Cpath d='M9.700 9.700l4.600 4.600M14.300 9.700l-4.600 4.600' stroke='%23FFF6E6' stroke-width='1.100'/%3E%3C/svg%3E");
+  --btn-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='13' r='10.500' fill='%23000' opacity='.15'/%3E%3Ccircle cx='12' cy='12' r='10.500' fill='%23F3CC6B'/%3E%3Ccircle cx='12' cy='12' r='7.300' fill='none' stroke='%23D3A63E' stroke-width='1.300'/%3E%3Cg fill='%2398711F'%3E%3Ccircle cx='9.700' cy='9.700' r='1.350'/%3E%3Ccircle cx='14.300' cy='9.700' r='1.350'/%3E%3Ccircle cx='9.700' cy='14.300' r='1.350'/%3E%3Ccircle cx='14.300' cy='14.300' r='1.350'/%3E%3C/g%3E%3Cpath d='M9.700 9.700l4.600 4.600M14.300 9.700l-4.600 4.600' stroke='%23FFF6E6' stroke-width='1.100'/%3E%3C/svg%3E");
+}
+/* 圖示：四種花布（格子、點點、條紋、素面） */
+:root[data-skin=quilt] { --pt: rgba(255, 255, 255, .5); }
+:root[data-skin=quilt][data-theme=dark] { --pt: rgba(255, 255, 255, .07); }
+:root[data-skin=quilt] .tile { border-radius: 11px; border: 1.5px dashed color-mix(in srgb, var(--ink) 30%, transparent); background-image: repeating-linear-gradient(90deg, var(--pt) 0 5px, transparent 5px 10px), repeating-linear-gradient(var(--pt) 0 5px, transparent 5px 10px); }
+:root[data-skin=quilt] :is(.swipe, .sort-row, .card > .list-item):nth-child(4n+2) .tile { background-image: radial-gradient(circle, var(--pt) 2px, transparent 2.5px); background-size: 9px 9px; }
+:root[data-skin=quilt] :is(.swipe, .sort-row, .card > .list-item):nth-child(4n+3) .tile { background-image: repeating-linear-gradient(45deg, var(--pt) 0 4px, transparent 4px 9px); }
+:root[data-skin=quilt] .hero-grid > div { border: 1.5px dashed var(--stitch); }
+/* 按鈕也有縫線 */
+:root[data-skin=quilt] .btn { --bt: var(--accent); height: 46px; margin: 3px; width: calc(100% - 6px); border: 1.5px dashed rgba(255, 255, 255, .6); box-shadow: 0 0 0 3px var(--bt), 0 3px 0 3px color-mix(in srgb, var(--bt) 72%, #000); border-radius: 11px; }
+:root[data-skin=quilt] .btn.dt-go { width: auto; height: 38px; }
+:root[data-skin=quilt] .btn:is(.secondary, .danger) { --bt: var(--card); border-color: var(--dash); box-shadow: 0 0 0 3px var(--card), 0 3px 0 3px var(--line); }
+:root[data-skin=quilt] .btn.danger { border-color: var(--danger); }
+:root[data-skin=quilt] .btn:is(.buy, [data-act="trade-new"][data-v="buy"]) { --bt: var(--buy); border-color: rgba(255, 255, 255, .6); }
+:root[data-skin=quilt] .btn:is(.sell, [data-act="trade-new"][data-v="sell"]) { --bt: var(--sell); border-color: rgba(255, 255, 255, .6); }
+:root[data-skin=quilt] .btn:disabled { --bt: var(--disabled); }
+:root[data-skin=quilt] .tabbar { border-top: 0; box-shadow: 0 -1px 0 var(--line); }
+:root[data-skin=quilt] .tabbar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; border-top: 1.5px dashed var(--stitch); pointer-events: none; }
+:root[data-skin=quilt] .tabbar .plus { border-radius: 50%; border: 1.5px dashed rgba(255, 255, 255, .65); box-shadow: 0 0 0 3px var(--accent); width: 40px; height: 40px; margin: auto; }
+:root[data-skin=quilt] .homecal .cal button.end i { border-radius: 10px; }
+
+/* ---------- 4-5 便利貼 ---------- */
+:root[data-skin=memo] :is(.card, .donut-card, .bar-card, .flow) { border: 0; box-shadow: var(--lift); }
+:root[data-skin=memo] .card.bill.late { border: 1.5px solid var(--danger-line); }
+:root[data-skin=memo] :is(.list-item, .swipe, .kv, .rank, .sort-row) { border-bottom-color: var(--line-soft); }
+/* 標題：螢光筆畫過去 */
+:root[data-skin=memo] .section-head h2 { padding: 3px 10px 3px 8px; margin-left: -4px; }
+:root[data-skin=memo] .section-head h2::before { inset: 42% 0 1px; background: color-mix(in srgb, var(--a-tint) 78%, transparent); border-radius: 3px 9px 4px 8px / 6px 3px 7px 4px; transform: rotate(-.8deg) skewX(-12deg); }
+:root[data-skin=memo][data-theme=dark] .section-head h2::before { background: color-mix(in srgb, var(--a) 85%, transparent); }
+/* 總覽是一張便利貼：圖釘釘著，右下角翹起來；日曆、金額換成別的顏色 */
+:root[data-skin=memo] :is(.hero, .card.homecal, .amt-card) { border-radius: 2px; box-shadow: var(--lift); }
+:root[data-skin=memo] :is(.hero, .card.homecal) { margin-top: 6px; overflow: visible;
+  clip-path: polygon(-12px -14px, calc(100% + 12px) -14px, calc(100% + 12px) calc(100% - 22px), 100% calc(100% - 22px), calc(100% - 22px) 100%, calc(100% - 22px) calc(100% + 12px), -12px calc(100% + 12px)); }
+:root[data-skin=memo] :is(.hero, .card.homecal)::after { content: ""; position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; background: linear-gradient(135deg, var(--fold) 50%, transparent 50%); border-top-left-radius: 5px; box-shadow: -1px -1px 2px rgba(60, 50, 0, .12); pointer-events: none; }
+:root[data-skin=memo] :is(.hero, .card.homecal)::before { z-index: 1; top: -8px; left: 50%; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: radial-gradient(circle at 36% 32%, rgba(255, 255, 255, .85) 0 2px, transparent 3.5px), radial-gradient(circle, color-mix(in srgb, var(--a) 78%, #fff) 0 5px, color-mix(in srgb, var(--a) 92%, #000) 5.5px 6.3px, var(--a) 6.8px); box-shadow: 1px 4px 4px rgba(50, 40, 0, .32); }
+:root[data-skin=memo] .card.homecal { --panel: #FFD9DF; --panel-ink: #47272E; --panel-sub: #714954; --panel-line: rgba(130, 40, 60, .18); --fold: #EDA9B5; }
+:root[data-skin=memo] .amt-card { --panel: #CFEBF6; --panel-ink: #1E3843; --panel-sub: #41606D; --panel-line: rgba(20, 80, 110, .2); }
+:root[data-skin=memo][data-theme=dark] .card.homecal { --panel: #5B353E; --panel-ink: #FFEDF0; --panel-sub: #E3BEC7; --panel-line: rgba(0, 0, 0, .3); --fold: #84525E; }
+:root[data-skin=memo][data-theme=dark] .amt-card { --panel: #264754; --panel-ink: #EAF8FD; --panel-sub: #B0D0DC; --panel-line: rgba(0, 0, 0, .3); }
+:root[data-skin=memo] .tile { border-radius: 2px 2px 9px 2px; box-shadow: 0 2px 3px -1px rgba(60, 70, 30, .25); rotate: -3deg; }
+:root[data-skin=memo] :is(.swipe, .sort-row, .card > .list-item):nth-child(even) .tile { rotate: 2.5deg; }
+:root[data-skin=memo] .btn { border-radius: 7px; box-shadow: var(--lift); }
+:root[data-skin=memo] .homecal .cal button.end i { border-radius: 3px 3px 9px 3px; }
+:root[data-skin=memo] .tabbar { border-top: 1.5px solid var(--dash); }
+:root[data-skin=memo] .tabbar .plus { border-radius: 4px 4px 13px 4px; rotate: -4deg; box-shadow: var(--lift); }
+
+/* ---------- 4-6 郵票 ---------- */
+:root[data-skin=stamp] { --air: repeating-linear-gradient(-45deg, var(--air-r) 0 8px, var(--card) 8px 14px, var(--air-b) 14px 22px, var(--card) 22px 28px);
+  --bite: linear-gradient(#000, #000) center / calc(100% - 11px) calc(100% - 11px) no-repeat, radial-gradient(circle, transparent 3.400px, #000 3.900px) -5.500px -5.500px / 11px 11px round;
+  --img-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 110 62' fill='none' stroke='%23000' stroke-width='2'%3E%3Ccircle cx='31' cy='31' r='28'/%3E%3Ccircle cx='31' cy='31' r='19'/%3E%3Cpath d='M17 26h28M17 36h28' /%3E%3Cpath d='M62 16c8-5 12 5 20 0s12 5 20 0M64 26c8-5 11 5 19 0s12 5 20 0M64 36c8-5 11 5 19 0s12 5 20 0M62 46c8-5 12 5 20 0s12 5 20 0'/%3E%3Cpath d='M31 7v1M31 54v1M9 31H8M54 31h-1M15 15l1 1M47 15l-1 1M15 47l1-1M47 47l-1-1' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E"); }
+:root[data-skin=stamp] :is(.card, .donut-card, .bar-card, .flow) { border: 1.5px solid var(--line); box-shadow: 0 2px 0 rgba(95, 60, 15, .16); }
+:root[data-skin=stamp] :is(.list-item, .swipe, .kv, .rank, .sort-row) { border-bottom-color: var(--line-soft); }
+/* 標題：行李吊牌 */
+:root[data-skin=stamp] .section-head h2 { padding: 5px 13px 5px 25px; margin-left: -4px; }
+:root[data-skin=stamp] .section-head.has-nav h2 { padding: 5px 15px 5px 25px; margin-left: 0; }
+:root[data-skin=stamp] .section-head h2::before { inset: 0; background: radial-gradient(circle at 13px 50%, var(--bg) 3px, color-mix(in srgb, var(--a) 55%, #fff) 3.500px 5px, transparent 5.500px), color-mix(in srgb, var(--a-tint) 55%, #FFF6E0); clip-path: polygon(9px 0, 100% 0, 100% 100%, 9px 100%, 0 calc(100% - 9px), 0 9px); }
+:root[data-skin=stamp][data-theme=dark] .section-head h2::before { background: radial-gradient(circle at 13px 50%, var(--bg) 3px, color-mix(in srgb, var(--a-tint) 70%, #000) 3.500px 5px, transparent 5.500px), color-mix(in srgb, var(--a) 62%, #31271E); }
+/* 總覽是一張大郵票：齒孔邊、裡面一圈框、蓋一個郵戳 */
+:root[data-skin=stamp] :is(.hero, .card.homecal) { border: 0; border-radius: 0; box-shadow: none; -webkit-mask: var(--bite); mask: var(--bite); }
+:root[data-skin=stamp] .hero { padding: 24px; }
+:root[data-skin=stamp] .hero.compact { padding: 20px; }
+:root[data-skin=stamp] .card.homecal { padding: 15px 15px 12px; }
+:root[data-skin=stamp] :is(.hero, .card.homecal)::after { content: ""; position: absolute; inset: 9px; border: 1.5px solid color-mix(in srgb, var(--a) 42%, var(--panel)); pointer-events: none; }
+:root[data-skin=stamp] :is(.hero, .card.homecal)::before { top: 17px; right: 68px; width: 102px; height: 58px; rotate: -9deg; background: var(--panel-acc); opacity: .2; -webkit-mask: var(--img-mark) center / contain no-repeat; mask: var(--img-mark) center / contain no-repeat; }
+:root[data-skin=stamp] .card.homecal::before { top: 8px; right: 112px; }
+:root[data-skin=stamp] .hero-pages { padding: 0; margin: 0; gap: 12px; scroll-padding: 0; }
+/* 新增記帳的金額：航空信封 */
+:root[data-skin=stamp] .amt-card { border: 5px solid transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, var(--air) border-box; border-radius: 5px; padding: 7px 10px; }
+:root[data-skin=stamp] .tabbar { border-top: 0; }
+:root[data-skin=stamp] .tabbar::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--air); pointer-events: none; }
+:root[data-skin=stamp] .tabbar .plus { border-radius: 50%; box-shadow: inset 0 0 0 2.5px var(--accent), inset 0 0 0 4px rgba(255, 255, 255, .6); }
+:root[data-skin=stamp] .tile { border-radius: 0; -webkit-mask: var(--bite-s); mask: var(--bite-s);
+  --bite-s: linear-gradient(#000, #000) center / calc(100% - 7px) calc(100% - 7px) no-repeat, radial-gradient(circle, transparent 2px, #000 2.500px) -3.500px -3.500px / 6.700px 6.700px round; }
+:root[data-skin=stamp] .hero-grid > div { border: 1.5px solid var(--panel-line); }
+:root[data-skin=stamp] .btn { border: 1.5px solid color-mix(in srgb, var(--accent) 70%, #000); box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 3.5px rgba(255, 255, 255, .45); }
+:root[data-skin=stamp] .btn:is(.secondary, .danger) { border-color: var(--dash); box-shadow: none; }
+:root[data-skin=stamp] .btn.danger { border-color: var(--danger-line); }
+:root[data-skin=stamp] .btn:is(.buy, .sell, :disabled, [data-act="trade-new"]) { border-color: transparent; box-shadow: none; }
+:root[data-skin=stamp] .homecal .cal button.end i { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 3px rgba(255, 255, 255, .55); }
+
+/* ---------- 4-7 蠟筆 ---------- */
+:root[data-skin=crayon] :is(.card, .donut-card, .bar-card, .flow, .hero, .card.homecal, .amt-card) { border: 3px solid transparent; border-image: var(--frame) 60 / 20px / 1px round; background-clip: padding-box; box-shadow: none; }
+:root[data-skin=crayon] .card:not(.homecal):not(.bill.late), :root[data-skin=crayon] :is(.donut-card, .bar-card, .flow) { background-color: var(--card); }
+:root[data-skin=crayon] :is(.list-item, .swipe, .kv, .rank, .sort-row) { border-bottom: 2px dotted var(--line); }
+:root[data-skin=crayon] :is(.list-item, .swipe, .kv, .rank, .sort-row):last-child, :root[data-skin=crayon] :is(.swipe .swipe-main, .sort-row > .list-item, .sort-row > .swipe.acct-sw, .inv-card .swipe.acct-sw, .sheet .sort-row) { border-bottom: 0; }
+/* 標題：蠟筆塗一條 */
+:root[data-skin=crayon] .section-head h2 { padding: 4px 13px; margin-left: -6px; }
+:root[data-skin=crayon] .section-head h2::before { inset: -1px 0; background: var(--a-tint); -webkit-mask: url(../img/skins/crayon-fill.webp) center / 100% 100%; mask: url(../img/skins/crayon-fill.webp) center / 100% 100%; }
+:root[data-skin=crayon][data-theme=dark] .section-head h2::before { background: color-mix(in srgb, var(--a) 88%, #fff); }
+/* 總覽：用主題色塗滿，右上角一個太陽 */
+:root[data-skin=crayon] :is(.hero, .card.homecal)::before, :root[data-skin=crayon] .amt-card::before { content: ""; position: absolute; inset: 0; z-index: 0; background: var(--scrib); pointer-events: none; -webkit-mask: url(../img/skins/crayon-fill.webp) center / 100% 100%; mask: url(../img/skins/crayon-fill.webp) center / 100% 100%; }
+:root[data-skin=crayon] .amt-card > * { position: relative; }
+:root[data-skin=crayon] .hero::after { content: ""; position: absolute; top: 8px; right: 62px; width: 62px; height: 62px; background: var(--img-sun) center / contain no-repeat; pointer-events: none; }
+:root[data-skin=crayon] .hero.compact::after { width: 48px; height: 48px; top: 6px; }
+:root[data-skin=crayon] .hero:has(.dt-pill)::after { content: none; }
+:root[data-skin=crayon] { --img-sun: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='%23F59A3C' stroke-width='3.400'%3E%3Cpath d='M32 4c-1 3 1 5 0 8M51 12c-3 2-3 3-5 5M60 31c-3-1-5 1-8 0M52 51c-2-2-4-3-6-5M33 60c-1-3 1-5 0-8M12 52c2-3 4-3 6-6M4 33c3 1 5-1 8 0M12 13c3 1 3 4 6 5'/%3E%3C/g%3E%3Cpath d='M32 17c9-1 15 6 15 15s-6 15-15 15-15-7-15-15 6-14 15-15z' fill='%23FFD55E' stroke='%23F0A93A' stroke-width='2.600'/%3E%3Cpath d='M22 26l14-7M20 33l22-12M22 39l23-12M27 43l19-10' stroke='%23FFBF3F' stroke-width='2' opacity='.7'/%3E%3Cpath d='M27 30v2M37 30v2M28 37c2 3 6 3 8 0' stroke='%238A4B1C' stroke-width='2.300'/%3E%3Cpath d='M23.500 35.500h1M39.500 35.500h1' stroke='%23F58B6B' stroke-width='3.400'/%3E%3C/svg%3E"); }
+:root[data-skin=crayon] .hero-grid > div { border: 1.5px solid var(--panel-line); border-radius: 12px 9px 13px 10px / 10px 13px 9px 12px; }
+:root[data-skin=crayon] .tile { background: none; position: relative; isolation: isolate; --tc: var(--t1); }
+:root[data-skin=crayon] .tile::before { content: ""; position: absolute; inset: -2px; z-index: -1; background: var(--tc); -webkit-mask: url(../img/skins/crayon-dot.webp) center / 100% 100%; mask: url(../img/skins/crayon-dot.webp) center / 100% 100%; }
+:root[data-skin=crayon] :is(.swipe, .sort-row, .card > .list-item):nth-child(n) .tile { background: none; }
+:root[data-skin=crayon] :is(.swipe, .sort-row, .card > .list-item):nth-child(4n+2) .tile { --tc: var(--t2); }
+:root[data-skin=crayon] :is(.swipe, .sort-row, .card > .list-item):nth-child(4n+3) .tile { --tc: var(--t3); }
+:root[data-skin=crayon] :is(.swipe, .sort-row, .card > .list-item):nth-child(4n) .tile { --tc: var(--t4); }
+:root[data-skin=crayon] .btn { border: 2px solid color-mix(in srgb, var(--accent) 74%, #000); }
+:root[data-skin=crayon] .btn.secondary { border-color: var(--dash); }
+:root[data-skin=crayon] .btn.danger { border-color: var(--danger-line); }
+:root[data-skin=crayon] .btn:is(.buy, .sell, :disabled, [data-act="trade-new"]) { border-color: transparent; }
+:root[data-skin=crayon] .homecal .cal button.end i { border-radius: 52% 48% 55% 45% / 48% 55% 45% 52%; }
+:root[data-skin=crayon] .tabbar { border-top: 0; }
+:root[data-skin=crayon] .tabbar::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 7px; border: 0 solid transparent; border-top-width: 7px; border-image: var(--frame) 60 / 20px 0 0 / 0 round; pointer-events: none; }
+:root[data-skin=crayon] .tabbar .plus { border-radius: 46% 54% 50% 50% / 54% 46% 54% 46%; border: 2px solid color-mix(in srgb, var(--accent) 74%, #000); }
+
+/* ---------- 4-8 動物散步：在下面的選單上走來走去，貓會跳到卡片上，鳥會在畫面上飛（每種風格都有；誰來、走去哪由 js/cats.js 決定） ---------- */
 .pet-road { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(69px + var(--safe-b)); width: 100%; max-width: 480px; height: 56px; z-index: 21; pointer-events: none; scroll-margin-top: var(--safe-t); /* 給 js/cats.js 讀瀏海高度用 */ }
 .cat-pet { position: absolute; left: 0; bottom: 0; width: 64px; height: 48px; will-change: transform; }
 /* 圖橫排十格：前八格是走路一圈，第九格坐著，第十格睡覺 */
@@ -645,7 +893,7 @@ body:has(> .pet-road) .screen:has(+ .tabbar):not(.full) { padding-bottom: calc(1
   --down: #14663C;
 }
 
-:root[data-skin=cute][data-theme=dark] .hero, :root[data-skin=cute][data-theme=dark] .amt-card {
+:root:is([data-skin=cute], [data-skin=quilt], [data-skin=memo], [data-skin=crayon])[data-theme=dark] :is(.hero, .amt-card) {
   --up: #FFB3AC;
   --danger: #FFB3AC;
   --down: #8BE8BB;
@@ -669,8 +917,8 @@ body:has(> .pet-road) .screen:has(+ .tabbar):not(.full) { padding-bottom: calc(1
 
 .skin-pick {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 10px;
 }
 
 .skin-pick button {
@@ -755,3 +1003,16 @@ body:has(> .pet-road) .screen:has(+ .tabbar):not(.full) { padding-bottom: calc(1
   -webkit-mask: var(--img-heart) center / contain no-repeat;
   mask: var(--img-heart) center / contain no-repeat;
 }
+
+.pv-quilt { background: repeating-linear-gradient(90deg, rgba(120, 165, 178, .25) 0 7px, transparent 7px 14px), repeating-linear-gradient(rgba(120, 165, 178, .25) 0 7px, transparent 7px 14px), #E6EFEF; }
+.pv-quilt b { height: 26px; width: 66%; color: #2F3B45; background: #FFFCF4; border: 1.5px dashed #8FA9AF; border-radius: 6px; box-shadow: 0 0 0 3px #FFFCF4; font-family: "mb-quilt", sans-serif; font-size: 15px; }
+.pv-memo { background: linear-gradient(90deg, #CFDEBB 1px, transparent 1px) 0 0 / 9px 9px, linear-gradient(#CFDEBB 1px, transparent 1px) 0 0 / 9px 9px, #E9F2DE; }
+.pv-memo b { width: 42px; height: 38px; color: #40371A; transform: rotate(-4deg); font-family: "mb-memo", sans-serif; background: linear-gradient(315deg, #E3C95C 7px, #FFEE9C 7.5px); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); }
+.pv-stamp { background: #E6D1AA; }
+.pv-stamp b { width: 52px; height: 37px; font-size: 15px; color: #3A2C1F; font-family: "mb-stamp", sans-serif; background: linear-gradient(#FFFAEC, #FFFAEC) center / 36px 21px no-repeat, linear-gradient(var(--a-tint), var(--a-tint)) center / 39px 24px no-repeat, #FFFAEC;
+  --m: linear-gradient(#000, #000) center / calc(100% - 7px) calc(100% - 7px) no-repeat, radial-gradient(circle, transparent 2px, #000 2.5px) -3.5px -3.5px / 7px 7px round; -webkit-mask: var(--m); mask: var(--m); }
+.pv-crayon { background: #FFE6D2; }
+.pv-crayon b { position: relative; isolation: isolate; color: #4A3428; font-family: "mb-crayon", sans-serif; }
+.pv-crayon b::before { content: ""; position: absolute; inset: -3px 0; z-index: -1; background: var(--a-tint); -webkit-mask: url(../img/skins/crayon-fill.webp) center / 100% 100%; mask: url(../img/skins/crayon-fill.webp) center / 100% 100%; }
+:root:is([data-skin=stamp], [data-skin=crayon]) .fx-try .pill span { font-size: 10px; letter-spacing: -.3px; }
+:root[data-skin=stamp] .key.clear { font-family: -apple-system, "PingFang TC", sans-serif; }
