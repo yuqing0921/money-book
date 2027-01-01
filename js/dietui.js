@@ -1,6 +1,7 @@
 // 飲食分頁的畫面和操作。資料在 diet.js；按鈕用 data-dact、輸入框用 data-din，跟記帳的 data-act / data-in 分開
 import * as D from './diet.js';
 import { SWEETNESS } from './stores.js';
+import { catIcon } from './store.js';
 import { esc, fmt, todayISO, addDays, fromISO, md, dayLabel, WEEK, icon } from './util.js';
 
 let app = null;   // app.js 給的：{ toast, render, go, tabbar, editIcon }
@@ -9,7 +10,6 @@ let f = null;     // 新增／修改中的那筆
 
 const PLUS = 'M12 5v14M5 12h14', X = 'M6 6l12 12M18 6L6 18', OK = 'M5 12.5l4.5 4.5L19 7.5', DOWN = 'M6 9l6 6 6-6', PREV = 'M15 6l-6 6 6 6', NEXT = 'M9 6l6 6-6 6', CAL = 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', TRASH = 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13';
 export const TAB_ICON = 'M4 11h16a8 8 0 0 1-16 0zM8 20h8M9 8c-1-1.3 1-2.2 0-3.5M13 8c-1-1.3 1-2.2 0-3.5';
-const DROP = 'M12 3.5c3.4 4.2 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2.1-5.8 5.5-10z', CUP = 'M6 8h12l-1.3 12H7.3zM5 8h14M12 8l1.5-5H16', BOWL = 'M4 11h16a8 8 0 0 1-16 0zM8 20h8';
 const pct = (v, max) => (max > 0 ? Math.max(0, Math.min(100, Math.round(v / max * 100))) : 0);
 const r1 = (n) => Math.round(n * 10) / 10;
 const seg = (n, label, body) => `<div class="seg" style="grid-template-columns:repeat(${n},minmax(0,1fr))" role="group" aria-label="${label}">${body}</div>`;
@@ -38,7 +38,7 @@ const row = (kind, x, d, meta, right) => `<div class="swipe"><div class="swipe-a
     <button class="sa-edit" data-dact="edit" data-kind="${kind}" data-id="${esc(x.id)}" tabindex="-1" aria-label="修改 ${esc(x.name)}">${icon(app.editIcon, 20, 2)}</button>
     <button class="sa-del" data-dact="del" data-kind="${kind}" data-id="${esc(x.id)}" tabindex="-1" aria-label="刪除 ${esc(x.name)}">${icon(TRASH, 20, 2)}</button>
   </div><button class="list-item swipe-main" data-dact="edit" data-kind="${kind}" data-id="${esc(x.id)}">
-    <span class="tile ${x.hydrate ? 'tr' : ''}">${icon(d)}</span>
+    <span class="tile ${x.hydrate ? 'tr' : ''}">${catIcon(d)}</span>
     <span class="grow"><div class="li-title">${esc(x.name)}${x.qty && x.qty !== 1 ? ' ×' + x.qty : ''}</div>${meta ? `<div class="li-meta">${esc(meta)}</div>` : ''}</span>
     ${x.todo ? '<span class="badge b-new">補熱量</span>' : `<span class="amt">${right}</span>`}</button></div>`;
 
@@ -49,10 +49,10 @@ function dayBody() {
   const meals = D.MEALS.map((m) => {
     const list = s.foods.filter((x) => x.meal === m); if (!list.length) return '';
     return `<section><div class="section-head"><h2>${m}</h2><span class="small muted">${fmt(list.reduce((a, x) => a + x.kcal, 0))} kcal</span></div>
-      <div class="card">${list.map((x) => row('food', x, BOWL, x.note, fmt(x.kcal) + ' <span class="small muted">kcal</span>')).join('')}</div></section>`;
+      <div class="card">${list.map((x) => row('food', x, D.mealIcon(m), x.note, fmt(x.kcal) + ' <span class="small muted">kcal</span>')).join('')}</div></section>`;
   }).join('');
   const drinks = s.drinks.length ? `<section><div class="section-head"><h2>喝的</h2><span class="small muted">${fmt(s.drinks.reduce((a, x) => a + x.ml, 0))} ml</span></div>
-    <div class="card">${s.drinks.map((x) => row('drink', x, x.hydrate ? DROP : CUP, [x.todo ? '還沒填容量' : x.hydrate ? '算進水分' : '', x.sugar ? '糖 ' + x.sugar + ' g' : '', x.kcal ? x.kcal + ' kcal' : '', cafMeta(x)].filter(Boolean).join('・'), fmt(x.ml) + ' <span class="small muted">ml</span>')).join('')}</div></section>` : '';
+    <div class="card">${s.drinks.map((x) => row('drink', x, x.hydrate ? 'drop' : D.mealIcon(D.DRINK), [x.todo ? '還沒填容量' : x.hydrate ? '算進水分' : '', x.sugar ? '糖 ' + x.sugar + ' g' : '', x.kcal ? x.kcal + ' kcal' : '', cafMeta(x)].filter(Boolean).join('・'), fmt(x.ml) + ' <span class="small muted">ml</span>')).join('')}</div></section>` : '';
   return `<div class="hero compact">
       <div><div class="row" style="justify-content:space-between"><div class="label">吃進的熱量${s.todo ? `・還有 ${s.todo} 筆沒填` : ''}</div>${!s.kcalTarget ? '' : left >= 0 ? pill('還可以吃 ' + fmt(left)) : pill('超過 ' + fmt(-left), true)}</div>
         <div class="big">${fmt(s.kcal)} <span class="label">${s.kcalTarget ? '/ ' + fmt(s.kcalTarget) + ' kcal' : 'kcal'}</span></div></div>
@@ -64,7 +64,7 @@ function dayBody() {
       </div>
     </div>
     <div class="btn-row"><button class="btn" data-dact="add" data-v="food">${icon(PLUS, 18, 2.2)}&nbsp;吃的</button><button class="btn secondary" data-dact="add" data-v="drink">${icon(PLUS, 18, 2.2)}&nbsp;飲料</button></div>
-    <section class="card dt-water"><span class="tile tr">${icon(DROP)}</span>
+    <section class="card dt-water"><span class="tile tr">${catIcon('drop')}</span>
       <div class="dt-step"><button data-dact="water-step" data-v="-50" aria-label="少 50 ml">−</button><label><input type="number" inputmode="numeric" min="1" id="dtWater" value="${st.waterUnit}" aria-label="這次喝了幾 ml"><span class="small muted">ml</span></label><button data-dact="water-step" data-v="50" aria-label="多 50 ml">＋</button></div>
       <button class="btn dt-go" data-dact="water">喝水</button></section>
     ${meals}${drinks}
@@ -211,7 +211,7 @@ export function viewAdd() {
     <div class="datebar"><button data-dact="fday" data-v="-1" aria-label="前一天">${icon(PREV, 18, 2)}</button>
       <label>${icon(CAL, 16, 2)}<b>${dl.head}</b><span class="muted">${dl.week}</span><input type="date" class="overlay-input" aria-label="選擇日期" value="${f.date}" data-din="date"></label>
       <button data-dact="fday" data-v="1" aria-label="後一天">${icon(NEXT, 18, 2)}</button></div>
-    ${food ? `<div class="pills dt-5" role="radiogroup" aria-label="哪一餐">${D.MEALS.map((m) => `<button class="pill" role="radio" aria-checked="${f.meal === m}" data-dact="meal" data-v="${m}">${m}</button>`).join('')}</div>` : ''}
+    ${food ? `<div class="pills dt-5 dt-meal" role="radiogroup" aria-label="哪一餐">${D.MEALS.map((m) => `<button class="pill" role="radio" aria-checked="${f.meal === m}" data-dact="meal" data-v="${m}">${catIcon(D.mealIcon(m), 22)}${m}</button>`).join('')}</div>` : ''}
     <div><label for="dt-store" class="form-label">店家（可不選）</label><select id="dt-store" class="field" data-din="store"><option value="">不指定</option>${storeOpts()}</select></div>
     <div><label for="dt-name" class="form-label">${food ? '吃了什麼' : '喝了什麼'}</label>
       <div class="dt-combo"><input id="dt-name" class="field" data-din="name" autocomplete="off" maxlength="60" enterkeyhint="done" placeholder="${f.store ? '打幾個字找，或自己輸入' : food ? '例如：雞腿便當' : '打品項或店名，例如：青山'}" value="${esc(f.name)}"><button data-dact="list" aria-label="打開清單">${icon(DOWN, 18, 2)}</button></div>

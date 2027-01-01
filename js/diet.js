@@ -198,18 +198,32 @@ export const LINK_OPTS = [...MEALS, DRINK, SKIP];
 export const mealNow = () => { const h = new Date().getHours(); return h < 10 ? '早餐' : h < 14 ? '午餐' : h < 17 ? '點心' : h < 21 ? '晚餐' : '宵夜'; };
 // 看名稱和分類猜是哪一餐、還是飲料；猜不出來就看現在幾點
 export function guessMeal(title, catName = '') {
-  const n = title.trim(), named = MEALS.find((m) => n.includes(m));
-  if (named) return named;
+  const n = title.trim(), cat = mealIn(catName);
   if (/食材|買菜|菜市場/.test(n + catName)) return SKIP;   // 買回家煮的，不是這餐吃掉的
-  if (n.includes('下午茶')) return '點心';
+  if (cat) return cat !== DRINK && n && resolve('drink', n) ? DRINK : cat;   // 分類本身就是早餐、午餐…：照分類；名稱是清單裡的飲料才算飲料
+  const named = MEALS.find((m) => n.includes(m)) || (/下午茶|甜點/.test(n) ? '點心' : '');
+  if (named) return named;
   if (n && resolve('food', n)) return mealNow();
   if (STORES.some((s) => !s.foods && (n === s.name || n.startsWith(s.name + ' ')))) return DRINK;   // 只賣飲料的店
   if (n && (resolve('drink', n) || /(茶|咖啡|拿鐵|美式|鮮奶|牛奶|可樂|果汁|豆漿|汽水|啤酒|氣泡水|飲料)( |$)/.test(n))) return DRINK;
-  if (/飲料|咖啡|手搖/.test(catName)) return DRINK;
   return mealNow();
 }
 const linkOf = (id) => { if (!id) return null; const d = data(), a = d.foods.find((x) => x.txId === id); if (a) return { kind: 'food', rec: a }; const b = d.drinks.find((x) => x.txId === id); return b ? { kind: 'drink', rec: b } : null; };
 export const linkMeal = (id) => { const l = linkOf(id); return !l ? '' : l.kind === 'drink' ? DRINK : l.rec.meal; };
+// 名稱裡有沒有寫哪一餐、或是飲料；沒有就是空的
+const mealIn = (n) => MEALS.find((m) => n.includes(m)) || (/消夜/.test(n) ? '宵夜' : /下午茶|甜點/.test(n) ? '點心' : /飲料|咖啡|手搖/.test(n) ? DRINK : '');
+// 每一餐的圖示（S.ICONS 的名字）；沒分餐別的就是一般食物
+const MEAL_ICONS = { 早餐: 'breakfast', 午餐: 'bowl', 晚餐: 'cloche', 點心: 'cupcake', 宵夜: 'night', [DRINK]: 'drink' };
+export const mealIcon = (meal) => MEAL_ICONS[meal] || 'food';
+// 分類的圖示：名稱是哪一餐、圖示還是一般食物的，就用那一餐的；自己挑過別的圖示照用
+export const catIcon = (c) => (!c ? 'other' : c.icon === 'food' && c.kind === 'exp' ? mealIcon(mealIn(c.name)) : c.icon);
+// 明細那筆帳的圖示。分類本身就是某一餐的用分類的；「餐飲」「食物」這種沒分餐別的，看飲食記了哪一餐，沒記到飲食的（以前的帳）看名稱
+export function txIcon(t, c) {
+  if (!c || c.kind !== 'exp' || mealIn(c.name) || !(c.id === 'food' || ((c.icon === 'food' || c.icon === 'bowl') && /[餐食吃喝]/.test(c.name)))) return catIcon(c);
+  const meal = linkMeal(t.id); if (meal) return mealIcon(meal);
+  const n = t.title || t.note || '';
+  return mealIcon(mealIn(n) || (/蛋糕|冰淇淋|餅乾|零食|零嘴/.test(n) ? '點心' : STORES.some((s) => !s.foods && n.startsWith(s.name)) || /(茶|拿鐵|美式|鮮奶|牛奶|可樂|果汁|豆漿|汽水|啤酒|氣泡水)( |$)/.test(n) ? DRINK : ''));
+}
 const nameOf = (t, meal) => (t.title || '').trim() || (t.note || '').trim().split('\n')[0].slice(0, 40) || meal;
 const known = (kind, name) => { const r = resolve(kind, name); return r ? (kind === 'food' ? base(r) : fullName(r)) : name; };   // 認得的就寫成「店家 品項」
 const todoRec = (kind, text, name = known(kind, text)) => (kind === 'drink' ? { name, ml: 0, sugar: 0, kcal: 0, hydrate: false, todo: true } : { name, qty: 1, kcal: 0, todo: true });

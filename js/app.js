@@ -160,7 +160,7 @@ function monthTx(ym) { return S.getDb().tx.filter((t) => t.date.slice(0, 7) === 
 const COPY_ICON = 'M9 9h11v11H9zM5 15H4V4h11v1';
 function txRow(t) {
   const a = S.account(t.acctId), b = S.account(t.toAcctId);
-  let title, meta, tileCls = '', amtCls = '', amtText, d;
+  let title, meta, tileCls = '', amtCls = '', amtText, d, pic;
   if (t.type === 'exp' || t.type === 'inc') {
     const c = S.category(t.catId);
     title = t.title || t.note || (c ? c.name : '未分類');
@@ -168,7 +168,7 @@ function txRow(t) {
     if (t.cur !== 'TWD') meta += '・' + money(t.twd);
     if (t.postDate) meta += '・入帳 ' + md(t.postDate);
     if (t.projectId && S.project(t.projectId)) meta = '#' + S.project(t.projectId).name + '・' + meta;
-    d = I[c?.icon] || I.other;
+    pic = S.catIcon(D.txIcon(t, c));
     if (t.recurId) meta += '・固定收支';
     if (t.cardId && t.cardId !== t.acctId) meta += '・' + S.acctLabel(S.account(t.cardId)) + '的回饋';
     if (t.type === 'inc') { tileCls = 'inc'; amtCls = 'inc'; }
@@ -204,7 +204,7 @@ function txRow(t) {
       <button class="sa-edit" data-act="swipe-edit" data-id="${t.id}" tabindex="-1" aria-label="編輯 ${esc(title)}">${icon(I.edit, 20, 2)}</button>
       <button class="sa-del" data-act="swipe-del" data-id="${t.id}" tabindex="-1" aria-label="刪除 ${esc(title)}">${icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20, 2)}</button>
     </div><button class="list-item swipe-main" data-act="edit" data-id="${t.id}">
-    <span class="tile ${tileCls}">${icon(d)}</span>
+    <span class="tile ${tileCls}">${pic || icon(d)}</span>
     <span class="grow"><div class="li-title">${esc(title)}</div><div class="li-meta">${planned ? '<span class="tag-plan">預計</span>' : ''}${esc(meta)}</div></span>
     ${t.photo ? `<span class="muted" aria-label="有照片">${icon('M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5', 16)}</span>` : ''}
     <span class="amt ${amtCls} ${planned ? 'plan' : ''}">${esc(amtText)}</span>
@@ -349,15 +349,15 @@ function accountMini(a) { return icon(I[a?.type] || I.wallet, 16, 2); }
 
 // ---------------- 自動記到飲食 ----------------
 // 吃的喝的分類：內建的「餐飲」，或自己取名跟吃喝有關的。選了這些就多一排選哪一餐，存檔時飲食跟著多一筆
-function isFoodCat(id) { const c = S.category(id); return !!c && c.kind === 'exp' && (c.id === 'food' || /[餐食飲吃喝]|咖啡|零嘴|點心|宵夜/.test(c.name)); }
+function isFoodCat(id) { const c = S.category(id); return !!c && c.kind === 'exp' && (c.id === 'food' || /[餐食飲吃喝]|咖啡|手搖|零嘴|點心|甜點|宵夜/.test(c.name)); }
 const dietMealOf = (f) => f.meal || D.guessMeal(f.title || '', (S.category(f.cat.exp) || {}).name || '');
 const dietAble = (f) => f.mode === 'exp' && isFoodCat(f.cat.exp);
 
 // 選擇用的那一行：左邊是欄位名稱，後面是目前選的，點一下跳出對話框。act 空的＝不能改
 const DOWN = 'M6 9l6 6 6-6';
-function pickLine({ act, v = '', label, name, ic, meta = '', aria = '' }) {
+function pickLine({ act, v = '', label, name, ic, pic, meta = '', aria = '' }) {
   return `<button class="field pickline" ${act ? `data-act="${act}" data-v="${v}" aria-haspopup="dialog"` : 'disabled'} aria-label="${aria || esc(label + '，目前 ' + name) + (act ? '，點一下更換' : '')}">
-    <span class="k">${label}</span>${icon(ic, 18, 2)}<b class="ell">${esc(name)}</b>${meta ? `<span class="small muted">${esc(meta)}</span>` : ''}${act ? icon(DOWN, 16, 2.2) : ''}</button>`;
+    <span class="k">${label}</span>${pic || icon(ic, 18, 2)}<b class="ell">${esc(name)}</b>${meta ? `<span class="small muted">${esc(meta)}</span>` : ''}${act ? icon(DOWN, 16, 2.2) : ''}</button>`;
 }
 // 只有兩三個選項的對話框（sheet kind 'choose'）：標題、目前選的、選項 [值, 名稱, 說明]
 function chooseOf(what) {
@@ -427,9 +427,9 @@ function viewAdd() {
     : `<button class="chipbtn" data-act="sheet-cur" aria-haspopup="dialog" aria-label="選擇消費幣別，目前 ${e.base}"><b>${e.base}</b>${icon('M6 9l6 6 6-6', 14, 2.2)}</button>`;
 
   const curCat = S.category(f.cat[f.mode]);
-  const catsHtml = (f.mode === 'exp' || f.mode === 'inc') ? pickLine({ act: 'sheet-cat', label: '分類', name: curCat ? curCat.name : '請選擇', ic: I[curCat && curCat.icon] || I.other }) : '';
+  const catsHtml = (f.mode === 'exp' || f.mode === 'inc') ? pickLine({ act: 'sheet-cat', label: '分類', name: curCat ? curCat.name : '請選擇', pic: S.catIcon(D.catIcon(curCat), 22) }) : '';
   const mealNow = dietAble(f) ? dietMealOf(f) : '';
-  const mealHtml = mealNow ? `<div class="pills dt-7" role="radiogroup" aria-label="記到飲食的哪一餐">${D.LINK_OPTS.map((m) => `<button class="pill" role="radio" aria-checked="${m === mealNow}" data-act="diet-meal" data-v="${m}" ${m === D.SKIP ? 'aria-label="不記到飲食"' : ''}>${m}</button>`).join('')}</div>` : '';
+  const mealHtml = mealNow ? `<div class="pills dt-7 dt-meal" role="radiogroup" aria-label="記到飲食的哪一餐">${D.LINK_OPTS.map((m) => `<button class="pill" role="radio" aria-checked="${m === mealNow}" data-act="diet-meal" data-v="${m}" ${m === D.SKIP ? 'aria-label="不記到飲食"' : ''}>${m === D.SKIP ? icon('M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M6.5 6.5l11 11', 22, 1.5) : S.catIcon(D.mealIcon(m), 22)}${m}</button>`).join('')}</div>` : '';
 
   let trHtml = '';
   if (e.isTr) {
@@ -1051,7 +1051,7 @@ function viewCategories() {
   return `<main class="screen">
     <div class="sticky"><div class="topbar"><a class="iconbtn" href="#/me" aria-label="返回">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1 style="flex:1;text-align:center">分類</h1><button class="iconbtn" data-act="new-cat-mgr" aria-label="新增分類" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 20, 2)}</button></div>
     <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="分類種類"><button data-act="catmgr-kind" data-v="exp" aria-pressed="${kind === 'exp'}">支出</button><button data-act="catmgr-kind" data-v="inc" aria-pressed="${kind === 'inc'}">收入</button></div></div>
-    <div class="card" data-sort="categories">${list.map((c) => `<div class="sort-row" data-sort-id="${c.id}"><button class="list-item" data-act="edit-cat" data-id="${c.id}"><span class="tile">${icon(I[c.icon] || I.other)}</span><span class="grow"><div class="li-title">${esc(c.name)}</div></span><span class="muted">${icon(I.edit, 16, 2)}</span></button>${list.length > 1 ? dragHandle(c.name) : ''}</div>`).join('')}</div>
+    <div class="card" data-sort="categories">${list.map((c) => `<div class="sort-row" data-sort-id="${c.id}"><button class="list-item" data-act="edit-cat" data-id="${c.id}"><span class="tile">${S.catIcon(D.catIcon(c))}</span><span class="grow"><div class="li-title">${esc(c.name)}</div></span><span class="muted">${icon(I.edit, 16, 2)}</span></button>${list.length > 1 ? dragHandle(c.name) : ''}</div>`).join('')}</div>
     <p class="small muted" style="padding:0 4px">點一個分類可以改名稱、換圖示或刪除${list.length > 1 ? '；按住右邊的 ≡ 上下拖，可以調整順序' : ''}。</p>
   </main>${tabbar('me')}`;
 }
@@ -1066,7 +1066,7 @@ function viewRecurring() {
     const ended = !!(r.end && r.end < now) || !r.next && !db.tx.some((t) => t.recurId === r.id && t.date > now);
     const upcoming = db.tx.filter((t) => t.recurId === r.id && t.date > now).map((t) => t.date).sort()[0] || r.next;
     if (!ended && a) { const twd = (Number(r.amount) || 0) * (a.cur === 'TWD' ? 1 : S.rateFor(a.cur, 'TWD')) / (r.period === 'quarter' ? 3 : 1); if (r.kind === 'inc') inc += twd; else exp += twd; }
-    return `<button class="list-item" data-act="sheet-recur" data-id="${r.id}"${ended ? ' style="opacity:.55"' : ''}><span class="tile ${r.kind === 'inc' ? 'inc' : ''}">${icon(I[c?.icon] || I.other)}</span>
+    return `<button class="list-item" data-act="sheet-recur" data-id="${r.id}"${ended ? ' style="opacity:.55"' : ''}><span class="tile ${r.kind === 'inc' ? 'inc' : ''}">${S.catIcon(D.catIcon(c))}</span>
       <span class="grow"><div class="li-title">${esc(r.title || c?.name || '固定收支')}</div>
         <div class="li-meta">${recurWhen(r)}・${a ? esc(S.acctLabel(a)) : '<span style="color:var(--warn)">帳戶已刪除，點這裡重選</span>'}${c ? '・' + esc(c.name) : ''}</div>
         <div class="li-meta">${ended ? '已結束' : upcoming ? '下一次 ' + md(upcoming) + (r.end ? '・到 ' + r.end.replace(/-/g, '/') + ' 為止' : '') : ''}</div></span>
@@ -2196,7 +2196,7 @@ function sheetHtml() {
   if (sh.kind === 'cat') {
     const now = form.cat[form.mode], cur = S.category(now);
     const tools = `<div class="row" style="gap:6px"><button class="iconbtn" data-act="edit-cur-cat" aria-label="編輯或刪除分類${cur ? '「' + esc(cur.name) + '」' : ''}" ${cur ? '' : 'disabled'}>${icon(I.edit, 20, 2)}</button><button class="iconbtn" data-act="sheet-newcat" aria-label="新增分類">${icon('M12 5v14M5 12h14', 20, 2)}</button></div>`;
-    return wrap('選擇分類', `<div class="cats" role="radiogroup" aria-label="分類">${db.categories.filter((c) => c.kind === form.mode).map((c) => `<button class="cat" role="radio" aria-checked="${now === c.id}" data-act="cat" data-id="${c.id}">${icon(I[c.icon] || I.other, 22)}<span>${esc(c.name)}</span></button>`).join('')}</div>`, tools);
+    return wrap('選擇分類', `<div class="cats" role="radiogroup" aria-label="分類">${db.categories.filter((c) => c.kind === form.mode).map((c) => `<button class="cat" role="radio" aria-checked="${now === c.id}" data-act="cat" data-id="${c.id}">${S.catIcon(D.catIcon(c), 26)}<span>${esc(c.name)}</span></button>`).join('')}</div>`, tools);
   }
   if (sh.kind === 'choose') {
     const c = chooseOf(sh.what);
@@ -2207,7 +2207,7 @@ function sheetHtml() {
     const siblings = db.categories.filter((c) => c.kind === sh.ckind).length;
     return wrap((sh.id ? '編輯' : '新增') + (sh.ckind === 'inc' ? '收入' : '支出') + '分類', `
       <div><label for="catname" class="form-label">分類名稱</label><input id="catname" class="field" maxlength="6" placeholder="例如：寵物、咖啡" value="${esc(sh.name || '')}" data-in="sheet-name"></div>
-      <div><span class="form-label">圖示</span><div class="icon-grid" role="radiogroup" aria-label="圖示">${S.CATEGORY_ICON_CHOICES.map((k) => `<button role="radio" aria-checked="${(sh.icon || 'other') === k}" aria-label="圖示 ${k}" data-act="pick-icon" data-v="${k}">${icon(I[k], 22)}</button>`).join('')}</div></div>
+      <div><span class="form-label">圖示</span><div class="icon-grid" role="radiogroup" aria-label="圖示">${S.CATEGORY_ICON_CHOICES.map((k) => `<button role="radio" aria-checked="${(sh.icon || 'other') === k}" aria-label="圖示 ${k}" data-act="pick-icon" data-v="${k}">${S.catIcon(k, 26)}</button>`).join('')}</div></div>
       <div class="btn-row"><button class="btn secondary" data-act="close-sheet">取消</button><button class="btn" data-act="save-cat">${sh.id ? '儲存' : '新增'}</button></div>
       ${sh.id ? (used ? `<p class="small muted" style="padding:0 4px">有 ${used} 筆紀錄用到這個分類，所以不能刪除，但可以改名稱和圖示。</p>` : siblings <= 1 ? '<p class="small muted" style="padding:0 4px">至少要留一個分類。</p>' : '<button class="btn danger" data-act="del-cat">刪除這個分類</button>') : ''}`);
   }
@@ -2701,7 +2701,7 @@ document.addEventListener('click', (ev) => {
       S.deleteProject(id); ui.sheet = null; go('#/projects'); render();
     },
     'catmgr-kind'() { ui.catKind = el.dataset.v; render(); },
-    'edit-cat'() { const c = S.category(el.dataset.id); if (c) { ui.sheet = { kind: 'catform', id: c.id, ckind: c.kind, name: c.name, icon: c.icon, back: true }; renderSheet(); } },
+    'edit-cat'() { const c = S.category(el.dataset.id); if (c) { ui.sheet = { kind: 'catform', id: c.id, ckind: c.kind, name: c.name, icon: D.catIcon(c), back: true }; renderSheet(); } },
     'new-cat-mgr'() { ui.sheet = { kind: 'catform', id: null, ckind: ui.catKind || 'exp', name: '', icon: 'other', back: true }; renderSheet(); },
     'del-cat'() {
       const sh = ui.sheet;
@@ -2763,7 +2763,7 @@ document.addEventListener('click', (ev) => {
     'sheet-tufrom'() { ui.sheet = { kind: 'acct', target: 'tufrom' }; renderSheet(); },
     'sheet-tuto'() { ui.sheet = { kind: 'acct', target: 'tuto' }; renderSheet(); },
     'sheet-cur'() { ui.sheet = { kind: 'cur' }; renderSheet(); },
-    'edit-cur-cat'() { const c = S.category(f.cat[f.mode]); if (c) { ui.sheet = { kind: 'catform', id: c.id, ckind: c.kind, name: c.name, icon: c.icon, fromCat: true }; renderSheet(); } },
+    'edit-cur-cat'() { const c = S.category(f.cat[f.mode]); if (c) { ui.sheet = { kind: 'catform', id: c.id, ckind: c.kind, name: c.name, icon: D.catIcon(c), fromCat: true }; renderSheet(); } },
     'sheet-newcat'() { ui.sheet = { kind: 'catform', id: null, ckind: f.mode === 'inc' ? 'inc' : 'exp', name: '', icon: 'other', fromCat: true }; renderSheet(); },
     'sheet-newacct'() { const back = ui.sheet && ui.sheet.kind === 'acct' ? ui.sheet : null; ui.sheet = { kind: 'acctform', id: null, back, lockType: el.dataset.v === 'invest', draft: { type: el.dataset.v || (back && back.target === 'tuto' ? 'stored' : 'cash'), name: '', cur: 'TWD', init: 0, storedMode: 'track' } }; renderSheet(); },
     'stat-cat'() { go('#/statcat?id=' + encodeURIComponent(el.dataset.id)); },
