@@ -21,6 +21,7 @@
   --accent-on-dark: var(--a-tint);
   --accent-text: var(--a);  /* 主題色用在文字上 */
   --mark: var(--a);         /* 主題色用在圖表上 */
+  --mark-2: #8F8678;        /* 圖表上拿來對照的第二個顏色（支出、前一期） */
   --blue: #1D4AA8;
   --blue-soft: #E6EEFB;
   --warn: #8A4B08;
@@ -54,6 +55,7 @@
   --accent-soft: color-mix(in srgb, var(--a) 34%, #211D1A);
   --accent-text: var(--a-tint);
   --mark: var(--a-tint);
+  --mark-2: #857B71;
   --blue: #9CBDF7;
   --blue-soft: #1E2B45;
   --warn: #F0BC70;
@@ -404,6 +406,25 @@ button.rank:last-child { border-bottom: 0; }
 .bar-foot { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
 .bar-foot b { color: var(--ink); font-size: 13px; }
 .donut-card .chart-toggle { top: auto; bottom: 8px; }
+.card.chart { padding: 12px 16px 10px; }
+.card.chart h2 { font-size: 14px; font-weight: 700; margin: 0; display: flex; justify-content: space-between; align-items: baseline; }
+.card.chart h2 .small { font-weight: 400; }
+.ch-read { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin: 8px 0 6px; }
+.ch-read .stat-v { white-space: nowrap; }
+.ch-legend { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+.ch-legend span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ch-legend b { margin-left: auto; padding-left: 4px; font-size: 13px; color: var(--ink); }
+.ch-legend i { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.ch-legend i.line { height: 3px; border-radius: 2px; }
+.k-main { background: var(--mark); }
+.k-sub { background: var(--mark-2); }
+.card.chart .bars { height: 96px; }
+.card.chart .bars button i { max-width: 20px; }
+.bars.pair button { gap: 2px; }
+.card.chart .bars.pair button i { max-width: 9px; border-radius: 3px 3px 0 0; background: var(--mark); }
+.card.chart .bars.pair button i.sub { background: var(--mark-2); }
+.bar-x span.on { color: var(--ink); font-weight: 700; }
+.nw-dot.sub { background: var(--mark-2); }
 
 /* 帳戶頁：淨資產趨勢 */
 .card.nw { padding: 12px 16px 8px; }

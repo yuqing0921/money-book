@@ -27,6 +27,9 @@ const ui = {
   statsProject: '',
   statsChart: (() => { try { return localStorage.getItem('moneybook.chart') === 'bar' ? 'bar' : 'pie'; } catch (e) { return 'pie'; } })(), // 圓餅 pie／長條 bar
   statsBar: '',
+  ioSel: '',         // 每月收支對比點選的月份（前面帶範圍，換期間就自動失效）
+  cmpSel: '',        // 跟前一期比點選的位置
+  catSel: '',        // 分類每月趨勢點選的月份
   nwRange: '12m',    // 淨資產趨勢的範圍：30d／12m／all
   nwOpen: false,     // 淨資產趨勢預設收起來，點標題才展開
   nwSel: -1,         // 趨勢圖上點選的那一個點      // 長條圖上點選的那一根
@@ -716,7 +719,111 @@ function viewStats() {
     <section class="card" style="padding:8px 16px"><h2 style="font-size:14px;margin:8px 0 4px">${word}分類排行</h2>
       ${segs.map((s) => `<button class="rank" data-act="stat-cat" data-id="${esc(s.id)}" aria-label="${esc(s.name)} ${fmt(s.v)}，看明細"><div class="row" style="gap:10px"><span class="sw" style="background:${s.color}"></span><span class="grow" style="font-size:14px;font-weight:500">${esc(s.name)}</span><span class="small muted" style="width:40px;text-align:right">${Math.round(s.v / total * 100)}%</span><b style="width:96px;text-align:right;font-size:14px;white-space:nowrap">NT$ ${fmt(s.v)}</b><span class="muted" style="display:flex">${icon('M9 6l6 6-6 6', 14, 2)}</span></div><div class="track"><i style="width:${Math.round(s.v / segs[0].v * 100)}%;background:${s.color}"></i></div></button>`).join('')}
     </section>` : `</div><div class="empty">${proj ? '「' + esc(S.project(proj).name) + '」在' : ''}這段期間沒有${word}紀錄。</div>`}
+    ${compareCard({ r, prev, value, match, kind })}
+    ${inOutCard(proj)}
   </main>${tabbar('stats')}`;
+}
+
+// ---- 統計頁下面的圖表：跟前一期比、每月收支對比；分類明細頁：每月趨勢 ----
+const addMonths = (ym, n) => { const [y, m] = ym.split('-').map(Number); return toISO(new Date(y, m - 1 + n, 1)).slice(0, 7); };
+const monthGap = (a, b) => { const [ay, am] = a.split('-').map(Number), [by, bm] = b.split('-').map(Number); return (by - ay) * 12 + bm - am; };
+// 要畫哪幾個月：看「年」＝那一年 12 個月；其他＝到選的那個月為止，最多 12 個月、最少 6 個月
+// first＝最早有紀錄的月份，active＝有紀錄的月份數
+function monthSpan(proj) {
+  const has = [...new Set(S.getDb().tx.filter((t) => (!proj || t.projectId === proj) && (S.txExpenseTwd(t) || S.txIncomeTwd(t))).map((t) => t.date.slice(0, 7)))].sort();
+  const now = todayISO().slice(0, 7), first = has[0] || now;
+  let end = ui.period === 'all' ? has[has.length - 1] || now : ui.statsRef.slice(0, 7), n;
+  if (ui.period === 'y') { end = end.slice(0, 4) + '-12'; n = 12; } else n = Math.max(6, Math.min(12, monthGap(first, end) + 1));
+  const months = Array.from({ length: n }, (_, i) => {
+    const key = addMonths(end, i - n + 1), [y, m] = key.split('-').map(Number);
+    return { key, name: y + ' 年 ' + m + ' 月', label: ui.period !== 'y' && (i === 0 || m === 1) ? String(y).slice(2) + '/' + m : String(m) };
+  });
+  return { months, first, now, active: has.length, tag: end + '/' + n };
+}
+// 沒點的時候顯示的那個月：選的月份（看年或全部時，是範圍裡最後一個已經到了的月份）
+const spanDefault = (span) => { const ok = span.months.filter((b) => b.key <= span.now); return ok[ok.length - 1] || span.months[span.months.length - 1]; };
+const monthX = (months, cur) => `<div class="bar-x" aria-hidden="true">${months.map((b) => `<span class="${b === cur ? 'on' : ''}">${b.label}</span>`).join('')}</div>`;
+
+// 每月收支對比：收入、支出兩根並排，看每個月存了多少
+function inOutCard(proj) {
+  const span = monthSpan(proj), { months } = span;
+  if (!span.active || (proj && span.active < 2)) return '';   // 專案只有一個月的紀錄時沒有東西可以比
+  const at = {};
+  months.forEach((b) => { b.inc = 0; b.exp = 0; at[b.key] = b; });
+  S.getDb().tx.forEach((t) => { const b = at[t.date.slice(0, 7)]; if (!b || (proj && t.projectId !== proj)) return; b.inc += S.txIncomeTwd(t); b.exp += S.txExpenseTwd(t); });
+  const max = Math.max(...months.map((b) => Math.max(b.inc, b.exp)));
+  if (!(max > 0)) return '';
+  const picked = months.find((b) => span.tag + '|' + b.key === ui.ioSel), cur = picked || spanDefault(span);
+  const h = (v) => (v > 0 ? Math.max(3, Math.round(v / max * 100)) : 0);
+  const net = Math.round(cur.inc - cur.exp);
+  return `<section class="card chart"><h2>每月收支對比</h2>
+    <div class="ch-read" aria-live="polite"><div><div class="stat-k">${cur.name}</div><div class="stat-v">${net < 0 ? '透支' : '存下'} NT$ ${fmt(Math.abs(net))}</div></div>
+      <div class="ch-legend"><span><i class="k-main"></i>收入 <b>NT$ ${fmt(cur.inc)}</b></span><span><i class="k-sub"></i>支出 <b>NT$ ${fmt(cur.exp)}</b></span></div></div>
+    <div class="bars pair ${picked ? 'has-sel' : ''}" role="group" aria-label="每月收入和支出長條圖，點一個月看金額">${months.map((b) => `<button class="${b === picked ? 'on' : ''}" data-act="io-pick" data-v="${span.tag}|${b.key}" aria-pressed="${b === picked}" aria-label="${b.name} 收入 NT$ ${fmt(b.inc)}，支出 NT$ ${fmt(b.exp)}"><i style="height:${h(b.inc)}%"></i><i class="sub" style="height:${h(b.exp)}%"></i></button>`).join('')}</div>
+    ${monthX(months, cur)}
+  </section>`;
+}
+
+// 分類明細頁：這個分類每個月多少
+function catTrendCard(id, proj, value, catOf) {
+  const span = monthSpan(proj), { months } = span;
+  if (!span.active || (proj && span.active < 2)) return '';
+  const at = {};
+  months.forEach((b) => { b.v = 0; at[b.key] = b; });
+  S.getDb().tx.forEach((t) => { const b = at[t.date.slice(0, 7)]; if (b && (!proj || t.projectId === proj) && String(catOf(t)) === id) b.v += value(t); });
+  const max = Math.max(...months.map((b) => b.v));
+  if (!(max > 0)) return '';
+  const tag = id + '/' + span.tag + '|';
+  const picked = months.find((b) => tag + b.key === ui.catSel), cur = picked || spanDefault(span);
+  // 平均只算已經過完、而且開始記帳之後的月份
+  const done = months.filter((b) => b.key >= span.first && b.key < span.now);
+  return `<section class="card chart"><h2>每月趨勢</h2>
+    <div class="ch-read" aria-live="polite"><div><div class="stat-k">${cur.name}</div><div class="stat-v">NT$ ${fmt(cur.v)}</div></div>
+      ${done.length > 1 ? `<div style="text-align:right"><div class="stat-k">月平均${months.some((b) => b.key === span.now) ? '（不含本月）' : ''}</div><div class="stat-v">NT$ ${fmt(done.reduce((s, b) => s + b.v, 0) / done.length)}</div></div>` : ''}</div>
+    <div class="bars ${picked ? 'has-sel' : ''}" role="group" aria-label="每月長條圖，點一個月看金額">${months.map((b) => `<button class="${b === picked ? 'on' : ''}" data-act="cat-pick" data-v="${esc(tag + b.key)}" aria-pressed="${b === picked}" aria-label="${b.name} NT$ ${fmt(b.v)}"><i style="height:${b.v > 0 ? Math.max(3, Math.round(b.v / max * 100)) : 0}%"></i></button>`).join('')}</div>
+    ${monthX(months, cur)}
+  </section>`;
+}
+
+// 跟前一期比：兩期從第一天開始的累積金額畫在一起
+function compareCard({ r, prev, value, match, kind }) {
+  const today = todayISO(), p = ui.period;
+  if (!prev || r.s > today) return '';
+  const now = today <= r.e;
+  // 日期在橫軸上的位置。年用「一個月 31 格」，兩年的同一天才會對在同一格
+  const pos = (d, g) => (p === 'y' ? (Number(d.slice(5, 7)) - 1) * 31 + Number(d.slice(8)) - 1 : diffDays(d, g.s));
+  const N = p === 'w' ? 7 : p === 'y' ? 372 : Math.max(diffDays(r.e, r.s), diffDays(prev.e, prev.s)) + 1;
+  const cum = (g) => { const a = new Array(N).fill(0); S.getDb().tx.forEach((t) => { if (match(t, g)) a[pos(t.date, g)] += value(t); }); for (let i = 1; i < N; i++) a[i] += a[i - 1]; return a; };
+  const A = cum(r), B0 = cum(prev);
+  if (!B0[N - 1]) return '';                                 // 前一期沒有紀錄，沒得比
+  const last = now ? pos(today, r) : N - 1;                  // 這一期畫到今天為止
+  const wk = ['一', '二', '三', '四', '五', '六', '日'];
+  const pts = p === 'y'
+    ? Array.from({ length: 12 }, (_, m) => { const here = now && Math.floor(last / 31) === m; return { i: here ? last : m * 31 + 30, name: here ? '到今天' : '到 ' + (m + 1) + ' 月底', label: String(m + 1) }; })
+    : Array.from({ length: N }, (_, i) => ({ i, name: now && i === last ? '到今天' : p === 'w' ? '到週' + wk[i] : '到 ' + (i + 1) + ' 號', label: p === 'w' ? wk[i] : i % 7 === 0 ? String(i + 1) : '' }));
+  const tag = p + r.s + '|';
+  const picked = pts.find((q) => tag + q.i === ui.cmpSel), cur = picked || pts.find((q) => q.i === last);
+  const nm = (g) => (p === 'm' ? Number(g.s.slice(5, 7)) + ' 月' : p === 'y' ? g.s.slice(0, 4) + ' 年' : g.label);
+  const W = 320, H = 96, max = Math.max(1, ...A, ...B0);
+  const x = (i) => (i + 0.5) * W / N, y = (v) => 6 + (1 - v / max) * (H - 8);
+  const path = (a, to) => a.slice(0, to + 1).map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
+  const dot = (v, c) => `<i class="nw-dot ${c}" style="left:${(x(cur.i) / W * 100).toFixed(2)}%;top:${(y(v) / H * 100).toFixed(2)}%"></i>`;
+  const ahead = cur.i > last, diff = Math.round(A[cur.i] - B0[cur.i]), verb = kind === 'inc' ? '收' : '花';
+  const word = kind === 'inc' ? '收入' : '支出';
+  const say = (q) => `${q.name}：${nm(r)} ${q.i > last ? '還沒到' : 'NT$ ' + fmt(A[q.i])}，${nm(prev)} NT$ ${fmt(B0[q.i])}`;
+  return `<section class="card chart"><h2>${{ w: '跟前一週比', m: '跟前一個月比', y: '跟前一年比' }[p]}<span class="small muted">累積${word}</span></h2>
+    <div class="ch-read" aria-live="polite"><div><div class="stat-k">${cur.name}</div><div class="stat-v">${ahead ? '還沒到' : diff ? (diff > 0 ? '多' : '少') + verb + ' NT$ ' + fmt(Math.abs(diff)) : A[cur.i] ? verb + '得一樣多' : '都還沒有' + word}</div></div>
+      <div class="ch-legend"><span><i class="k-main line"></i>${nm(r)} <b>${ahead ? '—' : 'NT$ ' + fmt(A[cur.i])}</b></span><span><i class="k-sub line"></i>${nm(prev)} <b>NT$ ${fmt(B0[cur.i])}</b></span></div></div>
+    <div class="nw-plot">
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${nm(r)}和${nm(prev)}的累積${word}折線圖">
+        <path d="${path(B0, N - 1)}" fill="none" stroke="var(--mark-2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        <path d="${path(A, last)}" fill="none" stroke="var(--mark)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+      </svg>
+      ${dot(B0[cur.i], 'sub')}${ahead ? '' : dot(A[cur.i], '')}
+      <div class="nw-hit">${pts.map((q) => `<button data-act="cmp-pick" data-v="${tag}${q.i}" aria-pressed="${q === picked}" aria-label="${say(q)}"></button>`).join('')}</div>
+    </div>
+    <div class="nw-x" aria-hidden="true">${pts.map((q) => `<span>${q.label}</span>`).join('')}</div>
+  </section>`;
 }
 
 // 圓餅／長條 切換鈕（放在圖表卡片右上角）
@@ -868,6 +975,7 @@ function viewStatCat(id) {
     <div class="sticky"><div class="topbar"><a class="iconbtn" href="#/stats" aria-label="返回統計">${icon('M15 6l-6 6 6 6', 20, 2)}</a><h1>${esc(name)}</h1><span style="width:44px"></span></div>
       <div class="card sumline"><div><div class="small muted">${esc(r.label)}${proj ? '・' + esc(S.project(proj).name) : ''}・${word}</div><b>NT$ ${fmt(total)}</b></div><div class="small muted">${list.length} 筆</div></div>
     </div>
+    ${catTrendCard(id, proj, value, catOf)}
     ${kind === 'inc' && id === S.rewardCatId() ? rewardByCard(list) : ''}
     ${dayGroups(list) || `<div class="empty">這段期間沒有「${esc(name)}」的${word}紀錄。</div>`}
   </main>${tabbar('stats')}`;
@@ -2536,6 +2644,9 @@ document.addEventListener('click', (ev) => {
     period() { ui.period = el.dataset.v; ui.statsBar = ''; render(); },
     'stats-chart'() { ui.statsChart = el.dataset.v; try { localStorage.setItem('moneybook.chart', ui.statsChart); } catch (e) { /* ignore */ } render(); },
     'stats-bar'() { ui.statsBar = ui.statsBar === el.dataset.v ? '' : el.dataset.v; render(); },
+    'io-pick'() { ui.ioSel = ui.ioSel === el.dataset.v ? '' : el.dataset.v; render(); },
+    'cat-pick'() { ui.catSel = ui.catSel === el.dataset.v ? '' : el.dataset.v; render(); },
+    'cmp-pick'() { ui.cmpSel = ui.cmpSel === el.dataset.v ? '' : el.dataset.v; render(); },
     'stats-nav'() {
       const d = fromISO(ui.statsRef), n = Number(el.dataset.d);
       if (ui.period === 'w') d.setDate(d.getDate() + 7 * n);
